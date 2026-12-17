@@ -591,19 +591,28 @@ function SessionItem({
                   className="overscroll-contain space-y-2"
                   style={{ maxHeight: `min(${sectionHeight}px, calc(70vh / var(--app-zoom)))` }}
                 >
-                  {focusedTab.tiles.length < 1 && <div className='text-center text-muted-foreground pb-6'>no panes</div>}
-                  {focusedTab.tiles.flatMap((tile) =>
-                    tile.panes.map((pane) => (
-                      <PaneItem
-                        key={pane.id}
-                        pane={pane}
-                        isFocused={focusedPaneId === pane.id}
-                        onFocusPane={() => onFocusPane(pane.id)}
-                        onContextMenu={e => onPaneContextMenu(e, origIdx, pane.id, pane.kind, tile.id)}
-                        onClose={() => deletePane(pane.id).catch(() => { })}
-                      />
-                    ))
-                  )}
+                  {(() => {
+                    // A minimized pane is out of the layout and parked in the
+                    // tab bar, so it is not listed here.
+                    const tiles = focusedTab.tiles
+                      .map(tile => ({ tile, panes: tile.panes.filter(p => !p.layout_state?.minimized) }))
+                      .filter(({ panes }) => panes.length > 0)
+                    if (tiles.length === 0) {
+                      return <div className='text-center text-muted-foreground pb-6'>no panes</div>
+                    }
+                    return tiles.flatMap(({ tile, panes }) =>
+                      panes.map((pane) => (
+                        <PaneItem
+                          key={pane.id}
+                          pane={pane}
+                          isFocused={focusedPaneId === pane.id}
+                          onFocusPane={() => onFocusPane(pane.id)}
+                          onContextMenu={e => onPaneContextMenu(e, origIdx, pane.id, pane.kind, tile.id)}
+                          onClose={() => deletePane(pane.id).catch(() => { })}
+                        />
+                      ))
+                    )
+                  })()}
                 </ScrollFade>
               </div>
             )

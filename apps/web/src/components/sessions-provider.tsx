@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useSessionsTree, type TreeSession, type TreeTab, type TreePane, type TreeTile } from '@/lib/queries'
 import { useLayoutStore, type Session, type Column, type Tab, getActiveTab, getActivePanes, getActiveColumns } from '@/store/layout-store'
 import { useConnectionStore } from '@/store/connection-store'
+import { isMinimized } from '@/types/tiling'
 
 function findNearestPaneId(
   prevState: ReturnType<typeof useLayoutStore.getState>,
@@ -15,7 +16,8 @@ function findNearestPaneId(
   const prevPane = getActivePanes(prevWs).find(p => p.id === removedId)
   const session = next[wsIdx]
   if (!session) return null
-  const tabPanes = getActivePanes(session)
+  // A minimized pane is out of the layout: focus never lands on one.
+  const tabPanes = getActivePanes(session).filter(p => !isMinimized(p))
   const tabColumns = getActiveColumns(session)
 
   if (prevPane) {
@@ -47,9 +49,10 @@ function findNearestPaneId(
 /** The pane a session's active tab should focus (its remembered pane). */
 function focusedPaneFor(session: Session): number | null {
   const tab = getActiveTab(session)
+  const shown = tab?.panes.filter(p => !isMinimized(p)) ?? []
   const remembered = tab?.focusedPaneId
-  if (remembered != null && tab?.panes.some(p => p.id === remembered)) return remembered
-  return tab?.panes[0]?.id ?? null
+  if (remembered != null && shown.some(p => p.id === remembered)) return remembered
+  return shown[0]?.id ?? null
 }
 
 function treeToStore(
@@ -67,6 +70,9 @@ function treeToStore(
       for (const tile of treeTab.tiles) {
         tile.panes.forEach((p: TreePane, ri: number) => {
           const existing = prevPanes.find(ep => ep.id === p.id)
+          // A floating or minimized pane has no column: the server's `null`
+          // column is what the snapshot path stores, so the tree path matches it.
+          const detached = !!p.layout_state?.float || !!p.layout_state?.minimized
           panes.push({
             id: p.id,
             tabId: treeTab.id,
@@ -75,15 +81,20 @@ function treeToStore(
             icon: p.icon,
             cwd: p.cwd ?? undefined,
             extra: p.extra,
-            columnId: tile.id,
+            columnId: detached ? 0 : tile.id,
             rowIndex: ri,
             height: tile.paneHeights[ri] ?? existing?.height ?? 1,
+            status: p.status,
+            layoutState: p.layout_state,
           })
         })
       }
 
-      // Derive columns from actual panes, not tree tiles
-      const usedColumnIds = [...new Set(panes.map(p => p.columnId))]
+      // Derive columns from actual panes, not tree tiles. Floating and
+      // minimized panes are drawn outside the grid and never own a column.
+      const usedColumnIds = [...new Set(
+        panes.filter(p => !p.layoutState?.float && !p.layoutState?.minimized).map(p => p.columnId),
+      )]
       const columns: Column[] = usedColumnIds.map(colId => {
         const existing = prevColumns.find(c => c.id === colId)
         const treeTile = treeTab.tiles.find((t: TreeTile) => t.id === colId)
@@ -167,7 +178,7 @@ export function SessionsProvider({ children }: { children: React.ReactNode }) {
       if (focusedWs >= next.length) focusedWs = 0
       const session = next[focusedWs]
       if (session) {
-        const paneExists = getActivePanes(session).some(p => p.id === currentFocused)
+        const paneExists = getActivePanes(session).some(p => p.id === currentFocused && !isMinimized(p))
         if (pendingFocusIdx >= 0) {
           focusedPaneId = focusedPaneFor(session)
         } else if (paneExists) {

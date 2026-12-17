@@ -5,6 +5,8 @@
 // reference their column via `columnId`. The layout is server-authoritative:
 // every mutation goes through the layout API and returns a fresh snapshot.
 
+import type { PaneLayoutState } from '@/lib/api/types'
+
 export type PaneKind = string
 
 export interface Column {
@@ -23,6 +25,10 @@ export interface Pane {
   columnId: number
   rowIndex: number
   height: number
+  /** The pane's own status (idle, running, working, blocked, done, error…). */
+  status?: string
+  /** Engine-owned state: minimized flag and floating rect. */
+  layoutState?: PaneLayoutState
 }
 
 export interface Tab {
@@ -32,6 +38,9 @@ export interface Tab {
   panes: Pane[]
   /** The pane this tab had focused last; restored when the tab is selected. */
   focusedPaneId?: number | null
+  /** Revision of the last layout snapshot applied to this tab. Older
+   *  snapshots are dropped instead of overwriting newer state. */
+  revision?: number
 }
 
 export interface Session {

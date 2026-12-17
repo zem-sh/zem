@@ -30,6 +30,13 @@ export interface PaletteItem {
   titleTags?: PaletteTitleTag[]
   /** Scope prefixes that surface this item. Defaults to its source's scopes. */
   scopes?: string[]
+  /** Static nudge added to the score; orders the variants of one command. */
+  priority?: number
+  /**
+   * Subject that makes this item the primary answer: while a query token names
+   * it (a pane kind, …), the item leads the results ahead of every other match.
+   */
+  leadSubject?: string
   /** Keep the palette open after running (toggles). */
   keepOpen?: boolean
   run: () => void | Promise<void>

@@ -153,29 +153,65 @@ pub struct Proxy {
 }
 
 impl Proxy {
+    /// An upstream on `base`, with a pooled client for it.
+    ///
+    /// An upstream on this machine is reached directly. reqwest otherwise
+    /// honours this machine's proxy configuration — the macOS system proxy, or
+    /// `HTTP_PROXY` — and its exception list does not keep loopback out of it,
+    /// so every module and API call would be carried by a proxy that has
+    /// nothing to do with this machine. That is slow enough to look like an app
+    /// that never finishes loading.
+    pub fn new(base: String) -> Self {
+        let client = if is_loopback_base(&base) {
+            direct_client()
+        } else {
+            reqwest::Client::new()
+        };
+        Self { base, client }
+    }
+
     /// Where a raw connection goes, or `None` when the base is not an absolute
     /// http(s) URL.
     pub fn authority(&self) -> Option<Authority> {
-        let (rest, tls) = match self.base.strip_prefix("http://") {
-            Some(rest) => (rest, false),
-            None => (self.base.strip_prefix("https://")?, true),
-        };
-        let authority = rest.split('/').next()?;
-        // An IPv6 literal is bracketed, so the last colon is the port.
-        let (host, port) = match authority.rsplit_once(':') {
-            Some((host, port)) => (host, port.parse::<u16>().ok()?),
-            None => (authority, if tls { 443 } else { 80 }),
-        };
-        let host = host.trim_start_matches('[').trim_end_matches(']');
-        if host.is_empty() {
-            return None;
-        }
-        Some(Authority {
-            host: host.to_string(),
-            port,
-            tls,
-        })
+        authority_of(&self.base)
     }
+}
+
+/// Where a raw connection to `base` goes, or `None` when it is not an absolute
+/// http(s) URL.
+fn authority_of(base: &str) -> Option<Authority> {
+    let (rest, tls) = match base.strip_prefix("http://") {
+        Some(rest) => (rest, false),
+        None => (base.strip_prefix("https://")?, true),
+    };
+    let authority = rest.split('/').next()?;
+    // An IPv6 literal is bracketed, so the last colon is the port.
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse::<u16>().ok()?),
+        None => (authority, if tls { 443 } else { 80 }),
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    if host.is_empty() {
+        return None;
+    }
+    Some(Authority {
+        host: host.to_string(),
+        port,
+        tls,
+    })
+}
+
+/// Whether an upstream's base names this machine.
+fn is_loopback_base(base: &str) -> bool {
+    authority_of(base).is_some_and(|authority| authority.is_loopback())
+}
+
+/// A pooled client that reaches its upstream directly, never through a proxy.
+fn direct_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("a client without a proxy")
 }
 
 #[derive(Debug, Clone)]
@@ -198,6 +234,9 @@ pub struct ServeState {
     pub api_proxy: Option<Proxy>,
     /// Pooled client for the server this host is connected to.
     pub api_client: reqwest::Client,
+    /// Pooled client for an upstream on this machine, which is never reached
+    /// through a proxy (see [`Proxy::new`]).
+    pub direct_client: reqwest::Client,
     /// Where the tokens this host was paired with live.
     pub tokens: Arc<dyn TokenStore>,
     /// Tokens already read from the store, so one page load does not ask the
@@ -218,8 +257,19 @@ impl ServeState {
             dev_proxy: None,
             api_proxy: None,
             api_client: reqwest::Client::new(),
+            direct_client: direct_client(),
             tokens: Arc::new(secrets::Keychain),
             token_cache: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// The pooled client for an upstream: one on this machine is reached
+    /// directly, never through a proxy.
+    fn client_for(&self, base: &str) -> reqwest::Client {
+        if is_loopback_base(base) {
+            self.direct_client.clone()
+        } else {
+            self.api_client.clone()
         }
     }
 }
@@ -603,7 +653,8 @@ async fn add_connection(State(state): State<Arc<ServeState>>, body: Bytes) -> Re
 
     let mut entry = serde_json::json!({ "name": name, "address": address });
     if let Some(code) = code {
-        let redeemed = match pair(&state.api_client, &address, &code, label.as_deref()).await {
+        let client = state.client_for(&address);
+        let redeemed = match pair(&client, &address, &code, label.as_deref()).await {
             Ok(redeemed) => redeemed,
             Err((status, message)) => return text_owned(status, message),
         };
@@ -1115,9 +1166,10 @@ async fn resolve_api(state: &ServeState) -> Result<Option<Proxy>, String> {
     let Some(address) = blocking(move || connections::active_address(&path)).await? else {
         return Ok(None);
     };
+    let client = state.client_for(&address);
     Ok(Some(Proxy {
         base: address,
-        client: state.api_client.clone(),
+        client,
     }))
 }
 
@@ -1538,9 +1590,20 @@ mod tests {
             dev_proxy: None,
             api_proxy: None,
             api_client: reqwest::Client::new(),
+            direct_client: direct_client(),
             tokens: Arc::new(MemoryTokens::default()),
             token_cache: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    #[test]
+    fn an_upstream_on_this_machine_is_reached_directly() {
+        // The dev server and the local server are this machine's own: nothing
+        // this host forwards to them may be carried by this machine's proxy.
+        assert!(is_loopback_base("http://127.0.0.1:1420"));
+        assert!(is_loopback_base("http://localhost:50051"));
+        assert!(is_loopback_base("http://[::1]:1420"));
+        assert!(!is_loopback_base("https://host.tailnet.ts.net"));
     }
 
     /// Tokens in memory, so a test never writes to this machine's keychain.

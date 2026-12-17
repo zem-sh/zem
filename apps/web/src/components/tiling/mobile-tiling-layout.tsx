@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragState, Pane, PaneDragTarget, Session } from '@/store/layout-store'
-import { computePaneLayout, getColumnPanes, paneDropState, type PaneTheme } from '@/types/tiling'
+import { computePaneLayout, getColumnPanes, paneDropState, isFloating, isMinimized, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { getActiveColumns, getActivePanes } from '@/store/layout-store'
 import { useFocusedPaneSync } from '@zem-sh/keybinding'
@@ -43,7 +43,13 @@ export function MobileTilingLayout({
   viewer?: boolean
 }) {
   const columns = useMemo(() => getActiveColumns(session), [session])
-  const panes = useMemo(() => getActivePanes(session), [session])
+  // Floating panes are drawn by the session's floating layer, not as a column
+  // page; minimized ones are out of the layout entirely — the tab bar parks
+  // them until they are restored.
+  const panes = useMemo(
+    () => getActivePanes(session).filter(p => !isFloating(p) && !isMinimized(p)),
+    [session],
+  )
   const layout = useMemo(() => computePaneLayout(columns, panes), [columns, panes])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)

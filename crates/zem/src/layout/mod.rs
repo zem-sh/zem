@@ -11,6 +11,8 @@
 
 pub mod tiling;
 
+use serde::{Deserialize, Serialize};
+
 use crate::types::{Column, Pane};
 
 /// The tiling engine identifier (the default `tabs.layout_type`).
@@ -21,6 +23,64 @@ pub const LAYOUT_TYPE_TILING: &str = "tiling";
 /// and the layout API dispatches to them via `tab.layout_type`.
 pub fn is_supported(layout_type: &str) -> bool {
     matches!(layout_type, LAYOUT_TYPE_TILING)
+}
+
+// ─── Per-pane state ────────────────────────────────────────────────────────
+
+/// A floating pane's rectangle, in fractions (0..1) of the tab's layout
+/// viewport. The server has no pixels, so clients multiply by their own.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FloatRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// Stacking order; higher is on top.
+    #[serde(default)]
+    pub z: i32,
+}
+
+/// Where a floating pane came from, so docking it restores its slot.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DockSlot {
+    pub column_id: i32,
+    pub row_idx: u32,
+    /// Where that column sat and how wide it was. A column collapses when its
+    /// last pane leaves, so these let the pane recreate its column where it
+    /// was instead of landing in whatever column happens to be rightmost.
+    /// Absent on slots written before they were recorded.
+    #[serde(default)]
+    pub column_position: Option<u32>,
+    #[serde(default)]
+    pub column_width: Option<f64>,
+}
+
+/// The typed view of a pane's `layout_state` JSON.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PaneLayoutState {
+    /// Hidden: out of the layout. A minimized pane is never in a column — it
+    /// left the grid when it was minimized, and `dock` remembers the slot it
+    /// left so restoring puts it back.
+    #[serde(default)]
+    pub minimized: bool,
+    /// Present when the pane is detached from the column grid.
+    #[serde(default)]
+    pub float: Option<FloatRect>,
+    #[serde(default)]
+    pub dock: Option<DockSlot>,
+}
+
+impl PaneLayoutState {
+    /// Read the state out of a pane's JSON. Anything unparseable (a
+    /// hand-edited row, an older shape) degrades to the default rather than
+    /// failing the whole layout mutation.
+    pub fn read(value: &serde_json::Value) -> Self {
+        serde_json::from_value(value.clone()).unwrap_or_default()
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::to_value(self).unwrap_or_else(|_| serde_json::json!({}))
+    }
 }
 
 /// Direction for `move` operations.
@@ -160,6 +220,29 @@ impl LayoutDiff {
     pub fn mark_column_updated(&mut self, id: i32) {
         if id > 0 && !self.column_ids_to_update.contains(&id) {
             self.column_ids_to_update.push(id);
+        }
+    }
+
+    /// Fold another diff into this one — a compound operation (float, then
+    /// minimize) produces several.
+    pub fn merge(&mut self, other: LayoutDiff) {
+        self.panes_to_insert.extend(other.panes_to_insert);
+        for id in other.pane_ids_to_update {
+            self.mark_pane_updated(id);
+        }
+        for id in other.pane_ids_to_delete {
+            if !self.pane_ids_to_delete.contains(&id) {
+                self.pane_ids_to_delete.push(id);
+            }
+        }
+        self.columns_to_insert.extend(other.columns_to_insert);
+        for id in other.column_ids_to_update {
+            self.mark_column_updated(id);
+        }
+        for id in other.column_ids_to_delete {
+            if !self.column_ids_to_delete.contains(&id) {
+                self.column_ids_to_delete.push(id);
+            }
         }
     }
 }

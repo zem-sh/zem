@@ -21,6 +21,10 @@ pub struct PaneMeta {
     pub column_id: Option<i32>,
     pub row_idx: u32,
     pub extra: serde_json::Value,
+    /// Engine-owned layout state for this pane (minimized, floating rect…).
+    /// Opaque here; `crate::layout::PaneLayoutState` is the typed view.
+    #[serde(default)]
+    pub layout_state: serde_json::Value,
     pub collection: Option<String>,
     /// Computed collection membership (addon default + rule matches).
     #[serde(default)]
@@ -65,6 +69,7 @@ impl From<Pane> for PaneMeta {
             column_id: p.column_id,
             row_idx: p.row_idx,
             extra: p.extra,
+            layout_state: p.layout_state,
             collection: p.collection,
             collections: p.collections,
             pinned: p.pinned,
@@ -146,6 +151,10 @@ pub struct Pane {
     pub column_id: Option<i32>,
     pub row_idx: u32,
     pub extra: serde_json::Value,
+    /// Engine-owned layout state for this pane (minimized, floating rect…).
+    /// Opaque here; `crate::layout::PaneLayoutState` is the typed view.
+    #[serde(default)]
+    pub layout_state: serde_json::Value,
     pub collection: Option<String>,
     /// Computed collection membership (addon default + rule matches).
     #[serde(default)]
@@ -237,6 +246,7 @@ impl Pane {
             column_id: None,
             row_idx: 0,
             extra: serde_json::Value::Object(serde_json::Map::new()),
+            layout_state: serde_json::Value::Object(serde_json::Map::new()),
             collection: None,
             collections: Vec::new(),
             pinned: false,

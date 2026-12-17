@@ -13,12 +13,16 @@ impl Database {
     pub async fn load_tab_layout(&self, tab_id: i32) -> Result<TabLayout> {
         let columns = self.list_columns(tab_id).await?;
         let panes = self.list_panes_by_tab(tab_id).await?;
-        Ok(TabLayout {
+        let mut layout = TabLayout {
             tab_id,
             columns,
             panes,
             ..TabLayout::new(tab_id)
-        })
+        };
+        // A minimized pane is out of the grid; rows written before that was so
+        // are brought in line here instead of holding space for a hidden pane.
+        crate::layout::tiling::normalize(&mut layout);
+        Ok(layout)
     }
 
     /// Persist a layout mutation in a single transaction.
@@ -66,8 +70,9 @@ impl Database {
                 .column_id
                 .map(|cid| col_map.get(&cid).map(|c| c.id).unwrap_or(cid));
             let extra_str = pane.extra.to_string();
+            let layout_state_str = pane.layout_state.to_string();
             let row = sqlx::query(
-                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_id, row_idx, extra, collection, pinned, temp_name, temp_icon) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) RETURNING id",
+                "INSERT INTO panes (tab_id, kind, name, icon, description, cwd, status, width, height, position, column_id, row_idx, extra, collection, pinned, temp_name, temp_icon, layout_state) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) RETURNING id",
             )
             .bind(pane.tab_id)
             .bind(pane.kind.as_str())
@@ -86,6 +91,7 @@ impl Database {
             .bind(pane.pinned)
             .bind(pane.temp_name.as_deref())
             .bind(pane.temp_icon.as_deref())
+            .bind(layout_state_str.as_str())
             .fetch_one(&mut *tx)
             .await?;
             let real_id: i32 = row.try_get(0)?;
@@ -102,14 +108,16 @@ impl Database {
                 let column_id = pane
                     .column_id
                     .map(|cid| col_map.get(&cid).map(|c| c.id).unwrap_or(cid));
+                let layout_state_str = pane.layout_state.to_string();
                 sqlx::query(
-                    "UPDATE panes SET column_id = ?1, row_idx = ?2, height = ?3, width = ?4, position = ?5 WHERE id = ?6",
+                    "UPDATE panes SET column_id = ?1, row_idx = ?2, height = ?3, width = ?4, position = ?5, layout_state = ?6 WHERE id = ?7",
                 )
                 .bind(column_id)
                 .bind(pane.row_idx as i32)
                 .bind(pane.height)
                 .bind(pane.width)
                 .bind(pane.position as i32)
+                .bind(layout_state_str.as_str())
                 .bind(pane.id)
                 .execute(&mut *tx)
                 .await?;
@@ -140,9 +148,17 @@ impl Database {
         .execute(&mut *tx)
         .await?;
 
+        // 8. Bump the tab's layout revision in the same transaction, so a
+        //    snapshot can never claim a revision older than the state it
+        //    describes.
+        sqlx::query("UPDATE tabs SET layout_revision = layout_revision + 1 WHERE id = ?1")
+            .bind(layout.tab_id)
+            .execute(&mut *tx)
+            .await?;
+
         tx.commit().await?;
 
-        // 8. Fix up in-memory ids so the caller can snapshot the result.
+        // 9. Fix up in-memory ids so the caller can snapshot the result.
         for col in layout.columns.iter_mut() {
             if let Some(real) = col_map.get(&col.id) {
                 col.id = real.id;
@@ -160,6 +176,13 @@ impl Database {
                 }
             }
         }
+
+        // 10. Mirror step 7: the SQL cleanup above can drop columns that were
+        //     empty in memory too, and a snapshot must not advertise a column
+        //     the database no longer has.
+        let occupied: std::collections::HashSet<i32> =
+            layout.panes.iter().filter_map(|p| p.column_id).collect();
+        layout.columns.retain(|c| occupied.contains(&c.id));
 
         Ok(pane_map)
     }
@@ -268,6 +291,81 @@ mod tests {
         let reloaded = db.load_tab_layout(tab_id).await.unwrap();
         assert!(reloaded.columns.is_empty());
         assert!(reloaded.panes.is_empty());
+    }
+
+    /// Every layout write moves the tab's revision forward, so a snapshot can
+    /// never claim a revision older than the state it describes.
+    #[tokio::test]
+    async fn every_save_bumps_the_tab_revision() {
+        async fn revision_of(db: &Database, tab_id: i32) -> i64 {
+            db.get_tab(tab_id).await.unwrap().unwrap().layout_revision
+        }
+
+        let db = test_db().await;
+        let tab_id = seed_tab(&db).await;
+        let start = revision_of(&db, tab_id).await;
+
+        let mut layout = TabLayout::new(tab_id);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+        let after_create = revision_of(&db, tab_id).await;
+        assert!(after_create > start);
+
+        let (diff, _) = tiling::split(&mut layout, pa, "terminal", "b", serde_json::json!({}))
+            .unwrap();
+        db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        assert!(revision_of(&db, tab_id).await > after_create);
+    }
+
+    /// The SQL cleanup of empty columns is mirrored in memory, so the snapshot
+    /// built from the saved layout never advertises a column the database
+    /// dropped.
+    #[tokio::test]
+    async fn save_leaves_no_empty_column_in_memory() {
+        let db = test_db().await;
+        let tab_id = seed_tab(&db).await;
+
+        let mut layout = TabLayout::new(tab_id);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+
+        // Hand-built close: the engine drops the column, but a diff that
+        // leaves it behind must still not survive the save.
+        let mut layout = db.load_tab_layout(tab_id).await.unwrap();
+        let mut diff = LayoutDiff::default();
+        diff.pane_ids_to_delete.push(pa);
+        layout.panes.retain(|p| p.id != pa);
+        db.save_tab_layout(&mut layout, &diff).await.unwrap();
+
+        assert!(layout.columns.is_empty());
+        assert!(db.load_tab_layout(tab_id).await.unwrap().columns.is_empty());
+    }
+
+    /// Moving a pane between tabs changes both layouts, so both revisions move.
+    #[tokio::test]
+    async fn move_pane_to_tab_bumps_both_revisions() {        let db = test_db().await;
+        let (tab_a, tab_b) = seed_two_tabs(&db).await;
+
+        let mut layout = TabLayout::new(tab_a);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+
+        let before_a = db.get_tab(tab_a).await.unwrap().unwrap().layout_revision;
+        let before_b = db.get_tab(tab_b).await.unwrap().unwrap().layout_revision;
+
+        db.move_pane_to_tab(pa, tab_b).await.unwrap();
+
+        assert!(db.get_tab(tab_a).await.unwrap().unwrap().layout_revision > before_a);
+        assert!(db.get_tab(tab_b).await.unwrap().unwrap().layout_revision > before_b);
     }
 
     /// Seed a session with two tabs and return both tab ids.
@@ -413,5 +511,60 @@ mod tests {
             Some(999),
         )
         .is_err());
+    }
+
+    /// Per-pane layout state (minimize, floating) survives a save and reload.
+    #[tokio::test]
+    async fn pane_layout_state_roundtrips() {
+        let db = test_db().await;
+        let tab_id = seed_tab(&db).await;
+
+        let mut layout = TabLayout::new(tab_id);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+
+        // Float it and minimize it in one mutation.
+        let mut layout = db.load_tab_layout(tab_id).await.unwrap();
+        let diff = tiling::apply_pane_state(&mut layout, pa, Some(true), Some(true), None).unwrap();
+        db.save_tab_layout(&mut layout, &diff).await.unwrap();
+
+        let reloaded = db.load_tab_layout(tab_id).await.unwrap();
+        let pane = reloaded.panes.iter().find(|p| p.id == pa).unwrap();
+        assert!(pane.column_id.is_none());
+        let state = crate::layout::PaneLayoutState::read(&pane.layout_state);
+        assert!(state.minimized);
+        assert!(state.float.is_some());
+        // The column it left is gone.
+        assert!(reloaded.columns.is_empty());
+    }
+
+    /// A floating pane moved to another tab arrives docked there.
+    #[tokio::test]
+    async fn moving_a_floating_pane_to_another_tab_docks_it() {
+        let db = test_db().await;
+        let (tab_a, tab_b) = seed_two_tabs(&db).await;
+
+        let mut layout = TabLayout::new(tab_a);
+        let (diff, ta) =
+            tiling::new_pane(&mut layout, "terminal", "a", None, serde_json::json!({}), None)
+                .unwrap();
+        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
+        let pa = *map.get(&ta).unwrap();
+
+        let mut layout = db.load_tab_layout(tab_a).await.unwrap();
+        let diff = tiling::float_pane(&mut layout, pa, None).unwrap();
+        db.save_tab_layout(&mut layout, &diff).await.unwrap();
+
+        db.move_pane_to_tab(pa, tab_b).await.unwrap();
+
+        let layout_b = db.load_tab_layout(tab_b).await.unwrap();
+        let pane = layout_b.panes.iter().find(|p| p.id == pa).unwrap();
+        assert!(pane.column_id.is_some());
+        let state = crate::layout::PaneLayoutState::read(&pane.layout_state);
+        assert!(state.float.is_none());
+        assert!(state.dock.is_none());
     }
 }

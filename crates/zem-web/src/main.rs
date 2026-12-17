@@ -61,15 +61,6 @@ struct Args {
     api_proxy: Option<String>,
 }
 
-/// A pooled client per upstream, so one page load does not open a connection
-/// per module.
-fn proxy(base: String) -> Proxy {
-    Proxy {
-        base,
-        client: reqwest::Client::new(),
-    }
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
@@ -96,8 +87,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let state = Arc::new(ServeState {
         web_root: args.web_root.clone(),
-        dev_proxy: args.dev_proxy.clone().map(proxy),
-        api_proxy: args.api_proxy.clone().map(proxy),
+        dev_proxy: args.dev_proxy.clone().map(Proxy::new),
+        api_proxy: args.api_proxy.clone().map(Proxy::new),
         ..ServeState::from_env()
     });
 

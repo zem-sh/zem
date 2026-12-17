@@ -15,6 +15,33 @@ export interface CreatePaneArgs {
   afterPaneId?: number
 }
 
+/** A floating pane's rectangle, in fractions (0..1) of the tab's viewport. */
+export interface FloatRect {
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Stacking order; higher is on top. */
+  z: number
+}
+
+/** Engine-owned per-pane layout state (`panes.layout_state` on the server). */
+export interface PaneLayoutState {
+  /** Hidden: out of the layout, parked in the tab bar until it is restored. */
+  minimized?: boolean
+  /** Present when the pane is detached from the column grid. */
+  float?: FloatRect | null
+  /** Where the pane came from, so docking restores its slot. */
+  dock?: {
+    column_id: number
+    row_idx: number
+    /** Where the column sat and how wide it was, so a column that collapsed
+     *  when the pane left is recreated where it was. */
+    column_position?: number | null
+    column_width?: number | null
+  } | null
+}
+
 export interface Pane {
   id: number
   tab_id: number
@@ -31,10 +58,12 @@ export interface Pane {
   width: number | null
   height: number | null
   position: number
-  /** The pane's column (null = not placed in a column, e.g. future floating panes). */
+  /** The pane's column (null = not placed in a column, e.g. a floating pane). */
   column_id: number | null
   row_idx: number
   extra: any
+  /** Engine-owned layout state: minimized flag, floating rect, dock slot. */
+  layout_state?: PaneLayoutState
   collection: string | null
   collections: string[]
   pinned: boolean
@@ -58,10 +87,12 @@ export interface PaneMeta {
   width: number | null
   height: number | null
   position: number
-  /** The pane's column (null = not placed in a column, e.g. future floating panes). */
+  /** The pane's column (null = not placed in a column, e.g. a floating pane). */
   column_id: number | null
   row_idx: number
   extra: any
+  /** Engine-owned layout state: minimized flag, floating rect, dock slot. */
+  layout_state?: PaneLayoutState
   collection: string | null
   collections: string[]
   pinned: boolean
@@ -118,6 +149,9 @@ export interface LayoutColumn {
 export interface LayoutSnapshot {
   tab_id: number
   layout_type: string
+  /** The tab's layout revision. Every layout write bumps it, so a snapshot
+   *  with a lower revision than the one already applied is stale. */
+  revision: number
   columns: LayoutColumn[]
   panes: PaneMeta[]
   focused_pane_id: number | null

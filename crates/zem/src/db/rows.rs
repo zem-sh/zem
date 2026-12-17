@@ -145,6 +145,7 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
         focused_pane_id: row_optional_int(row, 7)?,
         created_at: row_text(row, 8)?,
         updated_at: row_text(row, 9)?,
+        layout_revision: row.try_get::<i64, _>(10)?,
     })
 }
 
@@ -173,6 +174,7 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         row_idx: row_uint(row, 11)?,
         column_id: row_optional_int(row, 12)?,
         extra,
+        layout_state: parse_json_or_default(&row_text(row, 20)?),
         collection: row_optional_text(row, 14)?,
         collections: Vec::new(),
         pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
@@ -210,6 +212,7 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         row_idx: row_uint(row, 11)?,
         column_id: row_optional_int(row, 12)?,
         extra,
+        layout_state: parse_json_or_default(&row_text(row, 20)?),
         collection: row_optional_text(row, 14)?,
         collections: Vec::new(),
         pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),

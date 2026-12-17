@@ -18,6 +18,8 @@ import { useMemo } from 'react'
 import {
   DEFAULT_LIMIT,
   createIndex,
+  normalizeToken,
+  parseQuery,
   type ParsedQuery,
   type RangeMap,
   type SearchDoc,
@@ -36,6 +38,17 @@ export const BEST_MATCH_LIMIT = 5
 export const RECENT_LIMIT = 5
 /** The only fields a row highlights, so the engine skips the rest. */
 const RENDERED_FIELDS = ['title', 'description'] as const
+/** Shortest prefix relationship that counts as naming a subject, so a one or
+ *  two character query cannot lead every subject starting with it. */
+const NAMES_SUBJECT_MIN = 3
+
+/** A token names a subject when either is a prefix of the other, as a whole or
+ *  word by word: `term` names `terminal`, `explorer` names `File Explorer`. */
+function namesSubject(token: string, subject: string): boolean {
+  const named = (a: string, b: string): boolean =>
+    Math.min(a.length, b.length) >= NAMES_SUBJECT_MIN && (a.startsWith(b) || b.startsWith(a))
+  return named(token, subject) || subject.split(' ').some((word) => named(token, word))
+}
 
 export interface EngineGroup {
   id: string
@@ -114,12 +127,30 @@ export function useEngineGroups(
           meta: item.meta,
           scopes: item.scopes ?? source.scopes,
           pinned: pinnedIds.has(item.id),
+          priority: item.priority,
           order: order++,
         })
       }
     }
     return { docs, items, sourceOf }
   }, [sources, pinned])
+
+  // Items whose subject the query names. Naming a pane kind means "open one",
+  // which the score cannot express: an existing pane of that kind wins on the
+  // focused-pane boost, and the variants of the create command differ only by
+  // how long their titles are.
+  const leadIds = useMemo(() => {
+    const tokens = parseQuery(query).tokens.filter((token) => !token.negated)
+    const ids = new Set<string>()
+    if (tokens.length === 0) return ids
+    for (const item of built.items.values()) {
+      if (item.leadSubject === undefined) continue
+      const subject = normalizeToken(item.leadSubject)
+      if (subject === '') continue
+      if (tokens.some((token) => namesSubject(token.text, subject))) ids.add(item.id)
+    }
+    return ids
+  }, [query, built])
 
   // Most recently run items that still exist, newest first.
   const recent = useMemo(() => {
@@ -162,7 +193,19 @@ export function useEngineGroups(
     const useBest = searching && result.total > BEST_MATCH_LIMIT
     const recentIds = searching ? null : new Set(recent)
 
-    for (const scored of result.items) {
+    // Lead items go ahead of everything else, so `Best matches` opens with
+    // them, and their declared priority orders them: a query that only matches
+    // a variant loosely (`terminals`) scores the variants in any order.
+    let ranked = result.items
+    if (leadIds.size > 0) {
+      const lead = result.items.filter((scored) => leadIds.has(scored.id))
+      lead.sort(
+        (a, b) => (b.doc.priority ?? 0) - (a.doc.priority ?? 0) || b.score - a.score,
+      )
+      ranked = [...lead, ...result.items.filter((scored) => !leadIds.has(scored.id))]
+    }
+
+    for (const scored of ranked) {
       const item = built.items.get(scored.id)
       const source = built.sourceOf.get(scored.id)
       if (item === undefined || source === undefined) continue
@@ -234,5 +277,5 @@ export function useEngineGroups(
       buildMs: index.buildMs,
       timings: result.timings,
     }
-  }, [index, query, built, context, entries, recent, usageVersion])
+  }, [index, query, built, context, entries, recent, usageVersion, leadIds])
 }

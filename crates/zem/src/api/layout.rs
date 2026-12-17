@@ -8,8 +8,8 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::api_types::{
-    ApiResponse, LayoutCreatePaneBody, LayoutDropBody, LayoutFocusBody, LayoutResizeColumnBody,
-    LayoutResizePaneBody, LayoutSplitPaneBody,
+    ApiResponse, LayoutCreatePaneBody, LayoutDropBody, LayoutFocusBody, LayoutPaneStateBody,
+    LayoutResizeColumnBody, LayoutResizePaneBody, LayoutSplitPaneBody,
 };
 use super::collection::CollectionResolver;
 use super::context::AppContext;
@@ -19,7 +19,8 @@ use super::middleware::AuthUser;
 
 use crate::layout::tiling;
 use crate::layout::{
-    DropTarget, DropZone, LayoutDiff, LayoutError, LayoutResult, MoveDirection, TabLayout,
+    DropTarget, DropZone, FloatRect, LayoutDiff, LayoutError, LayoutResult, MoveDirection,
+    TabLayout,
 };
 use crate::types::{Column, PaneMeta};
 
@@ -30,6 +31,10 @@ use crate::types::{Column, PaneMeta};
 pub struct LayoutSnapshot {
     pub tab_id: i32,
     pub layout_type: String,
+    /// The tab's layout revision when this snapshot was taken. Every layout
+    /// write bumps it in the same transaction, so a client that already
+    /// applied a higher revision can drop this one.
+    pub revision: i64,
     pub columns: Vec<Column>,
     pub panes: Vec<PaneMeta>,
     pub focused_pane_id: Option<i32>,
@@ -42,6 +47,8 @@ pub fn router() -> Router<()> {
         .route("/{tab_id}/pane/{pane_id}/split", post(split_pane))
         .route("/{tab_id}/pane/{pane_id}", delete(close_pane))
         .route("/{tab_id}/pane/{pane_id}", put(resize_pane))
+        .route("/{tab_id}/pane/{pane_id}/state", put(set_pane_state))
+        .route("/{tab_id}/pane/{pane_id}/raise", post(raise_pane))
         .route("/{tab_id}/pane/{pane_id}/move/{direction}", post(move_pane))
         .route("/pane/{pane_id}/move-to-tab/{tab_id}", post(move_pane_to_tab))
         .route("/{tab_id}/column/{column_id}", put(resize_column))
@@ -101,14 +108,19 @@ async fn snapshot_from_layout(
         );
     }
 
-    // The tab owns its focus; a stale id may survive a pane that moved away.
-    let focused_pane_id = tab
-        .focused_pane_id
-        .filter(|pid| layout.panes.iter().any(|p| p.id == *pid));
+    // The tab owns its focus; a stale id may survive a pane that moved away,
+    // and a minimized pane is out of the layout, so focus never points at one.
+    // The id stays stored, so the pane is focused again when it comes back.
+    let focused_pane_id = tab.focused_pane_id.filter(|pid| {
+        layout.panes.iter().any(|p| {
+            p.id == *pid && !crate::layout::PaneLayoutState::read(&p.layout_state).minimized
+        })
+    });
 
     Ok(LayoutSnapshot {
         tab_id: layout.tab_id,
         layout_type: tab.layout_type,
+        revision: tab.layout_revision,
         columns,
         panes,
         focused_pane_id,
@@ -119,6 +131,7 @@ fn broadcast_layout(ctx: &AppContext, snapshot: &LayoutSnapshot) {
     let payload = serde_json::json!({
         "tab_id": snapshot.tab_id,
         "layout_type": snapshot.layout_type,
+        "revision": snapshot.revision,
         "columns": snapshot.columns,
         "panes": snapshot.panes,
         "focused_pane_id": snapshot.focused_pane_id,
@@ -164,63 +177,216 @@ async fn emit_addon_events(
     }
 }
 
-/// Run an engine mutation end-to-end: load the tab's layout, apply the
-/// operation, persist atomically, focus any newly created pane, notify
-/// addons, broadcast the new layout, and return it.
+/// Apply an engine mutation to a tab and return the new snapshot.
+///
+/// The tab lock spans the whole read-modify-write: two clients mutating the
+/// same tab concurrently would otherwise each save a layout computed from a
+/// stale read, and the second save would resurrect state the first replaced.
+///
+/// `leaves_layout` names a pane the mutation may take out of the layout: when
+/// the tab had it focused, focus moves to the pane nearest to where it sat —
+/// the same successor closing uses.
+async fn apply_mutation(
+    ctx: &AppContext,
+    auth: &AuthUser,
+    tab_id: i32,
+    op: LayoutOp,
+    leaves_layout: Option<i32>,
+) -> Result<(LayoutSnapshot, Option<i32>)> {
+    require_tab_access(auth, Permission::Write).await?;
+
+    let (snapshot, new_pane_id, layout, diff, pane_map) = {
+        let _guard = ctx.layout_locks.lock(tab_id).await;
+
+        let tab = ctx
+            .db
+            .get_tab(tab_id)
+            .await?
+            .ok_or_else(|| not_found("tab not found"))?;
+
+        if !crate::layout::is_supported(&tab.layout_type) {
+            return Err(bad_request(format!(
+                "unsupported layout type '{}'",
+                tab.layout_type
+            )));
+        }
+
+        let mut layout = ctx.db.load_tab_layout(tab_id).await.map_err(internal_error)?;
+        // Where a pane the mutation may take out of the layout sits now, so
+        // focus can move to its nearest neighbour if the tab had it focused.
+        let leaving = leaves_layout.and_then(|id| {
+            if tab.focused_pane_id != Some(id) {
+                return None;
+            }
+            let pane = layout.pane(id)?;
+            let col_pos = pane.column_id.and_then(|cid| layout.column_position(cid));
+            Some((id, col_pos, pane.row_idx))
+        });
+        let (mut diff, temp_pane_id) =
+            op(&mut layout).map_err(|e: LayoutError| bad_request(e.0))?;
+
+        // Mirror pane.rs creation behavior for brand-new panes: apply the
+        // addon's default icon and resolve the session's working directory
+        // server-side. The engine hands back a *copy* of the new pane in the
+        // diff, so both copies have to be updated — otherwise the inserted row
+        // keeps the blank defaults while the snapshot advertises the resolved
+        // ones.
+        if let Some(temp_id) = temp_pane_id {
+            if let Some(kind) = layout.pane(temp_id).map(|p| p.kind.clone()) {
+                let icon = ctx.addon_manager.default_pane_icon(&kind);
+                let cwd = super::helpers::resolve_session_cwd(&ctx.db, tab.session_id).await;
+                if let Some(pane) = layout.pane_mut(temp_id) {
+                    if pane.icon.is_none() {
+                        pane.icon = icon.clone();
+                    }
+                    if pane.cwd.is_none() {
+                        pane.cwd = cwd.clone();
+                    }
+                }
+                if let Some(inserted) = diff.panes_to_insert.iter_mut().find(|p| p.id == temp_id)
+                {
+                    if inserted.icon.is_none() {
+                        inserted.icon = icon;
+                    }
+                    if inserted.cwd.is_none() {
+                        inserted.cwd = cwd;
+                    }
+                }
+            }
+        }
+
+        let pane_map = ctx
+            .db
+            .save_tab_layout(&mut layout, &diff)
+            .await
+            .map_err(internal_error)?;
+
+        // Focus the newly created pane (create/split), matching the client's UX.
+        let new_pane_id = temp_pane_id.and_then(|t| pane_map.get(&t).copied());
+        if let Some(pid) = new_pane_id {
+            if let Err(e) = ctx.db.set_focused_pane(tab_id, Some(pid)).await {
+                tracing::warn!("failed to focus new pane {}: {}", pid, e);
+            }
+            ctx.broadcast_event(
+                "pane_focused",
+                &serde_json::json!({ "pane_id": pid }),
+            );
+        }
+
+        // A pane the mutation took out of the layout hands focus to the pane
+        // nearest to where it sat — the one that slides into its slot, or the
+        // closest neighbour across columns — exactly as closing it does.
+        if let Some((pane_id, col_pos, row_idx)) = leaving {
+            let hidden = |p: &crate::types::Pane| {
+                crate::layout::PaneLayoutState::read(&p.layout_state).minimized
+            };
+            if layout.pane(pane_id).is_some_and(hidden) {
+                let next_id = col_pos
+                    .and_then(|pos| tiling::nearest_pane(&layout, pos, row_idx))
+                    .filter(|id| layout.pane(*id).is_some_and(|p| !hidden(p)))
+                    .or_else(|| layout.panes.iter().find(|p| !hidden(p)).map(|p| p.id));
+                if let Some(next_id) = next_id {
+                    if let Err(e) = ctx.db.set_focused_pane(tab_id, Some(next_id)).await {
+                        tracing::warn!("failed to refocus after minimize: {}", e);
+                    }
+                    ctx.broadcast_event(
+                        "pane_focused",
+                        &serde_json::json!({ "pane_id": next_id }),
+                    );
+                }
+            }
+        }
+
+        let snapshot = snapshot_from_layout(ctx, &layout).await?;
+        broadcast_layout(ctx, &snapshot);
+        (snapshot, new_pane_id, layout, diff, pane_map)
+    };
+
+    // Addon notifications run after the lock is released: an addon may call
+    // back into the layout API while handling the event.
+    emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id).await;
+    Ok((snapshot, new_pane_id))
+}
+
+/// Run an engine mutation and return the new snapshot as the HTTP response.
 async fn run_mutation(
     ctx: &AppContext,
     auth: &AuthUser,
     tab_id: i32,
     op: LayoutOp,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
+    let (snapshot, _) = apply_mutation(ctx, auth, tab_id, op, None).await?;
+    Ok(Json(ApiResponse { data: snapshot }))
+}
+
+/// Duplicate a pane into its own tab through the layout engine, so the clone
+/// lands in a fresh rightmost column and every client converges on the
+/// `layout_changed` broadcast. Returns the clone's id and the new snapshot.
+pub(crate) async fn clone_pane_engine(
+    ctx: &AppContext,
+    auth: &AuthUser,
+    pane_id: i32,
+) -> Result<(i32, LayoutSnapshot)> {
     require_tab_access(auth, Permission::Write).await?;
-    let tab = ctx
+    let pane = ctx
         .db
-        .get_tab(tab_id)
+        .get_pane(pane_id)
         .await?
-        .ok_or_else(|| not_found("tab not found"))?;
-
-    if !crate::layout::is_supported(&tab.layout_type) {
-        return Err(bad_request(format!(
-            "unsupported layout type '{}'",
-            tab.layout_type
-        )));
+        .ok_or_else(|| not_found("pane not found"))?;
+    if !ctx.addon_manager.has_pane_id(&pane.kind) {
+        return Err(bad_request(format!("unknown pane id '{}'", pane.kind)));
     }
 
-    let mut layout = ctx.db.load_tab_layout(tab_id).await.map_err(internal_error)?;
-    let (diff, temp_pane_id) = op(&mut layout).map_err(|e: LayoutError| bad_request(e.0))?;
-
-    // Mirror pane.rs creation behavior for brand-new panes: apply the addon's
-    // default icon and resolve the session's working directory server-side.
-    if let Some(temp_id) = temp_pane_id {
-        if let Some(pane) = layout.pane_mut(temp_id) {
-            pane.icon = ctx.addon_manager.default_pane_icon(&pane.kind);
-            pane.cwd = super::helpers::resolve_session_cwd(&ctx.db, tab.session_id).await;
-        }
-    }
-
-    let pane_map = ctx
-        .db
-        .save_tab_layout(&mut layout, &diff)
+    // The preset shape carries the pane's own fields plus its resolved
+    // collection membership, which is restored after the clone exists.
+    let source = crate::preset::build_preset_pane(&ctx.db, &pane)
         .await
         .map_err(internal_error)?;
+    let extra = source
+        .extra
+        .as_deref()
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
-    // Focus the newly created pane (create/split), matching the client's UX.
-    let new_pane_id = temp_pane_id.and_then(|t| pane_map.get(&t).copied());
-    if let Some(pid) = new_pane_id {
-        if let Err(e) = ctx.db.set_focused_pane(tab_id, Some(pid)).await {
-            tracing::warn!("failed to focus new pane {}: {}", pid, e);
+    let kind = source.kind.clone();
+    let name = source.name.clone();
+    let width = source.width;
+    let icon = source.icon.clone();
+    let description = source.description.clone();
+    let cwd = source.cwd.clone();
+    let height = source.height;
+    let collection = source.collection.clone();
+
+    let (snapshot, new_id) = apply_mutation(ctx, auth, pane.tab_id, Box::new(move |layout| {
+        let (mut diff, temp_id) = tiling::new_pane(layout, &kind, &name, width, extra, None)?;
+        // Append-only position, like every other pane created in a tab.
+        let position = layout.panes.len().saturating_sub(1) as u32;
+        for pane in [
+            layout.pane_mut(temp_id),
+            diff.panes_to_insert.iter_mut().find(|p| p.id == temp_id),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            pane.icon = icon.clone();
+            pane.description = description.clone();
+            pane.cwd = cwd.clone();
+            pane.height = height;
+            pane.collection = collection.clone();
+            pane.position = position;
         }
-        ctx.broadcast_event(
-            "pane_focused",
-            &serde_json::json!({ "pane_id": pid }),
-        );
-    }
+        Ok((diff, Some(temp_id)))
+    }), None)
+    .await?;
 
-    emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id).await;
-    let snapshot = snapshot_from_layout(ctx, &layout).await?;
-    broadcast_layout(ctx, &snapshot);
-    Ok(Json(ApiResponse { data: snapshot }))
+    let new_id = new_id.ok_or_else(|| internal_error("clone did not create a pane"))?;
+    if !source.collections.is_empty() {
+        ctx.db
+            .set_pane_collections(new_id, &source.collections)
+            .await
+            .map_err(internal_error)?;
+    }
+    Ok((new_id, snapshot))
 }
 
 // ─── Handlers ──────────────────────────────────────────────────────────────
@@ -335,57 +501,74 @@ pub(crate) async fn close_pane_engine(
         .get_pane(pane_id)
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
-    let tab = ctx
-        .db
-        .get_tab(pane.tab_id)
-        .await?
-        .ok_or_else(|| not_found("tab not found"))?;
-    if !crate::layout::is_supported(&tab.layout_type) {
-        return Err(bad_request(format!(
-            "unsupported layout type '{}'",
-            tab.layout_type
-        )));
-    }
-        let was_focused = tab.focused_pane_id == Some(pane_id);
+    // Addon teardown runs before the tab is locked: an addon may call back
+    // into the layout API while handling it, and the tab lock is not
+    // reentrant.
     let _ = ctx.addon_manager.on_destroy(&pane.kind, pane_id, reason).await;
 
-    let mut layout = ctx
-        .db
-        .load_tab_layout(pane.tab_id)
-        .await
-        .map_err(internal_error)?;
-    // Where the closed pane sat — used to pick its nearest focus successor.
-    let closed_col_pos = pane.column_id.and_then(|cid| layout.column_position(cid));
-    let diff = tiling::close(&mut layout, pane_id).map_err(|e: LayoutError| bad_request(e.0))?;
-    let pane_map = ctx
-        .db
-        .save_tab_layout(&mut layout, &diff)
-        .await
-        .map_err(internal_error)?;
-
-    // If the focused pane was closed, move focus to the pane spatially
-    // nearest to where it was (the one that slides into its slot, or the
-    // closest neighbor across columns) — not the top-left of the tab.
-    if was_focused {
-        // Nearest to where the pane was; if it had no column (unplaced), fall
-        // back to any remaining pane so focus never dangles.
-        let next_id = closed_col_pos
-            .and_then(|col_pos| tiling::nearest_pane(&layout, col_pos, pane.row_idx))
-            .or_else(|| layout.panes.first().map(|p| p.id));
-        if let Some(next_id) = next_id {
-            if let Err(e) = ctx.db.set_focused_pane(pane.tab_id, Some(next_id)).await {
-                tracing::warn!("failed to refocus after close: {}", e);
-            }
-            ctx.broadcast_event(
-                "pane_focused",
-                &serde_json::json!({ "pane_id": next_id }),
-            );
+    let (snapshot, layout, diff, pane_map, tab_id) = {
+        // The pane is read again under the lock: a concurrent move to another
+        // tab would otherwise make this close run against the layout the pane
+        // no longer lives in.
+        let _guard = ctx.layout_locks.lock(pane.tab_id).await;
+        let pane = ctx
+            .db
+            .get_pane(pane_id)
+            .await?
+            .ok_or_else(|| not_found("pane not found"))?;
+        let tab = ctx
+            .db
+            .get_tab(pane.tab_id)
+            .await?
+            .ok_or_else(|| not_found("tab not found"))?;
+        if !crate::layout::is_supported(&tab.layout_type) {
+            return Err(bad_request(format!(
+                "unsupported layout type '{}'",
+                tab.layout_type
+            )));
         }
-    }
+        let was_focused = tab.focused_pane_id == Some(pane_id);
 
-    emit_addon_events(ctx, &layout, &diff, &pane_map, pane.tab_id).await;
-    let snapshot = snapshot_from_layout(ctx, &layout).await?;
-    broadcast_layout(ctx, &snapshot);
+        let mut layout = ctx
+            .db
+            .load_tab_layout(pane.tab_id)
+            .await
+            .map_err(internal_error)?;
+        // Where the closed pane sat — used to pick its nearest focus successor.
+        let closed_col_pos = pane.column_id.and_then(|cid| layout.column_position(cid));
+        let diff = tiling::close(&mut layout, pane_id).map_err(|e: LayoutError| bad_request(e.0))?;
+        let pane_map = ctx
+            .db
+            .save_tab_layout(&mut layout, &diff)
+            .await
+            .map_err(internal_error)?;
+
+        // If the focused pane was closed, move focus to the pane spatially
+        // nearest to where it was (the one that slides into its slot, or the
+        // closest neighbor across columns) — not the top-left of the tab.
+        if was_focused {
+            // Nearest to where the pane was; if it had no column (unplaced),
+            // fall back to any remaining pane so focus never dangles.
+            let next_id = closed_col_pos
+                .and_then(|col_pos| tiling::nearest_pane(&layout, col_pos, pane.row_idx))
+                .or_else(|| layout.panes.first().map(|p| p.id));
+            if let Some(next_id) = next_id {
+                if let Err(e) = ctx.db.set_focused_pane(pane.tab_id, Some(next_id)).await {
+                    tracing::warn!("failed to refocus after close: {}", e);
+                }
+                ctx.broadcast_event(
+                    "pane_focused",
+                    &serde_json::json!({ "pane_id": next_id }),
+                );
+            }
+        }
+
+        let snapshot = snapshot_from_layout(ctx, &layout).await?;
+        broadcast_layout(ctx, &snapshot);
+        (snapshot, layout, diff, pane_map, pane.tab_id)
+    };
+
+    emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id).await;
     Ok(snapshot)
 }
 
@@ -446,6 +629,17 @@ pub async fn move_pane_to_tab(
         .ok_or_else(|| not_found("pane not found"))?;
     let source_tab_id = pane.tab_id;
     require_tab_access(&auth, Permission::Write).await?;
+
+    // Both tabs change, so both are locked (in id order, see `lock_all`) for
+    // the whole move: nothing else may read-modify-write either layout while
+    // the pane is in flight.
+    let _guards = ctx.layout_locks.lock_all(&[source_tab_id, tab_id]).await;
+    let pane = ctx
+        .db
+        .get_pane(pane_id)
+        .await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let source_tab_id = pane.tab_id;
 
     // Capture the moved pane's position for the focus successor, mirroring
     // the close path.
@@ -545,6 +739,51 @@ pub async fn resize_column(
     .await
 }
 
+/// Change a pane's engine-owned state: minimize it, float it, dock it back,
+/// or move/resize it while it floats. Every field is optional.
+#[utoipa::path(put, path = "/api/layout/{tab_id}/pane/{pane_id}/state", tag = "layout",
+    request_body = LayoutPaneStateBody,
+    responses((status = 200, body = ApiResponse<LayoutSnapshot>), (status = 404))
+)]
+pub async fn set_pane_state(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((tab_id, pane_id)): Path<(i32, i32)>,
+    auth: AuthUser,
+    Json(body): Json<LayoutPaneStateBody>,
+) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
+    let minimized = body.minimized;
+    let floating = body.floating;
+    let rect = body.rect.map(|r| FloatRect {
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        z: 0,
+    });
+    // Minimizing takes the pane out of the layout, so focus moves the way it
+    // does when a pane is closed: to the pane nearest to where it sat.
+    let (snapshot, _) = apply_mutation(&ctx, &auth, tab_id, Box::new(move |layout| {
+        tiling::apply_pane_state(layout, pane_id, minimized, floating, rect).map(|d| (d, None))
+    }), Some(pane_id))
+    .await?;
+    Ok(Json(ApiResponse { data: snapshot }))
+}
+
+/// Bring a floating pane to the front. A no-op for tiled panes.
+#[utoipa::path(post, path = "/api/layout/{tab_id}/pane/{pane_id}/raise", tag = "layout",
+    responses((status = 200, body = ApiResponse<LayoutSnapshot>), (status = 404))
+)]
+pub async fn raise_pane(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Path((tab_id, pane_id)): Path<(i32, i32)>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
+    run_mutation(&ctx, &auth, tab_id, Box::new(move |layout| {
+        tiling::raise_pane(layout, pane_id).map(|d| (d, None))
+    }))
+    .await
+}
+
 /// Drag-and-drop a pane onto a row edge of a column.
 #[utoipa::path(post, path = "/api/layout/{tab_id}/drop", tag = "layout",
     request_body = LayoutDropBody,
@@ -610,6 +849,7 @@ pub async fn focus_pane(
     Json(body): Json<LayoutFocusBody>,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
     require_tab_access(&auth, Permission::Write).await?;
+    let _guard = ctx.layout_locks.lock(tab_id).await;
     let tab = ctx
         .db
         .get_tab(tab_id)

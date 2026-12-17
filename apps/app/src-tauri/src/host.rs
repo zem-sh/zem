@@ -47,10 +47,7 @@ pub fn start() -> Result<String, String> {
     }
 
     let state = Arc::new(ServeState {
-        dev_proxy: dev_proxy.map(|base| Proxy {
-            base,
-            client: reqwest::Client::new(),
-        }),
+        dev_proxy: dev_proxy.map(Proxy::new),
         ..ServeState::from_env()
     });
 

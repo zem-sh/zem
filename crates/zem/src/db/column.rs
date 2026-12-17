@@ -82,17 +82,9 @@ impl Database {
         }
     }
 
-    pub async fn delete_column(&self, id: i32) -> Result<()> {
-        sqlx::query("DELETE FROM columns WHERE id = ?1")
-            .bind(id)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
     /// Return the column at the given position, creating it (with `width`) if
-    /// it does not exist yet. Used by the legacy pane API and preset/clone
-    /// paths so every tiling pane ends up in a real column.
+    /// it does not exist yet. Used by the preset paths so every tiling pane
+    /// ends up in a real column.
     pub async fn ensure_column_for_position(
         &self,
         tab_id: i32,
@@ -110,24 +102,5 @@ impl Database {
             Some(row) => Ok(column_from_row(&row)?),
             None => self.create_column(tab_id, position, width).await,
         }
-    }
-
-    /// Delete every column in the tab that has no panes left.
-    /// Returns the ids of the removed columns.
-    pub async fn delete_empty_columns(&self, tab_id: i32) -> Result<Vec<i32>> {
-        let rows = sqlx::query(
-            "SELECT id FROM columns WHERE tab_id = ?1 AND NOT EXISTS (SELECT 1 FROM panes WHERE panes.column_id = columns.id)",
-        )
-        .bind(tab_id)
-        .fetch_all(&self.pool)
-        .await?;
-        let mut ids = Vec::new();
-        for row in rows {
-            ids.push(row_int(&row, 0)?);
-        }
-        for id in &ids {
-            self.delete_column(*id).await?;
-        }
-        Ok(ids)
     }
 }

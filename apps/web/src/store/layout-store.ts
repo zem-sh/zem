@@ -15,7 +15,7 @@ export function cycleFocusedPane(direction: 1 | -1): boolean {
   const s = useLayoutStore.getState()
   const w = s.sessions[s.focusedWs]
   if (!w) return false
-  const ids = getActivePanes(w).map(p => p.id)
+  const ids = getActivePanes(w).filter(p => !isMinimized(p)).map(p => p.id)
   if (!ids.length) return false
   const cur = ids.indexOf(s.focusedPaneId ?? -1)
   // Focus can be unset, or point at a pane that is no longer in this tab;
@@ -35,7 +35,8 @@ import {
   findTabForPane,
 } from './layout-helpers'
 import { layoutApi, sessionApi, tabApi } from '@/lib/api'
-import type { LayoutSnapshot } from '@/lib/api'
+import type { FloatRect, LayoutSnapshot } from '@/lib/api'
+import { isMinimized } from '@/types/tiling'
 
 // ─── Snapshot application ────────────────────────────────────────────────────
 //
@@ -63,7 +64,9 @@ function samePane(a: Pane, b: Pane): boolean {
     a.columnId === b.columnId &&
     a.rowIndex === b.rowIndex &&
     a.height === b.height &&
-    JSON.stringify(a.extra ?? null) === JSON.stringify(b.extra ?? null)
+    a.status === b.status &&
+    JSON.stringify(a.extra ?? null) === JSON.stringify(b.extra ?? null) &&
+    JSON.stringify(a.layoutState ?? null) === JSON.stringify(b.layoutState ?? null)
   )
 }
 
@@ -80,12 +83,17 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     tabId: p.tab_id,
     title: p.resolved_name ?? p.name ?? '',
     kind: p.kind,
-    icon: p.icon,
+    // The effective icon, resolved server-side (manual icon → addon-set temp
+    // icon). The tree path already stores the resolved value, so the tab bar,
+    // the pane header and the sidebar all show the same icon for a pane.
+    icon: p.resolved_icon ?? p.icon ?? null,
     cwd: p.cwd ?? undefined,
     extra: p.extra && typeof p.extra === 'object' ? (p.extra as Record<string, unknown>) : undefined,
     columnId: p.column_id ?? 0,
     rowIndex: p.row_idx,
     height: p.height ?? 1,
+    status: p.status,
+    layoutState: p.layout_state,
   }))
 
   useLayoutStore.setState(s => {
@@ -102,6 +110,14 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     }
     if (!prevTab) return s
 
+    // A mutation reaches us twice — its HTTP response and the server's own
+    // `layout_changed` broadcast — and two clients can interleave, so arrival
+    // order is not revision order. Drop anything older than what this tab
+    // already applied rather than letting a stale snapshot win.
+    const revision = typeof snap.revision === 'number' ? snap.revision : null
+    if (revision != null && prevTab.revision != null && revision < prevTab.revision) return s
+    const nextRevision = revision ?? prevTab.revision
+
     // Reuse the previous objects for columns/panes that did not change, so
     // memoized consumers (pane bodies, tile rects) keep their identity.
     const prevColumns = new Map(prevTab.columns.map(c => [c.id, c]))
@@ -112,6 +128,17 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     const prevPanes = new Map(prevTab.panes.map(p => [p.id, p]))
     const nextPanes = panes.map(p => {
       const prev = prevPanes.get(p.id)
+      // A pane being dragged previews its rectangle locally. The raise on grab
+      // (and any other client's change) answers with the rectangle the server
+      // last saw, which would snap the pane back under the pointer — keep the
+      // previewed geometry and take only the server's stacking order.
+      if (prev && p.id === s.floatDragPaneId && prev.layoutState?.float) {
+        const local = prev.layoutState.float
+        return {
+          ...p,
+          layoutState: { ...p.layoutState, float: { ...local, z: p.layoutState?.float?.z ?? local.z } },
+        }
+      }
       return prev && samePane(prev, p) ? prev : p
     })
 
@@ -123,10 +150,11 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     const tabUnchanged =
       sameItems(nextColumns, prevTab.columns) &&
       sameItems(nextPanes, prevTab.panes) &&
-      prevTab.focusedPaneId === tabFocusedPaneId
+      prevTab.focusedPaneId === tabFocusedPaneId &&
+      prevTab.revision === nextRevision
     const nextTab = tabUnchanged
       ? prevTab
-      : { ...prevTab, columns: nextColumns, panes: nextPanes, focusedPaneId: tabFocusedPaneId }
+      : { ...prevTab, columns: nextColumns, panes: nextPanes, focusedPaneId: tabFocusedPaneId, revision: nextRevision }
 
     // Follow server focus only when it points at the focused session's active
     // tab (session focus may reference another tab).
@@ -137,12 +165,15 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     let columnRows = s.columnRows
     if (activeTab && activeTab.id === snap.tab_id) {
       const snapFocus = snap.focused_pane_id
-      if (snapFocus != null && nextPanes.some(p => p.id === snapFocus)) {
+      // A minimized pane is out of the layout: focus never lands on one, and
+      // focus that was on it moves to the first pane still shown.
+      const shown = nextPanes.filter(p => !isMinimized(p))
+      if (snapFocus != null && shown.some(p => p.id === snapFocus)) {
         focusedPaneId = snapFocus
-      } else if (focusedPaneId != null && !activeTab.panes.some(p => p.id === focusedPaneId)) {
-        // The focused pane was removed — the server is the authority on
-        // focus, pick the first remaining pane as fallback.
-        focusedPaneId = activeTab.panes[0]?.id ?? null
+      } else if (focusedPaneId != null && !shown.some(p => p.id === focusedPaneId)) {
+        // The focused pane was removed or minimized — the server is the
+        // authority on focus, pick the first remaining pane as fallback.
+        focusedPaneId = shown[0]?.id ?? null
       }
       // Server-driven focus also updates the per-column row memory.
       const focusedPane = activeTab.panes.find(p => p.id === focusedPaneId)
@@ -168,9 +199,11 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
 /** The pane a tab should focus: its remembered pane, else its first pane. */
 function focusedPaneFor(tab: Tab | undefined): number | null {
   if (!tab) return null
+  // A minimized pane is out of the layout, so it is never the pane to focus.
+  const shown = tab.panes.filter(p => !isMinimized(p))
   const remembered = tab.focusedPaneId
-  if (remembered != null && tab.panes.some(p => p.id === remembered)) return remembered
-  return tab.panes[0]?.id ?? null
+  if (remembered != null && shown.some(p => p.id === remembered)) return remembered
+  return shown[0]?.id ?? null
 }
 
 /** Locate the tab + session a pane belongs to in the current store state. */
@@ -246,6 +279,17 @@ interface LayoutState {
   focusPaneById: (paneId: number, syncServer?: boolean) => void
   focusNewPane: (sessionId: number, columnId: number, rowIndex: number, paneId: number) => void
 
+  // ── Pane state (minimize / floating)
+  setPaneState: (paneId: number, patch: { minimized?: boolean; floating?: boolean; rect?: { x: number; y: number; w: number; h: number } }) => Promise<void>
+  /** Local-only preview while a floating pane is dragged or resized. */
+  applyFloatRect: (paneId: number, rect: FloatRect) => void
+  /** The pane whose float rect is being previewed. Snapshots that arrive while
+   *  it is dragged keep the previewed geometry instead of snapping it back. */
+  floatDragPaneId: number | null
+  beginFloatDrag: (paneId: number) => void
+  endFloatDrag: () => void
+  raisePane: (paneId: number) => void
+
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
   setColumnResizeDrag: (drag: ColumnResizeDrag | null) => void
@@ -298,6 +342,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     resizingPaneIds: new Set(),
     overviewOpen: false,
     overviewSelection: null,
+    floatDragPaneId: null,
 
     // ── Session ─────────────────────────────────────────────────────────────
 
@@ -405,6 +450,49 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         if (wsIdx === -1) return { focusedPaneId: paneId }
         return { focusedWs: wsIdx, focusedPaneId: paneId }
       }),
+
+    // ── Pane state ─────────────────────────────────────────────────────────
+
+    setPaneState: (paneId, patch) => {
+      const located = findPaneTab(paneId)
+      if (!located) return Promise.resolve()
+      // Resolves once the new snapshot is applied, so a caller can act on the
+      // pane's new state — restoring a minimized pane focuses it.
+      return layoutApi.setPaneState(located.tab.id, paneId, patch)
+        .then(applyLayoutSnapshot)
+        .catch(err => {
+          console.error('[layout] pane state failed:', err)
+          refreshTabLayout(located.tab.id)
+        })
+    },
+
+    applyFloatRect: (paneId, rect) =>
+      set(s => {
+        for (let wi = 0; wi < s.sessions.length; wi++) {
+          const session = s.sessions[wi]
+          const tab = session ? findTabForPane(session, paneId) : undefined
+          if (!tab) continue
+          const panes = tab.panes.map(p =>
+            p.id === paneId ? { ...p, layoutState: { ...p.layoutState, float: rect } } : p,
+          )
+          return {
+            sessions: s.sessions.map((w, i) =>
+              i !== wi ? w : { ...w, tabs: w.tabs.map(t => (t.id === tab.id ? { ...t, panes } : t)) },
+            ),
+          }
+        }
+        return s
+      }),
+
+    raisePane: (paneId) => {
+      const located = findPaneTab(paneId)
+      if (!located) return
+      layoutApi.raisePane(located.tab.id, paneId).then(applyLayoutSnapshot).catch(() => {})
+    },
+
+    beginFloatDrag: (paneId) => set({ floatDragPaneId: paneId }),
+
+    endFloatDrag: () => set({ floatDragPaneId: null }),
 
     // ── Resize ──────────────────────────────────────────────────────────────
 

@@ -15,6 +15,7 @@ import {
   type CreatePaneArgs,
   type Event,
   type LayoutSnapshot,
+  type PaneLayoutState,
 } from './api'
 import { getBaseUrl, getCurrentUserUuid } from './api-client'
 import { showHostNotification } from './notifications'
@@ -540,6 +541,8 @@ export interface TreePane {
   pinned: boolean
   status: string
   extra?: Record<string, unknown>
+  /** Engine-owned layout state (minimized, floating rect). */
+  layout_state?: PaneLayoutState
   updated_at: string
 }
 
@@ -672,6 +675,7 @@ export function useSessionsTree() {
         pinned: p.pinned ?? false,
         status: p.status || 'unknown',
         extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
+        layout_state: p.layout_state,
         updated_at: p.updated_at || p.updatedAt || '',
       })
 

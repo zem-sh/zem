@@ -13,9 +13,7 @@ use super::guard::{check_access, Permission};
 use super::helpers::{not_found, Result};
 use super::middleware::AuthUser;
 
-use crate::addon_manager::CORE_ADDON_ID;
-use crate::constant::strings::PANE_KIND_TERMINAL;
-use crate::types::{pane_id, Pane, PaneMeta, PaneStatus};
+use crate::types::{Pane, PaneMeta, PaneStatus};
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -223,23 +221,25 @@ pub async fn delete_pane(
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<StatusCode> {
-    let (pane_kind, tab_id) = match ctx.db.get_pane(id).await {
-        Ok(Some(pane)) => (pane.kind, pane.tab_id),
-        _ => (pane_id(CORE_ADDON_ID, PANE_KIND_TERMINAL), 0),
-    };
     check_access(&auth, &Permission::Write)?;
+    let pane = ctx
+        .db
+        .get_pane(id)
+        .await?
+        .ok_or_else(|| not_found("pane not found"))?;
+    let (pane_kind, tab_id) = (pane.kind, pane.tab_id);
 
-    let _ = ctx.addon_manager.on_destroy(&pane_kind, id, "user").await;
-    ctx.db.delete_pane(id).await?;
+    // Close through the layout engine: it collapses the column, picks the
+    // focus successor and broadcasts the new snapshot. Deleting the row here
+    // would leave the tab's layout stale for every other client.
+    super::layout::close_pane_engine(&ctx, id, "user").await?;
 
-    // The layout engine keeps no empty columns around.
-    let _ = ctx.db.delete_empty_columns(tab_id).await;
-
-    let event_payload = serde_json::json!({ "pane_id": id, "tab_id": tab_id });
-    ctx.addon_manager
-        .fire_app_event("pane_deleted", &event_payload)
-        .await;
-    ctx.broadcast_event("pane_deleted", &event_payload);
+    // The engine fires the addon-side `pane_deleted`; clients still need the
+    // broadcast to refresh their pane queries.
+    ctx.broadcast_event(
+        "pane_deleted",
+        &serde_json::json!({ "pane_id": id, "tab_id": tab_id }),
+    );
 
     tracing::info!(
         pane_id = id,
@@ -260,16 +260,11 @@ pub async fn clone_pane(
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<(StatusCode, Json<ApiResponse<serde_json::Value>>)> {
-    let pane = ctx
-        .db
-        .get_pane(id)
-        .await?
-        .ok_or_else(|| not_found("pane not found"))?;
     check_access(&auth, &Permission::Write)?;
 
-    let new_id = crate::commands::clone::clone_pane_by_id(&ctx.db, &ctx.addon_manager, id)
-        .await
-        .map_err(|e| super::helpers::internal_error(format!("Failed to clone pane: {}", e)))?;
+    // The engine places the clone, persists it atomically and broadcasts the
+    // tab's new layout (and the addon-side `pane_created`).
+    let (new_id, _snapshot) = super::layout::clone_pane_engine(&ctx, &auth, id).await?;
 
     let new_pane = ctx
         .db
@@ -277,17 +272,12 @@ pub async fn clone_pane(
         .await?
         .ok_or_else(|| not_found("cloned pane not found"))?;
 
-    let event_payload = serde_json::json!({
-        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": new_pane.kind, "name": new_pane.name,
-    });
-    // Addons address panes by bare name; clients use the qualified pane id.
-    let addon_payload = serde_json::json!({
-        "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": crate::types::pane_name(&new_pane.kind), "name": new_pane.name,
-    });
-    ctx.addon_manager
-        .fire_app_event("pane_created", &addon_payload)
-        .await;
-    ctx.broadcast_event("pane_created", &event_payload);
+    ctx.broadcast_event(
+        "pane_created",
+        &serde_json::json!({
+            "pane_id": new_pane.id, "tab_id": new_pane.tab_id, "kind": new_pane.kind, "name": new_pane.name,
+        }),
+    );
 
     tracing::info!(
         pane_id = new_pane.id,

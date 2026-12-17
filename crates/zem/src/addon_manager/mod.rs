@@ -98,6 +98,9 @@ pub struct AddonManager {
     /// streams are never stalled.
     state: StdMutex<AddonState>,
     pub(crate) active_sessions: Arc<Mutex<HashMap<String, HashSet<i32>>>>,
+    /// Serialises "does this pane need a session?" with creating one, so two
+    /// attaches to the same pane cannot both start a PTY on it.
+    session_create_lock: Mutex<()>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
     /// Runtime action state keyed by (addon_id, action_id).
     pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
@@ -132,6 +135,7 @@ impl AddonManager {
                 pane_icons,
             }),
             active_sessions: Arc::new(Mutex::new(HashMap::new())),
+            session_create_lock: Mutex::new(()),
             stream_manager: Arc::new(PaneStreamManager::new()),
             runtime_actions: Arc::new(Mutex::new(HashMap::new())),
             dead_addons: Arc::new(Mutex::new(HashSet::new())),
@@ -310,6 +314,21 @@ impl AddonManager {
     pub(crate) async fn mark_dead(&self, short_key: &str) {
         tracing::warn!("addon '{}' marked dead (stopped responding)", short_key);
         self.dead_addons.lock().await.insert(short_key.to_string());
+        // Its pane sessions died with the process, so the next attach to one of
+        // them has to start a new session instead of joining the record.
+        let kinds: Vec<String> = {
+            let state = self.state();
+            state
+                .pane_map
+                .iter()
+                .filter(|(_, key)| key.as_str() == short_key)
+                .map(|(id, _)| id.clone())
+                .collect()
+        };
+        let mut sessions = self.active_sessions.lock().await;
+        for kind in kinds {
+            sessions.remove(&kind);
+        }
     }
 
     /// Send a request to an addon process, degrading gracefully when the addon
@@ -622,6 +641,15 @@ impl AddonManager {
             kill_addon_child(&short_key, &replaced).await;
         }
         self.dead_addons.lock().await.remove(&short_key);
+        // The freshly started process has no pane sessions. Leaving the host's
+        // records in place would make the next attach join a session that is
+        // gone, and the pane would sit there with a dead stream.
+        {
+            let mut sessions = self.active_sessions.lock().await;
+            for id in &pane_ids {
+                sessions.remove(id);
+            }
+        }
         tracing::info!(
             "Loaded addon without restart: {} (id: {}, version: {})",
             manifest.name,

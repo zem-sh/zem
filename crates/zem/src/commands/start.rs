@@ -287,6 +287,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         log_level_handle: log_level_handle.clone(),
         task_semaphore: Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_TASKS)),
         presence: PresenceRegistry::new(),
+        layout_locks: Default::default(),
         file_watcher: crate::file_watcher::FileWatcher::new(
             event_tx.clone(),
             addon_manager.clone(),

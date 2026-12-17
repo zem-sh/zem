@@ -9,13 +9,26 @@
 use crate::types::{Column, Pane};
 
 use super::{
-    DropTarget, DropZone, LayoutDiff, LayoutError, LayoutResult, MoveDirection, TabLayout,
+    DockSlot, DropTarget, DropZone, FloatRect, LayoutDiff, LayoutError, LayoutResult,
+    MoveDirection, PaneLayoutState, TabLayout,
 };
 
 pub const MIN_PANE_HEIGHT: f64 = 0.1;
 pub const MIN_COLUMN_WIDTH: f64 = 0.05;
 pub const MAX_COLUMN_WIDTH: f64 = 1.0;
 pub const DEFAULT_COLUMN_WIDTH: f64 = 0.5;
+
+/// Smallest floating window, as a fraction of the tab's viewport.
+pub const MIN_FLOAT_SIZE: f64 = 0.1;
+
+/// Where a pane lands when it is floated without an explicit rectangle.
+pub const DEFAULT_FLOAT_RECT: FloatRect = FloatRect {
+    x: 0.2,
+    y: 0.15,
+    w: 0.6,
+    h: 0.7,
+    z: 0,
+};
 
 fn missing_pane() -> LayoutError {
     LayoutError("pane not found".into())
@@ -305,6 +318,11 @@ pub fn drop_pane(
     target: &DropTarget,
 ) -> LayoutResult<LayoutDiff> {
     let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    // A floating pane has no column to leave: dropping it on the grid docks
+    // it there.
+    if src.column_id.is_none() {
+        return dock_onto(layout, pane_id, target);
+    }
     let src_col_id = src.column_id.ok_or_else(pane_not_in_column)?;
     let t_col = layout
         .column(target.column_id)
@@ -491,6 +509,152 @@ pub fn resize_column(
     Ok(diff)
 }
 
+// ─── Per-pane state: minimize and floating ─────────────────────────────────
+
+/// Hide a pane, or bring it back.
+///
+/// A minimized pane is out of the layout: it leaves its column — the column
+/// compacts and is dropped when it empties — and the slot it left is
+/// remembered, so restoring puts it back where it was, or in the rightmost
+/// column, or a fresh one when the tab has none. Where a minimized pane is
+/// drawn instead is the client's business; the engine only guarantees that it
+/// takes no space.
+pub fn set_minimized(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    minimized: bool,
+) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let mut state = pane_state(&src);
+    let mut diff = LayoutDiff::default();
+    if state.minimized == minimized {
+        return Ok(diff);
+    }
+    state.minimized = minimized;
+
+    if minimized {
+        detach_from_column(layout, pane_id, &mut state, &mut diff);
+    } else if src.column_id.is_none() && state.float.is_none() {
+        // It left the grid when it was minimized: put it back.
+        place_in_grid(layout, pane_id, state.dock.take(), &mut diff);
+    }
+
+    write_pane_state(layout, pane_id, &state, &mut diff);
+    Ok(diff)
+}
+
+/// Detach a pane from the column grid into a floating window. `rect` is in
+/// fractions of the tab's viewport; without one the pane floats at a default
+/// size on top of everything else. The slot it leaves is remembered so
+/// [`dock_pane`] can put it back. Floating an already-floating pane moves it
+/// and brings it to the front; floating a minimized pane shows it again.
+pub fn float_pane(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    rect: Option<FloatRect>,
+) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let mut state = pane_state(&src);
+    let mut diff = LayoutDiff::default();
+    state.minimized = false;
+
+    if state.float.is_none() {
+        // A pane already out of the grid (it was minimized) keeps the slot it
+        // remembers, so docking it later still lands where it was.
+        detach_from_column(layout, pane_id, &mut state, &mut diff);
+    }
+
+    let z = max_float_z(layout) + 1;
+    state.float = Some(clamp_rect(FloatRect {
+        z,
+        ..rect.unwrap_or(DEFAULT_FLOAT_RECT)
+    }));
+    write_pane_state(layout, pane_id, &state, &mut diff);
+    Ok(diff)
+}
+
+/// Put a floating or minimized pane back into the grid, visible: its
+/// remembered slot when that column still exists, that column recreated where
+/// it was when it collapsed — or the rightmost column when the pane has no
+/// remembered slot, or a fresh one when the tab has no columns left.
+pub fn dock_pane(layout: &mut TabLayout, pane_id: i32) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let mut state = pane_state(&src);
+    let mut diff = LayoutDiff::default();
+    if state.float.is_none() && !state.minimized {
+        return Ok(diff);
+    }
+
+    state.float = None;
+    state.minimized = false;
+    place_in_grid(layout, pane_id, state.dock.take(), &mut diff);
+
+    write_pane_state(layout, pane_id, &state, &mut diff);
+    Ok(diff)
+}
+
+/// Move/resize a floating pane. Clamped to the viewport; z-order is kept.
+pub fn set_float_rect(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    rect: FloatRect,
+) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let mut state = pane_state(&src);
+    let current = state
+        .float
+        .ok_or_else(|| LayoutError("pane is not floating".into()))?;
+    let mut diff = LayoutDiff::default();
+    state.float = Some(clamp_rect(FloatRect {
+        z: current.z,
+        ..rect
+    }));
+    write_pane_state(layout, pane_id, &state, &mut diff);
+    Ok(diff)
+}
+
+/// Bring a floating pane to the front. A no-op for tiled panes.
+pub fn raise_pane(layout: &mut TabLayout, pane_id: i32) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let mut state = pane_state(&src);
+    let mut diff = LayoutDiff::default();
+    let Some(rect) = state.float else {
+        return Ok(diff);
+    };
+    state.float = Some(FloatRect {
+        z: max_float_z(layout) + 1,
+        ..rect
+    });
+    write_pane_state(layout, pane_id, &state, &mut diff);
+    Ok(diff)
+}
+
+/// Apply a partial state change: float/dock first, then a rectangle, then
+/// minimize. Every field is optional; the ones that are absent leave the
+/// pane's state alone.
+pub fn apply_pane_state(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    minimized: Option<bool>,
+    floating: Option<bool>,
+    rect: Option<FloatRect>,
+) -> LayoutResult<LayoutDiff> {
+    let mut diff = LayoutDiff::default();
+    match floating {
+        Some(true) => diff.merge(float_pane(layout, pane_id, rect)?),
+        Some(false) => diff.merge(dock_pane(layout, pane_id)?),
+        None => {
+            if let Some(rect) = rect {
+                diff.merge(set_float_rect(layout, pane_id, rect)?);
+            }
+        }
+    }
+    if let Some(minimized) = minimized {
+        diff.merge(set_minimized(layout, pane_id, minimized)?);
+    }
+    Ok(diff)
+}
+
 // ─── Internal helpers ──────────────────────────────────────────────────────
 
 /// Insert a new column at the given position, shifting columns at `>= pos`
@@ -562,6 +726,212 @@ fn remove_empty_column(layout: &mut TabLayout, column_id: Option<i32>, diff: &mu
             diff.column_ids_to_delete.push(col_id);
         }
     }
+}
+
+fn pane_state(pane: &Pane) -> PaneLayoutState {
+    PaneLayoutState::read(&pane.layout_state)
+}
+
+fn write_pane_state(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    state: &PaneLayoutState,
+    diff: &mut LayoutDiff,
+) {
+    if let Some(pane) = layout.pane_mut(pane_id) {
+        pane.layout_state = state.to_json();
+    }
+    diff.mark_pane_updated(pane_id);
+}
+
+/// The highest z of any floating pane, so a new one lands on top.
+fn max_float_z(layout: &TabLayout) -> i32 {
+    layout
+        .panes
+        .iter()
+        .filter_map(|p| pane_state(p).float.map(|f| f.z))
+        .max()
+        .unwrap_or(0)
+}
+
+/// Keep a floating rectangle inside the viewport at a usable size.
+fn clamp_rect(rect: FloatRect) -> FloatRect {
+    let w = rect.w.clamp(MIN_FLOAT_SIZE, 1.0);
+    let h = rect.h.clamp(MIN_FLOAT_SIZE, 1.0);
+    FloatRect {
+        x: rect.x.clamp(0.0, (1.0 - w).max(0.0)),
+        y: rect.y.clamp(0.0, (1.0 - h).max(0.0)),
+        w,
+        h,
+        z: rect.z,
+    }
+}
+
+/// Place an existing pane at `row` of a column, pushing the panes at or below
+/// it down one row.
+fn insert_into_column(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    column_id: i32,
+    row: u32,
+    width: f64,
+    diff: &mut LayoutDiff,
+) {
+    let below: Vec<i32> = layout
+        .panes_in_column(column_id)
+        .iter()
+        .filter(|p| p.row_idx >= row)
+        .map(|p| p.id)
+        .collect();
+    for id in below {
+        if let Some(pane) = layout.pane_mut(id) {
+            pane.row_idx += 1;
+        }
+        diff.mark_pane_updated(id);
+    }
+    if let Some(pane) = layout.pane_mut(pane_id) {
+        pane.column_id = Some(column_id);
+        pane.row_idx = row;
+        pane.width = Some(width);
+        pane.height = Some(1.0);
+    }
+    diff.mark_pane_updated(pane_id);
+    reindex_column(layout, column_id, diff);
+}
+
+/// Take a pane out of the grid, remembering the slot it leaves so it can be put
+/// back. A pane that is already out of the grid is left as it is.
+fn detach_from_column(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    state: &mut PaneLayoutState,
+    diff: &mut LayoutDiff,
+) {
+    let Some(src) = layout.pane(pane_id).cloned() else {
+        return;
+    };
+    let Some(src_col) = src.column_id else {
+        return;
+    };
+    let column = layout.column(src_col).cloned();
+    state.dock = Some(DockSlot {
+        column_id: src_col,
+        row_idx: src.row_idx,
+        column_position: column.as_ref().map(|c| c.position),
+        column_width: column.as_ref().map(|c| c.width),
+    });
+    if let Some(pane) = layout.pane_mut(pane_id) {
+        pane.column_id = None;
+        pane.row_idx = 0;
+    }
+    reindex_column(layout, src_col, diff);
+    remove_empty_column(layout, Some(src_col), diff);
+}
+
+/// Bring a layout read from the database in line with the engine's invariants:
+/// a minimized pane is out of the grid. Rows written before minimizing took the
+/// pane out of the layout still have it in a column, and left alone they would
+/// keep space for a pane nobody can see. The change is in memory only — the row
+/// is rewritten the next time that pane's layout is saved.
+pub fn normalize(layout: &mut TabLayout) {
+    let stale: Vec<i32> = layout
+        .panes
+        .iter()
+        .filter(|p| p.column_id.is_some() && pane_state(p).minimized)
+        .map(|p| p.id)
+        .collect();
+    for id in stale {
+        let Some(pane) = layout.pane(id) else {
+            continue;
+        };
+        let mut state = pane_state(pane);
+        let mut diff = LayoutDiff::default();
+        detach_from_column(layout, id, &mut state, &mut diff);
+        write_pane_state(layout, id, &state, &mut diff);
+    }
+}
+
+/// Put a detached pane back into the grid. Its remembered slot when that column
+/// still exists; when the column collapsed as the pane left, the column is
+/// recreated where it was. A pane with no remembered slot goes to the rightmost
+/// column, or a fresh one when the tab has no columns left.
+fn place_in_grid(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    dock: Option<DockSlot>,
+    diff: &mut LayoutDiff,
+) {
+    // The column it left is still there: back into the row it held.
+    if let Some(col) = dock.and_then(|d| layout.column(d.column_id).cloned()) {
+        let len = layout.panes_in_column(col.id).len() as u32;
+        let row = dock
+            .filter(|d| d.column_id == col.id)
+            .map_or(len, |d| d.row_idx.min(len));
+        insert_into_column(layout, pane_id, col.id, row, col.width, diff);
+        return;
+    }
+
+    // The column collapsed when the pane left it. Recreate it where it was, so
+    // minimizing and restoring a pane leaves the layout as it was.
+    if let Some(DockSlot {
+        column_position: Some(pos),
+        column_width: Some(width),
+        ..
+    }) = dock
+    {
+        let col_id = insert_column_at(layout, pos, width, diff);
+        insert_into_column(layout, pane_id, col_id, 0, width, diff);
+        return;
+    }
+
+    match layout.columns.iter().max_by_key(|c| c.position).cloned() {
+        Some(col) => {
+            let len = layout.panes_in_column(col.id).len() as u32;
+            insert_into_column(layout, pane_id, col.id, len, col.width, diff);
+        }
+        None => {
+            let col_id = insert_column_at(layout, 0, DEFAULT_COLUMN_WIDTH, diff);
+            insert_into_column(layout, pane_id, col_id, 0, DEFAULT_COLUMN_WIDTH, diff);
+        }
+    }
+}
+
+/// Dock a floating or minimized pane where it was dropped.
+fn dock_onto(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    target: &DropTarget,
+) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let mut state = pane_state(&src);
+    let t_col = layout
+        .column(target.column_id)
+        .cloned()
+        .ok_or_else(missing_column)?;
+    let mut diff = LayoutDiff::default();
+    state.float = None;
+    state.dock = None;
+    state.minimized = false;
+
+    match target.zone {
+        DropZone::Left | DropZone::Right => {
+            let pos = if target.zone == DropZone::Left {
+                t_col.position
+            } else {
+                t_col.position + 1
+            };
+            let col_id = insert_column_at(layout, pos, DEFAULT_COLUMN_WIDTH, &mut diff);
+            insert_into_column(layout, pane_id, col_id, 0, DEFAULT_COLUMN_WIDTH, &mut diff);
+        }
+        DropZone::Top | DropZone::Bottom => {
+            let len = layout.panes_in_column(t_col.id).len() as u32;
+            let row = (target.row_idx + if target.zone == DropZone::Bottom { 1 } else { 0 }).min(len);
+            insert_into_column(layout, pane_id, t_col.id, row, t_col.width, &mut diff);
+        }
+    }
+
+    write_pane_state(layout, pane_id, &state, &mut diff);
+    Ok(diff)
 }
 
 #[cfg(test)]
@@ -982,5 +1352,395 @@ mod tests {
     fn nearest_pane_empty_layout_returns_none() {
         let layout = build(vec![], vec![]);
         assert_eq!(nearest_pane(&layout, 0, 0), None);
+    }
+
+    // ─── minimize / floating ───────────────────────────────────────────────
+
+    fn float_of(layout: &TabLayout, id: i32) -> Option<FloatRect> {
+        pane_state(layout.pane(id).unwrap()).float
+    }
+
+    fn is_minimized(layout: &TabLayout, id: i32) -> bool {
+        pane_state(layout.pane(id).unwrap()).minimized
+    }
+
+    #[test]
+    fn minimize_takes_the_pane_out_of_the_layout() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+
+        let diff = set_minimized(&mut layout, 10, true).unwrap();
+
+        assert!(is_minimized(&layout, 10));
+        assert!(diff.pane_ids_to_update.contains(&10));
+        // Out of the grid: the pane below slides up into the vacated row.
+        assert_eq!(pane_col(&layout, 10), None);
+        assert_eq!(pane_row(&layout, 11), 0);
+        // The slot it left is remembered.
+        assert_eq!(
+            pane_state(layout.pane(10).unwrap()).dock,
+            Some(DockSlot {
+                column_id: 1,
+                row_idx: 0,
+                column_position: Some(0),
+                column_width: Some(0.5),
+            })
+        );
+    }
+
+    #[test]
+    fn restoring_puts_a_minimized_pane_back_in_its_slot() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        set_minimized(&mut layout, 10, true).unwrap();
+
+        set_minimized(&mut layout, 10, false).unwrap();
+
+        assert!(!is_minimized(&layout, 10));
+        assert_eq!(pane_col(&layout, 10), Some(1));
+        assert_eq!(pane_row(&layout, 10), 0);
+        assert_eq!(pane_row(&layout, 11), 1);
+        assert!(pane_state(layout.pane(10).unwrap()).dock.is_none());
+    }
+
+    #[test]
+    fn minimize_drops_a_column_left_without_panes() {
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+
+        let diff = set_minimized(&mut layout, 20, true).unwrap();
+
+        assert_eq!(col_ids(&layout), vec![1]);
+        assert!(diff.column_ids_to_delete.contains(&2));
+    }
+
+    #[test]
+    fn restoring_into_an_empty_tab_creates_a_column() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        set_minimized(&mut layout, 10, true).unwrap();
+        assert!(layout.columns.is_empty());
+
+        set_minimized(&mut layout, 10, false).unwrap();
+
+        assert_eq!(layout.columns.len(), 1);
+        assert_eq!(pane_col(&layout, 10), Some(layout.columns[0].id));
+        assert_eq!(pane_row(&layout, 10), 0);
+    }
+
+    #[test]
+    fn minimizing_a_floating_pane_keeps_its_rect() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        float_pane(&mut layout, 10, None).unwrap();
+        let rect = float_of(&layout, 10).unwrap();
+
+        set_minimized(&mut layout, 10, true).unwrap();
+        assert!(is_minimized(&layout, 10));
+        assert_eq!(float_of(&layout, 10), Some(rect));
+
+        // Restoring brings the float back, not a slot in the grid.
+        set_minimized(&mut layout, 10, false).unwrap();
+        assert!(!is_minimized(&layout, 10));
+        assert_eq!(pane_col(&layout, 10), None);
+        assert!(float_of(&layout, 10).is_some());
+    }
+
+    #[test]
+    fn docking_a_minimized_pane_puts_it_back_in_the_grid() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        set_minimized(&mut layout, 11, true).unwrap();
+
+        dock_pane(&mut layout, 11).unwrap();
+
+        assert!(!is_minimized(&layout, 11));
+        assert_eq!(pane_col(&layout, 11), Some(1));
+        assert_eq!(pane_row(&layout, 11), 1);
+    }
+
+    #[test]
+    fn normalize_detaches_a_minimized_pane_left_in_a_column() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        // A row written before minimizing took the pane out of the layout.
+        write_pane_state(
+            &mut layout,
+            10,
+            &PaneLayoutState {
+                minimized: true,
+                ..Default::default()
+            },
+            &mut LayoutDiff::default(),
+        );
+
+        normalize(&mut layout);
+
+        assert_eq!(pane_col(&layout, 10), None);
+        assert_eq!(pane_row(&layout, 11), 0);
+        assert_eq!(
+            pane_state(layout.pane(10).unwrap()).dock,
+            Some(DockSlot {
+                column_id: 1,
+                row_idx: 0,
+                column_position: Some(0),
+                column_width: Some(0.5),
+            })
+        );
+    }
+
+    #[test]
+    fn float_detaches_the_pane_and_compacts_its_column() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+
+        float_pane(&mut layout, 10, None).unwrap();
+
+        assert_eq!(pane_col(&layout, 10), None);
+        assert!(float_of(&layout, 10).is_some());
+        // The pane below slides up into the vacated row.
+        assert_eq!(pane_row(&layout, 11), 0);
+        assert_eq!(col_ids(&layout), vec![1]);
+        // The slot it left is remembered.
+        let state = pane_state(layout.pane(10).unwrap());
+        assert_eq!(
+            state.dock,
+            Some(DockSlot {
+                column_id: 1,
+                row_idx: 0,
+                column_position: Some(0),
+                column_width: Some(0.5),
+            })
+        );
+    }
+
+    #[test]
+    fn float_drops_a_column_left_without_panes() {
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+
+        let diff = float_pane(&mut layout, 20, None).unwrap();
+
+        assert_eq!(col_ids(&layout), vec![1]);
+        assert!(diff.column_ids_to_delete.contains(&2));
+    }
+
+    #[test]
+    fn dock_restores_the_remembered_slot() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        float_pane(&mut layout, 11, None).unwrap();
+
+        dock_pane(&mut layout, 11).unwrap();
+
+        assert_eq!(pane_col(&layout, 11), Some(1));
+        assert_eq!(pane_row(&layout, 11), 1);
+        assert!(float_of(&layout, 11).is_none());
+        assert!(pane_state(layout.pane(11).unwrap()).dock.is_none());
+    }
+
+    #[test]
+    fn dock_recreates_a_collapsed_column_where_it_was() {
+        // The remembered column is gone (it collapsed when the pane left), so
+        // the pane gets its column back in the place it held, not a row in
+        // whichever column happens to be rightmost.
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+        float_pane(&mut layout, 20, None).unwrap();
+
+        dock_pane(&mut layout, 20).unwrap();
+
+        let col = pane_col(&layout, 20).unwrap();
+        assert_ne!(col, 1);
+        assert_eq!(col_pos(&layout, col), 1);
+        assert_eq!(layout.column(col).unwrap().width, 0.5);
+        assert_eq!(pane_row(&layout, 20), 0);
+        assert_eq!(col_pos(&layout, 1), 0);
+    }
+
+    #[test]
+    fn minimize_and_restore_leaves_the_layout_as_it_was() {
+        // Two columns: the first holds one pane, the second holds two.
+        // Minimizing the lone pane must not move it into the other column.
+        let mut layout = build(
+            vec![(1, 0, 0.4), (2, 1, 0.6)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0), (21, 2, 1, 1.0)],
+        );
+
+        set_minimized(&mut layout, 10, true).unwrap();
+        assert_eq!(col_ids(&layout), vec![2]);
+
+        set_minimized(&mut layout, 10, false).unwrap();
+
+        assert_eq!(layout.columns.len(), 2);
+        let col = pane_col(&layout, 10).unwrap();
+        assert_ne!(col, 2);
+        // Columns are ordered by position, and inserting one shifts the rest
+        // along — the restored column is still the leftmost.
+        assert_eq!(col_pos(&layout, col), 0);
+        assert!(col_pos(&layout, 2) > col_pos(&layout, col));
+        assert_eq!(layout.column(col).unwrap().width, 0.4);
+        assert_eq!(pane_row(&layout, 10), 0);
+        // The other column is untouched.
+        assert_eq!(pane_col(&layout, 20), Some(2));
+        assert_eq!(pane_row(&layout, 20), 0);
+        assert_eq!(pane_row(&layout, 21), 1);
+    }
+
+    #[test]
+    fn a_pane_without_a_remembered_slot_docks_rightmost() {
+        // A slot written before the column's place was recorded carries no
+        // position, so the pane still falls back to the rightmost column.
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+        float_pane(&mut layout, 20, None).unwrap();
+        let mut state = pane_state(layout.pane(20).unwrap());
+        state.dock = Some(DockSlot {
+            column_id: 2,
+            row_idx: 0,
+            column_position: None,
+            column_width: None,
+        });
+        write_pane_state(&mut layout, 20, &state, &mut LayoutDiff::default());
+
+        dock_pane(&mut layout, 20).unwrap();
+
+        assert_eq!(pane_col(&layout, 20), Some(1));
+        assert_eq!(pane_row(&layout, 20), 1);
+    }
+
+    #[test]
+    fn dock_into_an_empty_tab_creates_a_column() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        float_pane(&mut layout, 10, None).unwrap();
+        assert!(layout.columns.is_empty());
+
+        dock_pane(&mut layout, 10).unwrap();
+
+        assert_eq!(layout.columns.len(), 1);
+        assert_eq!(pane_col(&layout, 10), Some(layout.columns[0].id));
+        assert_eq!(pane_row(&layout, 10), 0);
+    }
+
+    #[test]
+    fn float_rect_is_clamped_and_keeps_its_z() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        float_pane(&mut layout, 10, None).unwrap();
+        let z = float_of(&layout, 10).unwrap().z;
+
+        set_float_rect(
+            &mut layout,
+            10,
+            FloatRect {
+                x: 5.0,
+                y: -2.0,
+                w: 0.02,
+                h: 3.0,
+                z: 99,
+            },
+        )
+        .unwrap();
+
+        let rect = float_of(&layout, 10).unwrap();
+        assert_eq!(rect.w, MIN_FLOAT_SIZE);
+        assert_eq!(rect.h, 1.0);
+        assert_eq!(rect.x, 1.0 - MIN_FLOAT_SIZE);
+        assert_eq!(rect.y, 0.0);
+        assert_eq!(rect.z, z);
+    }
+
+    #[test]
+    fn moving_a_tiled_pane_as_a_float_rect_is_rejected() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        assert!(set_float_rect(&mut layout, 10, DEFAULT_FLOAT_RECT).is_err());
+    }
+
+    #[test]
+    fn raise_puts_a_floating_pane_on_top() {
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+        float_pane(&mut layout, 10, None).unwrap();
+        float_pane(&mut layout, 20, None).unwrap();
+        assert!(float_of(&layout, 20).unwrap().z > float_of(&layout, 10).unwrap().z);
+
+        raise_pane(&mut layout, 10).unwrap();
+        assert!(float_of(&layout, 10).unwrap().z > float_of(&layout, 20).unwrap().z);
+    }
+
+    #[test]
+    fn raise_is_a_no_op_for_tiled_panes() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        let diff = raise_pane(&mut layout, 10).unwrap();
+        assert!(diff.pane_ids_to_update.is_empty());
+    }
+
+    #[test]
+    fn dropping_a_floating_pane_docks_it_where_it_landed() {
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+        float_pane(&mut layout, 10, None).unwrap();
+
+        drop_pane(
+            &mut layout,
+            10,
+            &DropTarget {
+                column_id: 2,
+                row_idx: 0,
+                zone: DropZone::Bottom,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(pane_col(&layout, 10), Some(2));
+        assert_eq!(pane_row(&layout, 10), 1);
+        assert!(float_of(&layout, 10).is_none());
+    }
+
+    #[test]
+    fn apply_pane_state_combines_float_and_minimize() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+
+        let diff = apply_pane_state(
+            &mut layout,
+            10,
+            Some(true),
+            Some(true),
+            Some(FloatRect {
+                x: 0.1,
+                y: 0.1,
+                w: 0.3,
+                h: 0.3,
+                z: 0,
+            }),
+        )
+        .unwrap();
+
+        assert!(is_minimized(&layout, 10));
+        assert_eq!(pane_col(&layout, 10), None);
+        assert_eq!(float_of(&layout, 10).unwrap().w, 0.3);
+        assert!(diff.pane_ids_to_update.contains(&10));
+    }
+
+    #[test]
+    fn apply_pane_state_without_fields_changes_nothing() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
+        let diff = apply_pane_state(&mut layout, 10, None, None, None).unwrap();
+        assert!(diff.pane_ids_to_update.is_empty());
+        assert_eq!(pane_col(&layout, 10), Some(1));
+    }
+
+    #[test]
+    fn closing_a_floating_pane_works_without_a_column() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        float_pane(&mut layout, 10, None).unwrap();
+
+        let diff = close(&mut layout, 10).unwrap();
+
+        assert!(diff.pane_ids_to_delete.contains(&10));
+        assert_eq!(layout.panes.len(), 1);
     }
 }

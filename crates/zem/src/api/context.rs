@@ -14,6 +14,47 @@ use crate::types::Event;
 
 use super::helpers::build_event;
 
+// ─── Layout write serialization ────────────────────────────────────────────
+
+/// One mutex per tab, handed out on demand.
+///
+/// Every layout write is a read-modify-write of the whole tab (load → mutate →
+/// save). Without a lock two clients can interleave and the second save
+/// resurrects state the first one already replaced — `save_tab_layout` deletes
+/// columns that cascade to their panes, so an interleaved insert can be lost
+/// outright. Callers take the tab's lock before loading its layout.
+#[derive(Clone, Default)]
+pub struct LayoutLocks {
+    inner: Arc<std::sync::Mutex<HashMap<i32, Arc<tokio::sync::Mutex<()>>>>>,
+}
+
+impl LayoutLocks {
+    /// Lock a tab's layout for writing. The guard is owned, so it can outlive
+    /// the map lookup.
+    pub async fn lock(&self, tab_id: i32) -> tokio::sync::OwnedMutexGuard<()> {
+        let mutex = {
+            let mut map = self.inner.lock().expect("layout lock map poisoned");
+            map.entry(tab_id)
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+                .clone()
+        };
+        mutex.lock_owned().await
+    }
+
+    /// Lock several tabs at once, always in ascending id order so two callers
+    /// touching the same pair can never deadlock.
+    pub async fn lock_all(&self, tab_ids: &[i32]) -> Vec<tokio::sync::OwnedMutexGuard<()>> {
+        let mut ids = tab_ids.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        let mut guards = Vec::with_capacity(ids.len());
+        for id in ids {
+            guards.push(self.lock(id).await);
+        }
+        guards
+    }
+}
+
 // ─── Presence ──────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
@@ -129,6 +170,8 @@ pub struct AppContext {
     pub log_level_handle: ReloadHandle,
     pub task_semaphore: Arc<Semaphore>,
     pub presence: PresenceRegistry,
+    /// Serializes read-modify-write layout mutations per tab.
+    pub layout_locks: LayoutLocks,
     pub file_watcher: FileWatcher,
     /// Which hosts and origins may call, and how callers are classified. Owned
     /// here because `tailscale serve` changes it while the server runs.

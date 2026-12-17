@@ -591,6 +591,34 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       },
     },
     {
+      id: 'layout:float-pane',
+      scope: 'app',
+      keys: L('f', true),
+      description: 'Float or dock the focused pane',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        if (!w || !s.focusedPaneId) return
+        const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+        if (pane) void s.setPaneState(pane.id, { floating: !pane.layoutState?.float })
+      },
+    },
+    {
+      id: 'layout:minimize-pane',
+      scope: 'app',
+      keys: L('m'),
+      description: 'Minimize the focused pane',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        if (!w || !s.focusedPaneId) return
+        const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+        if (pane) void s.setPaneState(pane.id, { minimized: !pane.layoutState?.minimized })
+      },
+    },
+    {
       id: 'layout:cycle-width-presets',
       scope: 'app',
       keys: L('r'),

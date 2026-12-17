@@ -2,10 +2,10 @@ import { useState, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
-import { useLayoutStore, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
+import { useLayoutStore, getActiveTab, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
 import { tabApi } from '@/lib/api'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
 import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
@@ -17,6 +17,11 @@ import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
 import { Icon, Button, Sortable, SortableContent, SortableItem } from '@zem-sh/ui'
 import { SidebarTrigger, useSidebar } from '@/components/sidebar'
+import { isMinimized } from '@/types/tiling'
+import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
+import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
+import { resolvePaneTitle } from '@/lib/pane-title'
+import { paneDotColor } from '@/components/sidebar-session'
 
 interface TabBarProps {
   sessionId: number
@@ -42,10 +47,23 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   // session's panes to disable the buttons at the ends.
   const session = useLayoutStore(s => s.sessions[s.focusedWs])
   const focusedPaneId = useLayoutStore(s => s.focusedPaneId)
-  const paneIds = session ? getActivePanes(session).map(p => p.id) : []
+  const paneIds = session ? getActivePanes(session).filter(p => !isMinimized(p)).map(p => p.id) : []
   const curPaneIdx = paneIds.indexOf(focusedPaneId ?? -1)
   const canPrevPane = canEdit && curPaneIdx > 0
   const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
+
+  // A minimized pane is out of the layout, so the tab bar is where it lives:
+  // an icon with its status, restored by clicking it.
+  const setPaneState = useLayoutStore(s => s.setPaneState)
+  const focusPaneById = useLayoutStore(s => s.focusPaneById)
+  useRegisteredPanes()
+  const minimizedPanes = session ? (getActiveTab(session)?.panes ?? []).filter(isMinimized) : []
+
+  const restorePane = (paneId: number) => {
+    if (!canEdit) return
+    // Bring the pane back, then focus it: it is the pane the user asked for.
+    void setPaneState(paneId, { minimized: false }).then(() => focusPaneById(paneId))
+  }
   const { sidebarSide, state, isMobile } = useSidebar()
   const trafficLightsVisible = useDesktopStore(s => s.state?.traffic_lights_visible ?? true)
   const reserveTrafficLightSpace = isMobile && isTauri() && trafficLightsVisible
@@ -290,7 +308,43 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             </Button>
           )}
         </div>
-        <div className='flex shrink-0 items-center gap-1'>
+        <div className='flex shrink-0 items-center'>
+          {minimizedPanes.length > 0 && (
+            <div className='flex items-center gap-2' aria-label="Minimized panes">
+              {minimizedPanes.map(pane => {
+                const title = resolvePaneTitle(pane)
+                return (
+                  <button
+                    key={pane.id}
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); restorePane(pane.id) }}
+                    disabled={!canEdit}
+                    title={`Restore ${title}`}
+                    aria-label={`Restore ${title}`}
+                    data-flash
+                    data-flash-action="click"
+                    data-flash-label={`Restore ${title}`}
+                    className='relative flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-pane text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
+                  >
+                    {/* Every icon type lands in the same box at the same glyph
+                        size: a nerd-font glyph takes the inherited font size,
+                        an emoji pins its own, and an SVG sizes by its box. */}
+                    <span className='flex size-4 shrink-0 items-center justify-center overflow-hidden text-sm leading-none'>
+                      <AgentPaneIcon
+                        icon={pane.icon}
+                        agent={getPaneAgent(pane.extra)}
+                        fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
+                        className='size-full'
+                      />
+                    </span>
+                    {pane.status && pane.status !== 'idle' && (
+                      <span className={cn('absolute right-0.5 bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          )}
           {!isMobile && <TabbarActions />}
           <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full border border-border bg-pane'>
             <Button

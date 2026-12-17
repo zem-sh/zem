@@ -11,6 +11,9 @@ pub struct Tab {
     pub pinned: bool,
     /// The layout engine that arranges this tab's panes (e.g. `tiling`).
     pub layout_type: String,
+    /// Bumped by every write to this tab's layout. A snapshot carrying a lower
+    /// revision than the client already applied is stale and must be dropped.
+    pub layout_revision: i64,
     /// The pane this tab had focused last. Focus lives on the item so
     /// switching tabs restores the pane the user left it on.
     pub focused_pane_id: Option<i32>,

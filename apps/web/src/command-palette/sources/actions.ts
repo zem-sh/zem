@@ -22,6 +22,7 @@ import {
 } from '@/lib/queries'
 import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import {
+  AppWindowIcon,
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
@@ -32,6 +33,7 @@ import {
   FocusIcon,
   FolderTreeIcon,
   LayoutGridIcon,
+  MinusSignIcon,
   PanelRightCloseIcon,
   PlayIcon,
   PlusIcon,
@@ -39,6 +41,13 @@ import {
   TrashIcon,
 } from '@hugeicons/core-free-icons'
 import { glyph, type PaletteDeps, type PaletteItem } from '../types'
+
+/**
+ * Variants of one "new pane" command answer in this order: the plain command,
+ * then the new column, then the split. Their titles differ only by a suffix,
+ * and a longer title scores marginally higher, so the order needs saying.
+ */
+const NEW_PANE_PRIORITY = { plain: 0.02, right: 0.01, split: 0 } as const
 
 export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
   // Rebuild the pane commands when panes register late (core extension install).
@@ -202,6 +211,8 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
         description: pane.description ?? `Add a ${t} pane`,
         keywords: [`new ${t} pane`, `new ${t} tile`, t, `add ${t}`],
         icon: glyph(pane.icon),
+        priority: NEW_PANE_PRIORITY.plain,
+        leadSubject: t,
         run: () => {
           window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: pane.id } }))
         },
@@ -216,6 +227,8 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
         description: 'Insert a new column to the right of the focused pane',
         keywords: [`new ${t} to the right`, `new ${t} beside`, `${t} side`, 'new column'],
         icon: glyph(ArrowRight01Icon),
+        priority: NEW_PANE_PRIORITY.right,
+        leadSubject: t,
         run: () => {
           window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: pane.id } }))
         },
@@ -230,6 +243,8 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
         description: `Split focused pane down with ${t}`,
         keywords: [`split ${t} down`, `new ${t} split`, t, 'split down'],
         icon: glyph(SquareSplitHorizontalIcon),
+        priority: NEW_PANE_PRIORITY.split,
+        leadSubject: t,
         run: () => {
           window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: pane.id } }))
         },
@@ -251,6 +266,34 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
     }
 
     items.push(
+      {
+        id: 'float-pane',
+        title: 'Float pane',
+        description: 'Detach the focused pane from the grid into a floating window',
+        keywords: ['float pane', 'floating', 'detach pane', 'pop out pane', 'undock pane'],
+        icon: glyph(AppWindowIcon),
+        shortcut: deps.shortcut('layout:float-pane'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          const pane = session ? getActivePanes(session).find((p) => p.id === state.focusedPaneId) : undefined
+          if (pane) void state.setPaneState(pane.id, { floating: !pane.layoutState?.float })
+        },
+      },
+      {
+        id: 'minimize-pane',
+        title: 'Minimize pane',
+        description: 'Take the focused pane out of the layout and park it in the tab bar',
+        keywords: ['minimize pane', 'minimise pane', 'hide pane', 'park pane', 'restore pane'],
+        icon: glyph(MinusSignIcon),
+        shortcut: deps.shortcut('layout:minimize-pane'),
+        run: () => {
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          const pane = session ? getActivePanes(session).find((p) => p.id === state.focusedPaneId) : undefined
+          if (pane) void state.setPaneState(pane.id, { minimized: !pane.layoutState?.minimized })
+        },
+      },
       {
         id: 'split-down',
         title: 'Split pane down',

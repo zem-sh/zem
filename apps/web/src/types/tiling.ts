@@ -2,6 +2,19 @@ import type { DragState, DropZone, Pane, PaneDragTarget } from '@/store/layout-s
 
 export type PaneRect = { left: number; top: number; width: number; height: number; isLastInColumn: boolean }
 
+/** A pane detached from the column grid (it carries a floating rect). */
+export function isFloating(pane: Pane): boolean {
+  return !!pane.layoutState?.float
+}
+
+/**
+ * A pane the user minimized: out of the layout entirely. It takes no space in
+ * the grid and is not drawn as a float — the tab bar parks it instead.
+ */
+export function isMinimized(pane: Pane): boolean {
+  return !!pane.layoutState?.minimized
+}
+
 export type PaneTheme = {
   activePaneOpacity: number
   inactivePaneOpacity: number

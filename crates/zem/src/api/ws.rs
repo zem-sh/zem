@@ -172,6 +172,92 @@ async fn ws_pane_stream(
     Ok(ws.on_upgrade(move |socket| handle_pane_stream(socket, pane_id, ctx, auth)))
 }
 
+/// Start the addon's pane session (a PTY for a terminal pane) and persist what
+/// it reports back. Attaching to a pane whose session is already alive must not
+/// come through here: the addon would start a second PTY on the same pane.
+async fn create_addon_session(
+    ctx: &AppContext,
+    pane_id: i32,
+    tab_id: i32,
+    session_id: i32,
+    pane_kind: &str,
+    cwd: Option<&str>,
+    extra: &str,
+    init_payload: &serde_json::Value,
+) -> Result<(), String> {
+    // Inject the initial terminal grid size into the pane extra so the
+    // terminal addon creates the PTY at the correct size before the child
+    // process starts. Prevents TUI apps from seeing a stale 80x24 size.
+    let mut extra_obj: serde_json::Value =
+        serde_json::from_str(extra).unwrap_or(serde_json::json!({}));
+    if let Some(cols) = init_payload.get("cols").and_then(|v| v.as_u64()) {
+        extra_obj["init_cols"] = serde_json::json!(cols);
+    }
+    if let Some(rows) = init_payload.get("rows").and_then(|v| v.as_u64()) {
+        extra_obj["init_rows"] = serde_json::json!(rows);
+    }
+    let extra = extra_obj.to_string();
+
+    tracing::info!(
+        "pane {} session create: cwd={:?}, extra={}",
+        pane_id,
+        cwd,
+        extra
+    );
+    let (extra_out, collection) = ctx
+        .addon_manager
+        .on_create(pane_id, tab_id, session_id, cwd, &extra, pane_kind)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !extra_out.is_empty() || collection.is_some() {
+        if let Ok(Some(mut pane)) = ctx.db.get_pane(pane_id).await {
+            if !extra_out.is_empty() {
+                pane.extra = serde_json::from_str(&extra_out).unwrap_or(pane.extra);
+            }
+            // Persist the addon-declared default collection so collection
+            // resolution can map it to its registered addon-managed row.
+            if let Some(c) = collection {
+                pane.collection = Some(c);
+            }
+            pane.updated_at = crate::util::time::now_rfc3339();
+            let _ = ctx.db.upsert_pane(&pane).await;
+        }
+    }
+    Ok(())
+}
+
+/// Create the pane's addon session unless one is already alive. The check and
+/// the create run under one lock: two attaches to the same pane would otherwise
+/// both see "no session" and start two PTYs on it.
+async fn ensure_addon_session(
+    ctx: &AppContext,
+    pane_id: i32,
+    tab_id: i32,
+    session_id: i32,
+    pane_kind: &str,
+    cwd: Option<&str>,
+    extra: &str,
+    init_payload: &serde_json::Value,
+) -> Result<bool, String> {
+    let _guard = ctx.addon_manager.session_create_lock().await;
+    if ctx.addon_manager.has_pane_session(pane_kind, pane_id).await {
+        return Ok(false);
+    }
+    create_addon_session(
+        ctx,
+        pane_id,
+        tab_id,
+        session_id,
+        pane_kind,
+        cwd,
+        extra,
+        init_payload,
+    )
+    .await?;
+    Ok(true)
+}
+
 async fn handle_pane_stream(
     socket: WebSocket,
     pane_id: i32,
@@ -261,63 +347,69 @@ async fn handle_pane_stream(
                 .map(|s| s.to_string())
         });
 
-    // Inject the initial terminal grid size into the pane extra so the
-    // terminal addon creates the PTY at the correct size before the child
-    // process starts. Prevents TUI apps from seeing a stale 80x24 size.
-    let mut extra_obj: serde_json::Value =
-        serde_json::from_str(&extra).unwrap_or(serde_json::json!({}));
-    if let Some(cols) = init_payload.get("cols").and_then(|v| v.as_u64()) {
-        extra_obj["init_cols"] = serde_json::json!(cols);
-    }
-    if let Some(rows) = init_payload.get("rows").and_then(|v| v.as_u64()) {
-        extra_obj["init_rows"] = serde_json::json!(rows);
-    }
-    let extra = extra_obj.to_string();
-
-    tracing::info!(
-        "pane {} reconnect: using cwd={:?}, extra={}",
+    // A pane whose addon session is still alive is joined, not recreated:
+    // `on_create` spawns a new PTY and replays the previous screen into it, so
+    // a second client — or a reconnect — would otherwise put a second shell on
+    // the same pane and interleave both outputs in one terminal.
+    let created = match ensure_addon_session(
+        &ctx,
         pane_id,
-        cwd,
-        extra
-    );
-    let (extra_out, collection) = match ctx
-        .addon_manager
-        .on_create(
-            pane_id,
-            tab_id,
-            session_id,
-            cwd.as_deref(),
-            &extra,
-            &pane_kind,
-        )
-        .await
+        tab_id,
+        session_id,
+        &pane_kind,
+        cwd.as_deref(),
+        &extra,
+        &init_payload,
+    )
+    .await
     {
-        Ok(r) => r,
+        Ok(created) => created,
         Err(e) => {
             tracing::warn!("on_create failed for pane {}: {}", pane_id, e);
             return;
         }
     };
-
-    if !extra_out.is_empty() || collection.is_some() {
-        if let Ok(Some(mut pane)) = ctx.db.get_pane(pane_id).await {
-            if !extra_out.is_empty() {
-                pane.extra = serde_json::from_str(&extra_out).unwrap_or(pane.extra);
-            }
-            // Persist the addon-declared default collection so collection
-            // resolution can map it to its registered addon-managed row.
-            if let Some(c) = collection {
-                pane.collection = Some(c);
-            }
-            pane.updated_at = crate::util::time::now_rfc3339();
-            let _ = ctx.db.upsert_pane(&pane).await;
-        }
+    if !created {
+        tracing::info!("pane {} attach: joining the live addon session", pane_id);
     }
 
     // Subscribe to addon output
     let (mut output_rx, stream_id) = match ctx.addon_manager.init_stream(&pane_kind, pane_id).await
     {
         Ok(v) => v,
+        // The addon has no session for this pane after all (it was destroyed,
+        // or the addon process restarted): drop the stale record, start one
+        // and subscribe again.
+        Err(e) if !created => {
+            tracing::info!(
+                "pane {} attach: no addon session ({}), creating one",
+                pane_id,
+                e
+            );
+            ctx.addon_manager.end_pane_session(&pane_kind, pane_id).await;
+            if let Err(e) = ensure_addon_session(
+                &ctx,
+                pane_id,
+                tab_id,
+                session_id,
+                &pane_kind,
+                cwd.as_deref(),
+                &extra,
+                &init_payload,
+            )
+            .await
+            {
+                tracing::warn!("on_create failed for pane {}: {}", pane_id, e);
+                return;
+            }
+            match ctx.addon_manager.init_stream(&pane_kind, pane_id).await {
+                Ok(v) => v,
+                Err(e) => {
+                    tracing::warn!("init_stream failed for pane {}: {}", pane_id, e);
+                    return;
+                }
+            }
+        }
         Err(e) => {
             tracing::warn!("init_stream failed for pane {}: {}", pane_id, e);
             return;

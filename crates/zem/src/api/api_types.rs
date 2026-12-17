@@ -340,6 +340,28 @@ pub struct LayoutFocusBody {
     pub pane_id: i32,
 }
 
+/// A floating pane's rectangle, in fractions (0..1) of the tab's viewport.
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutFloatRectBody {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// A partial change to a pane's engine-owned layout state. Every field is
+/// optional; absent fields leave that part of the state alone.
+#[derive(Deserialize, ToSchema)]
+pub struct LayoutPaneStateBody {
+    /// Take the pane out of the layout (the client parks it), or restore it.
+    pub minimized: Option<bool>,
+    /// Detach the pane into a floating window, or dock it back into the grid.
+    pub floating: Option<bool>,
+    /// Where a floating pane sits. Applies to a pane that is (or is being
+    /// made) floating.
+    pub rect: Option<LayoutFloatRectBody>,
+}
+
 // ─── Pane Collections ─────────────────────────────────────────────────────
 
 #[derive(Deserialize, ToSchema)]

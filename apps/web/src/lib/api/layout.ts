@@ -70,4 +70,20 @@ export const layoutApi = {
     const res = await apiPost<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/focus`, { pane_id: paneId })
     return res.data
   },
+
+  /** Change a pane's engine-owned state: minimize, float, dock, move/resize. */
+  setPaneState: async (
+    tabId: number,
+    paneId: number,
+    body: { minimized?: boolean; floating?: boolean; rect?: { x: number; y: number; w: number; h: number } },
+  ): Promise<LayoutSnapshot> => {
+    const res = await apiPut<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/pane/${paneId}/state`, body)
+    return res.data
+  },
+
+  /** Bring a floating pane to the front (no-op for tiled panes). */
+  raisePane: async (tabId: number, paneId: number): Promise<LayoutSnapshot> => {
+    const res = await apiPost<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/pane/${paneId}/raise`, {})
+    return res.data
+  },
 }

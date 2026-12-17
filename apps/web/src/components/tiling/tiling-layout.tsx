@@ -5,8 +5,9 @@ import { useLayoutStore, type DragState, type DropZone, type Pane, type PaneDrag
 import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
 import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
-import { getColumnPanes, computePaneLayout, paneDropState } from '@/types/tiling'
+import { getColumnPanes, computePaneLayout, paneDropState, isFloating, isMinimized } from '@/types/tiling'
 import { PaneItem } from './pane-item'
+import { FloatingPane } from './floating-pane'
 import { ColumnResizeHandle } from './column-resize-handle'
 import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -406,7 +407,10 @@ export default function TilingLayout() {
 
       const session = s.sessions[s.focusedWs]
       const targetPaneId = parseInt(paneEl.dataset.paneId!)
-      const targetPane = session ? getActivePanes(session).find(p => p.id === targetPaneId) : undefined
+      // Floating panes are not drop targets: they own no column to dock into.
+      const targetPane = session
+        ? getActivePanes(session).find(p => p.id === targetPaneId && !isFloating(p))
+        : undefined
 
       if (targetPane) {
         s.setDragTarget({
@@ -563,7 +567,17 @@ const SessionTiling = memo(function SessionTiling({
   onFocus: (paneId: number) => void
 }) {
   const columns = useMemo(() => getActiveColumns(session), [session])
-  const panes = useMemo(() => getActivePanes(session), [session])
+  const allPanes = useMemo(() => getActivePanes(session), [session])
+  // Floating panes are drawn in their own layer; minimized ones are out of the
+  // layout entirely — the tab bar parks them until they are restored.
+  const floatingPanes = useMemo(
+    () => allPanes.filter(p => isFloating(p) && !isMinimized(p)),
+    [allPanes],
+  )
+  const panes = useMemo(
+    () => allPanes.filter(p => !isFloating(p) && !isMinimized(p)),
+    [allPanes],
+  )
   const fullWidthSinglePane = singlePaneFullWidth && panes.length === 1
   const layout = useMemo(
     () => computePaneLayout(columns, panes, singlePaneFullWidth),
@@ -598,7 +612,7 @@ const SessionTiling = memo(function SessionTiling({
           {/* overflow-y-clip (not hidden): hidden boxes are still scrollable
               programmatically, so a pane's scrollIntoView could move the grid.
               x stays scrollable for scrollFocusedColumnIntoView. */}
-          {columns.length < 1 && panes.length === 0 && (
+          {columns.length < 1 && panes.length === 0 && floatingPanes.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
               <span>no panes in this tab.</span>
             </div>
@@ -676,6 +690,23 @@ const SessionTiling = memo(function SessionTiling({
           })}
         </div>
       )}
+
+      {/* Floating panes sit above both the desktop grid and the mobile column
+          pages, positioned by their own server-owned rectangle. */}
+      {floatingPanes.map(pane => (
+        <FloatingPane
+          key={pane.id}
+          pane={pane}
+          wsId={session.id}
+          isActive={isActive}
+          isFocused={pane.id === focusedPaneId}
+          theme={theme}
+          appTheme={appTheme}
+          viewer={viewer}
+          onContextMenu={onContextMenu}
+          onFocus={onFocus}
+        />
+      ))}
     </div>
   )
 })

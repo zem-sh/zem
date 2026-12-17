@@ -3,7 +3,7 @@ import { deletePane, updatePane } from '@/lib/queries'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
-import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon, MinusSignIcon, ArrowShrinkIcon, AppWindowIcon, PictureInPicture01Icon, PictureInPictureExitIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Icon, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, Button } from '@zem-sh/ui'
 import { IconPicker } from '@/components/icon-picker'
@@ -24,6 +24,8 @@ export function PaneHeader({
   // the pane kind is the only fallback.
   const title = resolvePaneTitle(pane)
   const allPanes = useRegisteredPanes()
+  const setPaneState = useLayoutStore(s => s.setPaneState)
+  const floating = !!pane.layoutState?.float
 
   const handleNewPane = (kind: string) => {
     if (viewer) return
@@ -38,7 +40,7 @@ export function PaneHeader({
   return (
     <div
       className={cn(
-        'flex justify-between items-center gap-1 h-8 my-0.5 shrink-0 select-none',
+        'flex justify-between items-center gap-1 h-8 my-1 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
@@ -69,12 +71,15 @@ export function PaneHeader({
         </IconPicker>
 
         {/* Title */}
-        <span className="text-sm truncate flex-1 min-w-0">{title}</span>
+        <span className=" px-2 text-sm truncate flex-1 min-w-0">{title}</span>
       </div>
       <div className='flex shrink-0 items-center'>
         {/* New Pane button group */}
-        <div className="items-center flex gap-2  mr-4 rounded-md">
-          <button
+        <div className="items-center flex  mr-4 rounded-md">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-flash-label="New Pane"
             onClick={(e) => {
               e.stopPropagation()
               if (viewer) return
@@ -84,7 +89,7 @@ export function PaneHeader({
             disabled={viewer}
           >
             <Icon icon={Layout2ColumnIcon} size="md" />
-          </button>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <Icon icon={ChevronDownIcon} size="sm" />
@@ -108,18 +113,22 @@ export function PaneHeader({
         </div>
 
         {/* Split Down button group */}
-        <div className="items-center flex gap-2">
-          <button
+        <div className="items-center flex mr-6">
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={(e) => {
               e.stopPropagation()
               if (viewer) return
               handleSplitDown(paneRegistry.defaultPaneId)
             }}
+
+            data-flash-label="Split Down"
             title="Split Down"
             disabled={viewer}
           >
             <Icon icon={Layout2RowIcon} size="md" />
-          </button>
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger onClick={(e) => e.stopPropagation()}>
               <Icon icon={ChevronDownIcon} size="sm" />
@@ -141,11 +150,42 @@ export function PaneHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+
+        {/* Float button */}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={viewer}
+          data-flash-label={floating ? 'Dock Pane' : 'Float Pane'}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (viewer) return
+            setPaneState(pane.id, { floating: !floating })
+          }}
+          title={floating ? 'Dock Pane' : 'Float Pane'}
+        >
+          <Icon icon={floating ? PictureInPictureExitIcon : PictureInPicture01Icon} size="lg" />
+        </Button>
+        {/* Minimize button */}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={viewer}
+          data-flash-label="Minimize Pane"
+          onClick={(e) => {
+            e.stopPropagation()
+            if (viewer) return
+            setPaneState(pane.id, { minimized: true })
+          }}
+          title="Minimize Pane"
+        >
+          <Icon icon={MinusSignIcon} size="lg" />
+        </Button>
         {/* Close button */}
         <Button
           variant="ghost"
           size="icon-sm"
-          className='mx-1'
+          className='mr-1'
           disabled={viewer}
           data-flash-label="Close Pane"
           onClick={(e) => {

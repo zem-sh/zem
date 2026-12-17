@@ -170,7 +170,14 @@ pub fn read_server_info(data_dir: &Path) -> Option<ServerInfo> {
 /// No `Origin` header is sent, which is what a loopback caller is allowed to do
 /// without a credential; `/api/info` is public and carries no user data.
 pub fn probe(host: &str, port: u16, timeout: Duration) -> ProbeOutcome {
-    let Ok(client) = reqwest::blocking::Client::builder().timeout(timeout).build() else {
+    let Ok(client) = reqwest::blocking::Client::builder()
+        .timeout(timeout)
+        // This machine's server is reached directly: a proxy configured on this
+        // machine has nothing to do with it, and its exception list does not
+        // reliably keep loopback out.
+        .no_proxy()
+        .build()
+    else {
         return ProbeOutcome::Unreachable;
     };
     let Ok(response) = client.get(format!("http://{host}:{port}/api/info")).send() else {

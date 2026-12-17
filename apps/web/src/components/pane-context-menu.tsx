@@ -114,6 +114,28 @@ export function showPaneContextMenu(
     ...(otherTabs.length > 0
       ? [{ type: 'item' as const, label: 'Move to Tab', children: moveToTabChildren }]
       : []),
+    { type: 'separator' as const },
+    // Float/dock and minimize act on the pane that was right-clicked, and say
+    // what they will do given the pane's current state.
+    ...(() => {
+      const state = focusedTab.panes.find(p => p.id === pane.id)?.layoutState
+      const floating = !!state?.float
+      const minimized = !!state?.minimized
+      return [
+        {
+          type: 'item' as const,
+          label: floating ? 'Dock Pane' : 'Float Pane',
+          binding: 'layout:float-pane',
+          onClick: () => { void s.setPaneState(pane.id, { floating: !floating }) },
+        },
+        {
+          type: 'item' as const,
+          label: minimized ? 'Restore Pane' : 'Minimize Pane',
+          binding: 'layout:minimize-pane',
+          onClick: () => { void s.setPaneState(pane.id, { minimized: !minimized }) },
+        },
+      ]
+    })(),
     { type: 'item' as const, label: 'Close Pane', binding: 'layout:close-pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
     { type: 'separator' as const },
     { type: 'item' as const, label: 'Move Up', binding: 'layout:move-pane-up', onClick: () => s.movePaneUp(wsIdx, pane.id) },

@@ -382,6 +382,8 @@ pub async fn create_pane_from_preset(
         column_id: Some(column.id),
         row_idx: preset_pane.row_idx,
         extra,
+        // A preset recreates a grid layout; a pane never arrives floating.
+        layout_state: serde_json::Value::Object(serde_json::Map::new()),
         collection: preset_pane.collection.clone(),
         collections: Vec::new(),
         pinned: false,

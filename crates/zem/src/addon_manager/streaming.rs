@@ -92,10 +92,42 @@ impl AddonManager {
             .await
         {
             tracing::warn!("on_destroy failed for pane {}: {}", pane_id, e);
+            self.end_pane_session(pane, pane_id).await;
             return Err(e);
         }
+        self.end_pane_session(pane, pane_id).await;
         self.stream_manager().unregister_all(pane_id).await;
         Ok(())
+    }
+
+    /// Whether the addon still has a session for this pane. `on_create` records
+    /// one and `end_pane_session` forgets it, so an attach can tell joining a
+    /// live session from starting a new one — a second PTY on the same pane
+    /// replays the previous screen and interleaves both outputs.
+    pub async fn has_pane_session(&self, pane: &str, pane_id: i32) -> bool {
+        self.active_sessions
+            .lock()
+            .await
+            .get(pane)
+            .is_some_and(|ids| ids.contains(&pane_id))
+    }
+
+    /// Guard that serialises checking for a pane's session with creating one.
+    /// Two attaches to the same pane would otherwise both see "no session" and
+    /// start two PTYs on it.
+    pub async fn session_create_lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.session_create_lock.lock().await
+    }
+
+    /// Forget a pane's session: it ended, so the next attach has to start one.
+    pub async fn end_pane_session(&self, pane: &str, pane_id: i32) {
+        let mut sessions = self.active_sessions.lock().await;
+        if let Some(ids) = sessions.get_mut(pane) {
+            ids.remove(&pane_id);
+            if ids.is_empty() {
+                sessions.remove(pane);
+            }
+        }
     }
 
     pub async fn on_resize(
@@ -158,9 +190,19 @@ impl AddonManager {
         let stream_mgr = self.stream_manager().clone();
         let client_resize = client.clone();
         let pane_clone = crate::types::pane_name(pane).to_string();
+        let sessions = self.active_sessions.clone();
+        let pane_kind = pane.to_string();
         tokio::spawn(async move {
             let mut rx = rx;
             while let Some(event) = rx.recv().await {
+                if event.exited {
+                    // The pane's process is gone: a later attach has to start
+                    // a session instead of joining this one.
+                    let mut sessions = sessions.lock().await;
+                    if let Some(ids) = sessions.get_mut(&pane_kind) {
+                        ids.remove(&pane_id);
+                    }
+                }
                 let pane_event = if event.exited {
                     PaneOutputEvent::Exit(event.data)
                 } else {
