@@ -722,7 +722,11 @@ impl AddonManager {
     /// version mismatch) is reported as a failure and leaves any running
     /// version of that addon untouched, so a broken build never takes a
     /// working addon down.
-    pub async fn reload_all(&self) -> Result<AddonReloadReport> {
+    ///
+    /// `force` restarts every loaded addon even when its files and process are
+    /// unchanged, which development needs when a rebuilt binary happens to be
+    /// byte-identical or a change lives outside the fingerprinted files.
+    pub async fn reload_all(&self, force: bool) -> Result<AddonReloadReport> {
         if self.db_endpoint.is_empty() {
             anyhow::bail!("addon manager is manifest-only and cannot spawn addons");
         }
@@ -777,7 +781,8 @@ impl AddonManager {
             if let Some(entry) = loaded.get(&manifest.id) {
                 let healthy =
                     !self.is_dead(entry.manifest.short_key()).await && entry.is_running().await;
-                let unchanged = entry.dir == dir
+                let unchanged = !force
+                    && entry.dir == dir
                     && entry.fingerprint.is_some()
                     && entry.fingerprint == addon_fingerprint(&dir, &manifest)
                     && healthy;
@@ -1121,6 +1126,7 @@ async fn wait_for_socket(path: &str, timeout_ms: u64) -> bool {
 #[cfg(test)]
 mod hot_reload_tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     fn test_manifest_toml(id: &str, pane: &str) -> String {
         format!(
@@ -1253,7 +1259,7 @@ icon = "nerd:test"
         let manager = reload_manager(&root);
         insert_fake_addon(&manager, "com.example.gone", "gonepane", root.join("gone"));
 
-        let report = manager.reload_all().await.unwrap();
+        let report = manager.reload_all(false).await.unwrap();
 
         assert_eq!(report.removed, vec!["com.example.gone"]);
         assert!(report.reloaded.is_empty());
@@ -1280,7 +1286,7 @@ icon = "nerd:test"
             addon_dir.clone(),
         );
 
-        let report = manager.reload_all().await.unwrap();
+        let report = manager.reload_all(false).await.unwrap();
 
         assert!(report.reloaded.is_empty());
         assert!(report.added.is_empty());
@@ -1307,7 +1313,7 @@ icon = "nerd:test"
         .unwrap();
         let manager = reload_manager(&root);
 
-        let report = manager.reload_all().await.unwrap();
+        let report = manager.reload_all(false).await.unwrap();
 
         assert!(report.reloaded.is_empty());
         assert!(report.added.is_empty());
@@ -1325,7 +1331,7 @@ icon = "nerd:test"
     #[tokio::test]
     async fn reload_rejects_manifest_only_manager() {
         let manager = AddonManager::empty();
-        assert!(manager.reload_all().await.is_err());
+        assert!(manager.reload_all(false).await.is_err());
     }
 
     #[tokio::test]
@@ -1348,7 +1354,7 @@ icon = "nerd:test"
             root.join("old-name"),
         );
 
-        let report = manager.reload_all().await.unwrap();
+        let report = manager.reload_all(false).await.unwrap();
 
         // The renamed directory claims the same id but cannot start (no
         // executable); the running copy must survive so the addon is not lost.
@@ -1374,7 +1380,7 @@ icon = "nerd:test"
         let manager = reload_manager(&root);
         insert_fake_addon(&manager, "com.example.old", "oldpane", dir.clone());
 
-        let report = manager.reload_all().await.unwrap();
+        let report = manager.reload_all(false).await.unwrap();
 
         assert_eq!(report.removed, vec!["com.example.old"]);
         assert!(report.failed.len() == 1); // replacement has no executable
@@ -1407,6 +1413,85 @@ icon = "nerd:test"
         std::fs::write(root.join("addon"), b"v1").unwrap();
         assert_eq!(first, addon_fingerprint(&root, &manifest).unwrap());
 
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An addon binary the loader accepts: it only has to create the socket
+    /// file the host waits for before considering the addon started.
+    fn write_startable_addon(dir: &Path, id: &str, pane: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("manifest.toml"), test_manifest_toml(id, pane)).unwrap();
+        let binary = dir.join("addon");
+        std::fs::write(&binary, "#!/bin/sh\n: > \"$ADDON_SOCKET\"\nsleep 30\n").unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// An addon reload considers unchanged: same directory, matching
+    /// fingerprint and a live child process.
+    fn insert_running_addon(manager: &AddonManager, id: &str, pane: &str, dir: &Path) {
+        let manifest = AddonManifest::load(dir).unwrap();
+        let short_key = manifest.short_key().to_string();
+        let child = tokio::process::Command::new("sleep")
+            .arg("30")
+            // Addons run in their own process group, which is what the reload
+            // path signals when it replaces one.
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let entry = Arc::new(AddonEntry {
+            fingerprint: addon_fingerprint(dir, &manifest),
+            manifest,
+            dir: dir.to_path_buf(),
+            child: tokio::sync::Mutex::new(Some(child)),
+            client: JsonClient::new("/nonexistent.sock".to_string()),
+        });
+        let pane_id = format!("{}:{}", id, pane);
+        let mut state = manager.state();
+        state.pane_map.insert(pane_id.clone(), short_key.clone());
+        state.pane_icons.insert(pane_id, "nerd:test".to_string());
+        state.addons.insert(short_key, entry);
+    }
+
+    #[tokio::test]
+    async fn reload_leaves_unchanged_addon_running() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-unchanged-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let addon_dir = root.join("same");
+        write_startable_addon(&addon_dir, "com.example.same", "samepane");
+        let manager = reload_manager(&root);
+        insert_running_addon(&manager, "com.example.same", "samepane", &addon_dir);
+
+        let report = manager.reload_all(false).await.unwrap();
+
+        assert_eq!(report.unchanged, vec!["com.example.same"]);
+        assert!(report.reloaded.is_empty());
+        assert!(report.failed.is_empty());
+
+        manager.hot_unload_addon("com.example.same").await.unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn reload_force_restarts_unchanged_addon() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-reload-force-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let addon_dir = root.join("forced");
+        write_startable_addon(&addon_dir, "com.example.forced", "forcedpane");
+        let manager = reload_manager(&root);
+        insert_running_addon(&manager, "com.example.forced", "forcedpane", &addon_dir);
+
+        let report = manager.reload_all(true).await.unwrap();
+
+        assert_eq!(report.reloaded, vec!["com.example.forced"]);
+        assert!(report.unchanged.is_empty());
+        assert!(report.failed.is_empty());
+
+        manager
+            .hot_unload_addon("com.example.forced")
+            .await
+            .unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 }

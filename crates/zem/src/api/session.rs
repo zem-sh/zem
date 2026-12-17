@@ -225,7 +225,20 @@ pub async fn delete_session(
     auth: AuthUser,
 ) -> Result<StatusCode> {
     check_access(&auth, &Permission::Write)?;
+    // Read the panes before the delete: the session delete cascades down to
+    // them, and clients need to be told their notifications went with them.
+    let pane_ids: Vec<i32> = ctx
+        .db
+        .list_panes(id)
+        .await?
+        .into_iter()
+        .map(|pane| pane.id)
+        .collect();
     ctx.db.delete_session(id).await?;
+
+    for pane_id in pane_ids {
+        super::notification::broadcast_pane_notifications_gone(&ctx.event_tx, pane_id);
+    }
 
     let event_payload = serde_json::json!({ "session_id": id });
     ctx.addon_manager

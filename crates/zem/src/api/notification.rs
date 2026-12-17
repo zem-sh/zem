@@ -4,16 +4,52 @@ use axum::routing::{delete, get, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
+use tokio::sync::broadcast;
 use utoipa::IntoParams;
 
 use super::api_types::{
     validate_name, ApiResponse, ListResponse, PushNotificationBody, MAX_BODY_LEN,
 };
 use super::context::AppContext;
-use super::helpers::{bad_request, Result};
+use super::helpers::{bad_request, build_event, Result};
 use super::middleware::AuthUser;
 
-use crate::db::Notification;
+use crate::db::{Database, Notification};
+use crate::types::Event;
+
+/// Tell clients the given notifications are gone so their lists and unread
+/// counts drop them.
+pub(crate) fn broadcast_notifications_removed(event_tx: &broadcast::Sender<Event>, ids: &[i32]) {
+    for id in ids {
+        let _ = event_tx.send(build_event(
+            "notification_removed",
+            &serde_json::json!({ "notification_id": id }),
+        ));
+    }
+}
+
+/// Tell clients the notifications tied to a pane are gone. A pane delete sweeps
+/// them in a database trigger, so there are no ids to report — clients re-fetch
+/// their list on `notification_removed`.
+pub(crate) fn broadcast_pane_notifications_gone(event_tx: &broadcast::Sender<Event>, pane_id: i32) {
+    let _ = event_tx.send(build_event(
+        "notification_removed",
+        &serde_json::json!({ "pane_id": pane_id }),
+    ));
+}
+
+/// Focusing a pane acknowledges its status notification: the user is looking at
+/// the pane now, so its status must not linger in the list. Plain notifications
+/// for the pane stay — focus does not resolve them.
+pub(crate) async fn clear_status_notification_on_focus(
+    db: &Database,
+    event_tx: &broadcast::Sender<Event>,
+    pane_id: i32,
+) -> anyhow::Result<()> {
+    let removed = db.remove_status_notifications(pane_id).await?;
+    broadcast_notifications_removed(event_tx, &removed);
+    Ok(())
+}
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -142,4 +178,82 @@ pub async fn remove_notification(
     ctx.broadcast_event("notification_removed", &event_payload);
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Focusing a pane drops its status notification and tells clients which id
+    /// went; a plain notification about the same pane is left alone.
+    #[tokio::test]
+    async fn focusing_a_pane_clears_its_status_notification_only() {
+        let path =
+            std::env::temp_dir().join(format!("zem-test-focus-clear-{}.db", uuid::Uuid::new_v4()));
+        let db = crate::db::open_database(&path)
+            .await
+            .expect("open test database");
+
+        let session = db
+            .upsert_session(&crate::Session::new("focus-clear".to_string()))
+            .await
+            .expect("upsert session");
+        let tab = db
+            .list_tabs(session.id)
+            .await
+            .expect("list tabs")
+            .into_iter()
+            .next()
+            .expect("auto-created tab");
+        let pane = db
+            .upsert_pane(&crate::Pane::new(
+                tab.id,
+                "terminal".to_string(),
+                "Terminal".to_string(),
+            ))
+            .await
+            .expect("upsert pane");
+
+        let (_, status) = db
+            .replace_status_notification(pane.id, "Agent waiting for input", "", "warning", true)
+            .await
+            .expect("status notification");
+        db.push_notification(
+            "Build log",
+            "",
+            "info",
+            "test",
+            "global",
+            None,
+            None,
+            true,
+            Some(&serde_json::json!({ "type": "pane:open", "pane_id": pane.id }).to_string()),
+        )
+        .await
+        .expect("plain pane notification");
+
+        let (event_tx, mut event_rx) = broadcast::channel(16);
+        clear_status_notification_on_focus(&db, &event_tx, pane.id)
+            .await
+            .expect("clear on focus");
+
+        let remaining: Vec<String> = db
+            .list_notifications(None, None, None, None)
+            .await
+            .expect("list notifications")
+            .into_iter()
+            .map(|n| n.title)
+            .collect();
+        assert_eq!(remaining, vec!["Build log".to_string()]);
+
+        let event = event_rx.try_recv().expect("notification_removed event");
+        assert_eq!(event.event_type, "notification_removed");
+        let payload: serde_json::Value =
+            serde_json::from_str(&event.payload).expect("parse payload");
+        assert_eq!(payload["notification_id"].as_i64(), Some(status.id as i64));
+
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
 }

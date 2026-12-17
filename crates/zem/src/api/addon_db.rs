@@ -15,6 +15,8 @@ use crate::types::UserRole;
 use zem_addon_protocol::framing::write_message;
 use zem_addon_protocol::JsonMessage;
 
+use super::notification::broadcast_notifications_removed;
+
 pub struct AddonDbServiceImpl {
     pub db: std::sync::Arc<Database>,
     pub addon_manager: std::sync::Arc<AddonManager>,
@@ -152,6 +154,7 @@ async fn handle_request(
         "set_cwd" => handle_set_cwd(db, addon_manager, event_tx, &params).await,
         "notify" => handle_notify(db, event_tx, &params, false).await,
         "notify_if_unfocused" => handle_notify(db, event_tx, &params, true).await,
+        "notify_status" => handle_notify_status(db, event_tx, &params).await,
         "get_host_info" => Ok(serde_json::json!({
             "zem_version": env!("CARGO_PKG_VERSION"),
             "addon_protocol_version": zem_addon_protocol::ADDON_PROTOCOL_VERSION,
@@ -898,6 +901,87 @@ async fn handle_notify(
     Ok(serde_json::json!({ "id": notif.id, "delivered": true }))
 }
 
+/// Replace a pane's status notification.
+///
+/// A pane holds at most one status notification: every call removes the pane's
+/// previous one before storing the new one, so a pane that keeps reporting
+/// progress never piles up notifications. Only status notifications are
+/// replaced — other notifications tied to the same pane stay untouched.
+///
+/// Like `notify_if_unfocused`, a new notification is stored only while the pane
+/// is unfocused; an empty title clears the pane's status notification instead,
+/// which applies regardless of focus because it makes no noise. A status update
+/// for a pane the user is looking at also drops the notification the pane still
+/// carries — focus acknowledges it.
+async fn handle_notify_status(
+    db: &Database,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let pane_id = params.get("pane_id").and_then(|v| v.as_i64()).unwrap_or(0) as i32;
+    if pane_id <= 0 {
+        return Err("pane_id is required".to_string());
+    }
+    let title = params.get("title").and_then(|v| v.as_str()).unwrap_or("");
+    let body = params.get("body").and_then(|v| v.as_str()).unwrap_or("");
+    let level = params
+        .get("level")
+        .and_then(|v| v.as_str())
+        .unwrap_or("info");
+    let silent = params
+        .get("silent")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    if title.trim().is_empty() {
+        let removed = db
+            .remove_status_notifications(pane_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        broadcast_notifications_removed(event_tx, &removed);
+        return Ok(serde_json::json!({ "delivered": false }));
+    }
+
+    let Some(pane) = db.get_pane(pane_id).await.map_err(|e| e.to_string())? else {
+        return Ok(serde_json::json!({ "delivered": false }));
+    };
+    let focused = db
+        .get_tab(pane.tab_id)
+        .await
+        .map_err(|e| e.to_string())?
+        .is_some_and(|tab| tab.focused_pane_id == Some(pane_id));
+    // A focused pane still counts as "unfocused" when no client is looking at
+    // the app at all (minimized window, background browser tab).
+    if focused && super::client::is_client_active(db).await {
+        // The user is looking at the pane, so a status notification it still
+        // carries — stored while nobody was watching — has been acknowledged.
+        let removed = db
+            .remove_status_notifications(pane_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        broadcast_notifications_removed(event_tx, &removed);
+        return Ok(serde_json::json!({ "delivered": false }));
+    }
+
+    let (removed, notif) = db
+        .replace_status_notification(pane_id, title, body, level, silent)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    broadcast_notifications_removed(event_tx, &removed);
+    let event_payload = serde_json::json!({
+        "notification_id": notif.id,
+        "title": title,
+        "body": body,
+        "level": level,
+        "pane_id": pane_id,
+        "silent": silent,
+    });
+    let _ = event_tx.send(build_event("notification_pushed", &event_payload));
+
+    Ok(serde_json::json!({ "id": notif.id, "delivered": true }))
+}
+
 async fn handle_update_action(
     addon_manager: &AddonManager,
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
@@ -1548,6 +1632,234 @@ mod tests {
             db.get_pane(pane_id).await.unwrap().unwrap().status,
             crate::PaneStatus::Idle
         );
+
+        remove_db_files(&path);
+    }
+
+    /// A pane keeps at most one status notification: every update replaces the
+    /// pane's previous one, while other notifications for the same pane (and
+    /// status notifications of other panes) survive.
+    #[tokio::test]
+    async fn status_notification_replaces_the_previous_one_for_a_pane() {
+        let (db, path) = test_db().await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
+        let tab_id = db.get_pane(pane_id).await.unwrap().unwrap().tab_id;
+        let other = db
+            .upsert_pane(&crate::Pane::new(
+                tab_id,
+                "terminal".to_string(),
+                "Second".to_string(),
+            ))
+            .await
+            .unwrap();
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+
+        // A plain notification for the same pane must survive the replacement.
+        handle_notify(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": pane_id, "title": "Build log", "body": "3 warnings",
+                "level": "info", "silent": true,
+            }),
+            false,
+        )
+        .await
+        .expect("notify succeeds");
+        handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": other.id, "title": "Other pane working", "body": "",
+                "level": "info", "silent": true,
+            }),
+        )
+        .await
+        .expect("other pane status succeeds");
+
+        let first = handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": pane_id, "title": "Agent working", "body": "step 1",
+                "level": "info", "silent": true,
+            }),
+        )
+        .await
+        .expect("first status succeeds");
+        assert_eq!(first["delivered"], serde_json::Value::Bool(true));
+
+        let second = handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": pane_id, "title": "Agent waiting for input", "body": "step 2",
+                "level": "warning", "silent": true,
+            }),
+        )
+        .await
+        .expect("second status succeeds");
+        assert_eq!(second["delivered"], serde_json::Value::Bool(true));
+
+        let titles: Vec<String> = db
+            .list_notifications(None, None, None, None)
+            .await
+            .expect("list notifications")
+            .into_iter()
+            .map(|n| n.title)
+            .collect();
+        assert_eq!(titles.len(), 3, "got: {titles:?}");
+        assert!(titles.contains(&"Build log".to_string()));
+        assert!(titles.contains(&"Other pane working".to_string()));
+        assert!(titles.contains(&"Agent waiting for input".to_string()));
+        assert!(!titles.contains(&"Agent working".to_string()));
+
+        // Clients are told the replaced notification is gone.
+        let mut removed = Vec::new();
+        for _ in 0..5 {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("timed out waiting for notification events")
+                .expect("broadcast closed");
+            if event.event_type == "notification_removed" {
+                let payload: serde_json::Value =
+                    serde_json::from_str(&event.payload).expect("parse payload");
+                removed.push(payload["notification_id"].as_i64().unwrap());
+            }
+        }
+        assert_eq!(removed, vec![first["id"].as_i64().unwrap()]);
+
+        remove_db_files(&path);
+    }
+
+    /// An empty title clears the pane's status notification instead of storing
+    /// a new one, and does so even while the pane is focused and watched.
+    #[tokio::test]
+    async fn empty_title_clears_the_status_notification() {
+        let (db, path) = test_db().await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
+        let tab_id = db.get_pane(pane_id).await.unwrap().unwrap().tab_id;
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+
+        let stored = handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": pane_id, "title": "Agent working", "body": "",
+                "level": "info", "silent": true,
+            }),
+        )
+        .await
+        .expect("status succeeds");
+        assert_eq!(stored["delivered"], serde_json::Value::Bool(true));
+
+        db.set_focused_pane(tab_id, Some(pane_id)).await.unwrap();
+        db.set_setting(
+            crate::api::client::CLIENT_ACTIVE_AT_KEY,
+            &chrono::Utc::now().timestamp_millis().to_string(),
+        )
+        .await
+        .unwrap();
+
+        let cleared = handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({ "pane_id": pane_id, "title": "", "body": "", "level": "info", "silent": false }),
+        )
+        .await
+        .expect("clear succeeds");
+        assert_eq!(cleared["delivered"], serde_json::Value::Bool(false));
+
+        assert!(db
+            .list_notifications(None, None, None, None)
+            .await
+            .expect("list notifications")
+            .is_empty());
+
+        let mut removed = Vec::new();
+        for _ in 0..2 {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("timed out waiting for notification events")
+                .expect("broadcast closed");
+            if event.event_type == "notification_removed" {
+                let payload: serde_json::Value =
+                    serde_json::from_str(&event.payload).expect("parse payload");
+                removed.push(payload["notification_id"].as_i64().unwrap());
+            }
+        }
+        assert_eq!(removed, vec![stored["id"].as_i64().unwrap()]);
+
+        remove_db_files(&path);
+    }
+
+    /// While the pane is focused and a client is watching, a status update is
+    /// dropped: nothing is stored, and the status notification the pane still
+    /// carries (stored while nobody was watching) is cleared, because the user
+    /// is looking at the pane now.
+    #[tokio::test]
+    async fn status_notification_is_skipped_while_the_pane_is_focused_and_watched() {
+        let (db, path) = test_db().await;
+        let (_session_id, pane_id) = fixture(&db, None).await;
+        let tab_id = db.get_pane(pane_id).await.unwrap().unwrap().tab_id;
+
+        let (event_tx, mut event_rx) = tokio::sync::broadcast::channel(16);
+
+        // No client has ever reported activity, so the pane counts as unfocused.
+        let stored = handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": pane_id, "title": "Agent working", "body": "",
+                "level": "info", "silent": true,
+            }),
+        )
+        .await
+        .expect("status succeeds");
+
+        db.set_focused_pane(tab_id, Some(pane_id)).await.unwrap();
+        db.set_setting(
+            crate::api::client::CLIENT_ACTIVE_AT_KEY,
+            &chrono::Utc::now().timestamp_millis().to_string(),
+        )
+        .await
+        .unwrap();
+
+        let response = handle_notify_status(
+            &db,
+            &event_tx,
+            &serde_json::json!({
+                "pane_id": pane_id, "title": "Agent waiting for input", "body": "",
+                "level": "warning", "silent": false,
+            }),
+        )
+        .await
+        .expect("status succeeds");
+        assert_eq!(response["delivered"], serde_json::Value::Bool(false));
+
+        assert!(db
+            .list_notifications(None, None, None, None)
+            .await
+            .expect("list notifications")
+            .is_empty());
+
+        // The first event is the push that stored the notification; the clear
+        // reports the id it removed.
+        let mut removed = Vec::new();
+        for _ in 0..2 {
+            let event = tokio::time::timeout(std::time::Duration::from_secs(2), event_rx.recv())
+                .await
+                .expect("timed out waiting for notification events")
+                .expect("broadcast closed");
+            if event.event_type == "notification_removed" {
+                let payload: serde_json::Value =
+                    serde_json::from_str(&event.payload).expect("parse payload");
+                removed.push(payload["notification_id"].as_i64().unwrap());
+            }
+        }
+        assert_eq!(removed, vec![stored["id"].as_i64().unwrap()]);
 
         remove_db_files(&path);
     }

@@ -114,6 +114,36 @@ pub async fn open_database(database_path: &std::path::Path) -> Result<Database> 
     .execute(database.pool())
     .await;
 
+    // Notifications reference their pane only through the action payload, and a
+    // pane row disappears in several ways (layout save, column cascade, tab or
+    // session cascade). The trigger is the one place that catches all of them,
+    // so a notification about a deleted pane never outlives it.
+    //
+    // `action` is free-form text: `json_extract` raises "malformed JSON" on a
+    // row that is not JSON, which would abort the pane delete itself, so rows
+    // are only read when `json_valid`. Recreated on every open so the current
+    // definition always wins.
+    let _ = sqlx::query("DROP TRIGGER IF EXISTS notifications_cleanup_on_pane_delete")
+        .execute(database.pool())
+        .await;
+    let _ = sqlx::query(
+        "CREATE TRIGGER notifications_cleanup_on_pane_delete
+         AFTER DELETE ON panes FOR EACH ROW
+         BEGIN
+             DELETE FROM notifications
+              WHERE json_extract(CASE WHEN json_valid(action) THEN action END, '$.pane_id') = OLD.id;
+         END;",
+    )
+    .execute(database.pool())
+    .await;
+
+    // Rows written before the trigger existed are swept once, at startup.
+    if let Ok(deleted) = database.remove_orphaned_pane_notifications().await {
+        if deleted > 0 {
+            tracing::info!("Cleaned up {} orphaned pane notifications", deleted);
+        }
+    }
+
     Ok(database)
 }
 

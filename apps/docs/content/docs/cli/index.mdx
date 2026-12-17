@@ -124,7 +124,7 @@ anything, so you can `eval "$(zem env -s my-app)"`.
 zem addon ls
 zem addon install <source>            # owner/repo, owner/repo@0.2.1, or a GitHub URL
 zem addon update <id>
-zem addon reload                      # resync running addons with the addon directory
+zem addon reload [--force]             # resync running addons with the addon directory; --force restarts unchanged ones too
 zem addon uninstall <id> [--force]
 zem addon info <id>
 

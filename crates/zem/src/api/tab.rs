@@ -107,6 +107,8 @@ pub async fn set_focused_pane(
         return Err(bad_request("pane does not belong to tab"));
     }
     ctx.db.set_focused_pane(id, Some(body.pane_id)).await?;
+    super::notification::clear_status_notification_on_focus(&ctx.db, &ctx.event_tx, body.pane_id)
+        .await?;
     Ok(StatusCode::OK)
 }
 
@@ -170,7 +172,20 @@ pub async fn delete_tab(
     auth: AuthUser,
 ) -> Result<StatusCode> {
     check_access(&auth, &Permission::Write)?;
+    // Read the panes before the delete: the tab delete cascades to them, and
+    // clients need to be told their notifications went with them.
+    let pane_ids: Vec<i32> = ctx
+        .db
+        .list_panes_by_tab(id)
+        .await?
+        .into_iter()
+        .map(|pane| pane.id)
+        .collect();
     ctx.db.delete_tab(id).await?;
+
+    for pane_id in pane_ids {
+        super::notification::broadcast_pane_notifications_gone(&ctx.event_tx, pane_id);
+    }
 
     let event_payload = serde_json::json!({ "tab_id": id });
     ctx.addon_manager

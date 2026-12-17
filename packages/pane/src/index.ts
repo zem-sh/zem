@@ -27,7 +27,7 @@ export { PANE_KEYBINDINGS_EVENT, openPaneKeybindings } from './keybindings'
 export { confirmDialog } from './confirm-dialog'
 export type { PaneConfirmOptions } from './confirm-dialog'
 export { PaneViewRenderer } from './pane-view-renderer'
-export { PaneErrorBoundary } from './pane-error-boundary'
+export { PaneErrorBoundary, PaneError, toPaneError } from './pane-error-boundary'
 export { parseManifest } from './extension-manifest'
 export {
   MAX_UPLOAD_BYTES,

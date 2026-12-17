@@ -3,6 +3,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use std::sync::Arc;
+use utoipa::IntoParams;
 
 use super::api_types::*;
 use super::context::AppContext;
@@ -88,22 +89,32 @@ pub async fn list_addons(
     }))
 }
 
+#[derive(Deserialize, IntoParams)]
+pub struct ReloadAddonsQuery {
+    /// Restart every loaded addon, even the ones whose files and process are
+    /// unchanged.
+    force: Option<bool>,
+}
+
 /// Reconcile the running addons with the addons directory: restart every
 /// addon from disk so rebuilt binaries and edited manifests take effect, load
 /// directories added by hand, and unload addons whose directory is gone. No
 /// server restart is involved.
 #[utoipa::path(post, path = "/api/addon/reload", tag = "addons",
+    params(("force" = Option<bool>, Query, description = "Restart addons even when unchanged")),
     responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403), (status = 500))
 )]
 pub async fn reload_addons(
     Extension(ctx): Extension<Arc<AppContext>>,
     auth: AuthUser,
+    Query(params): Query<ReloadAddonsQuery>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
     if auth.role != UserRole::Admin {
         return Err(forbidden("Admin access required to reload addons"));
     }
 
-    let report = ctx.addon_manager.reload_all().await?;
+    let force = params.force.unwrap_or(false);
+    let report = ctx.addon_manager.reload_all(force).await?;
 
     // Clients rebuild the pane catalog on this event; some of the panes may
     // have been added or removed by the reload.

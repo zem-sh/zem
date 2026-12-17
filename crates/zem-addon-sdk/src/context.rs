@@ -263,6 +263,41 @@ impl AddonContext {
             .unwrap_or(false))
     }
 
+    /// Replace the pane's status notification, delivered only while the pane is
+    /// not the focused pane in its tab.
+    ///
+    /// A pane holds at most one status notification: each call removes the
+    /// pane's previous one, so a pane that keeps reporting progress never piles
+    /// up notifications. Other notifications tied to the pane are untouched.
+    /// An empty `title` clears the pane's status notification instead.
+    ///
+    /// Returns `true` if the host stored and broadcast the notification.
+    pub async fn notify_status(
+        &self,
+        pane_id: i32,
+        title: &str,
+        body: &str,
+        level: &str,
+        silent: bool,
+    ) -> anyhow::Result<bool> {
+        let response = self
+            .send_request(
+                "notify_status",
+                serde_json::json!({
+                    "pane_id": pane_id,
+                    "title": title,
+                    "body": body,
+                    "level": level,
+                    "silent": silent,
+                }),
+            )
+            .await?;
+        Ok(response
+            .get("delivered")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false))
+    }
+
     /// Update an addon action item (view, options, and optional badge).
     /// `workspace_id` scopes the action to a specific workspace; use 0 for global actions.
     pub async fn set_action(

@@ -3,7 +3,6 @@ import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { DotmSquare17 } from '@/components/dotm-square-17'
 
-const MAX_RETRIES = 3
 const FADE_MS = 400
 
 export function LoadingOverlay() {
@@ -48,7 +47,7 @@ export function LoadingOverlay() {
           Connection Lost
         </span>
         <span className="text-xs text-muted-foreground">
-          Reconnecting... ({retryCount}/{MAX_RETRIES})
+          Reconnecting... (attempt {retryCount})
         </span>
       </div>
     </div>

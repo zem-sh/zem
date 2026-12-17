@@ -29,7 +29,11 @@ pub enum AddonCommand {
         id: String,
     },
     /// Reload addons from disk without restarting the server
-    Reload,
+    Reload {
+        /// Restart every addon, even the ones whose files did not change
+        #[arg(long)]
+        force: bool,
+    },
     /// Show addon details
     Info {
         /// Addon ID
@@ -162,11 +166,11 @@ pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
                 data["version"].as_str().unwrap_or("unknown")
             );
         }
-        AddonCommand::Reload => {
+        AddonCommand::Reload { force } => {
             println!("{}", "Reloading addons from disk...".dimmed());
 
             let resp = client
-                .post(format!("{}/api/addon/reload", url))
+                .post(format!("{}/api/addon/reload?force={force}", url))
                 .send()
                 .await?;
 

@@ -568,6 +568,10 @@ pub(crate) async fn close_pane_engine(
         (snapshot, layout, diff, pane_map, pane.tab_id)
     };
 
+    // The pane row is gone, so the delete trigger swept every notification
+    // about it; clients still need the nudge to re-fetch their list.
+    super::notification::broadcast_pane_notifications_gone(&ctx.event_tx, pane_id);
+
     emit_addon_events(ctx, &layout, &diff, &pane_map, tab_id).await;
     Ok(snapshot)
 }
@@ -810,8 +814,9 @@ pub async fn drop_pane(
 }
 
 /// Persist the tab's focused pane and notify clients: clear its "done" status
-/// (focusing acknowledges completed work) and broadcast `pane_focused` so
-/// remote clients follow. Does not broadcast `layout_changed`.
+/// (focusing acknowledges completed work), drop its status notification, and
+/// broadcast `pane_focused` so remote clients follow. Does not broadcast
+/// `layout_changed`.
 async fn persist_focus(
     ctx: &AppContext,
     tab_id: i32,
@@ -830,6 +835,10 @@ async fn persist_focus(
             }),
         );
     }
+    // The user is looking at the pane now, so its status notification has been
+    // acknowledged and must not linger.
+    super::notification::clear_status_notification_on_focus(&ctx.db, &ctx.event_tx, pane_id)
+        .await?;
     ctx.broadcast_event(
         "pane_focused",
         &serde_json::json!({ "pane_id": pane_id }),

@@ -20,7 +20,7 @@ use crate::db::Database;
 /// network loss) is treated as inactive.
 pub const CLIENT_ACTIVE_WINDOW_MS: i64 = 15_000;
 
-const CLIENT_ACTIVE_AT_KEY: &str = "client_active_at";
+pub(crate) const CLIENT_ACTIVE_AT_KEY: &str = "client_active_at";
 
 pub fn router() -> Router<()> {
     Router::new().route("/focus", get(get_client_focus).put(set_client_focus))

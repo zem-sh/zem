@@ -44,7 +44,11 @@ export function invalidateQueries(options: { queryKey: readonly unknown[] }) {
 
 // ─── Event-driven updates via ConnectRPC streaming ───────────────────────────
 
-const MAX_WS_RETRIES = 3
+// A server restart routinely outlasts a couple of retries, and an app that
+// stopped listening stays dead until someone reloads it — so the socket keeps
+// retrying with a capped backoff until it is back.
+const WS_RETRY_BASE_MS = 1000
+const WS_RETRY_MAX_MS = 5000
 
 export function useEventsWatcher(serverId?: string) {
   const qc = useQueryClient()
@@ -55,25 +59,23 @@ export function useEventsWatcher(serverId?: string) {
     let cancelled = false
     let ws: WsConnection | null = null
     let retryCount = 0
+    let retryTimer: ReturnType<typeof setTimeout> | null = null
 
     // Single retry-scheduling function used by both the WS onClose handler
     // and the tryConnect catch block. This ensures retryCount is always
-    // incremented consistently and max retries are enforced.
+    // incremented consistently and every failure comes back here.
     function scheduleRetry() {
       if (cancelled) return
       retryCount++
       useConnectionStore.getState().setReconnecting(true, retryCount)
-      if (retryCount >= MAX_WS_RETRIES) {
-        console.warn(`[events] max retries (${MAX_WS_RETRIES}) reached, disconnecting`)
-        useConnectionStore.getState().setReconnecting(false, 0)
-        return
-      }
-      console.log(`[events] reconnecting in 2s... (attempt ${retryCount}/${MAX_WS_RETRIES})`)
-      setTimeout(() => {
+      const delay = Math.min(WS_RETRY_BASE_MS * 2 ** (retryCount - 1), WS_RETRY_MAX_MS)
+      console.log(`[events] reconnecting in ${delay}ms... (attempt ${retryCount})`)
+      retryTimer = setTimeout(() => {
+        retryTimer = null
         if (!cancelled && (serverId != null || getBaseUrl())) {
           tryConnect()
         }
-      }, 2000)
+      }, delay)
     }
 
     async function tryConnect() {
@@ -308,6 +310,7 @@ export function useEventsWatcher(serverId?: string) {
 
     return () => {
       cancelled = true
+      if (retryTimer) clearTimeout(retryTimer)
       ws?.close()
     }
   }, [qc, serverId, isFocusedServer])

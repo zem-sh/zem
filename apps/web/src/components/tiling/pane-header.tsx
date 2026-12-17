@@ -40,7 +40,9 @@ export function PaneHeader({
   return (
     <div
       className={cn(
-        'flex justify-between items-center gap-1 h-8 my-1 shrink-0 select-none',
+        // Container query root: the pane-creating controls collapse on their own
+        // when the header (i.e. the pane) gets narrow, no width state needed.
+        '@container flex justify-between items-center gap-1 h-8 my-1 shrink-0 select-none',
         isFocused ? 'text-foreground' : 'text-muted-foreground',
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
@@ -75,7 +77,7 @@ export function PaneHeader({
       </div>
       <div className='flex shrink-0 items-center'>
         {/* New Pane button group */}
-        <div className="items-center flex  mr-4 rounded-md">
+        <div className="items-center flex mr-4 rounded-md @max-[420px]:hidden">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -113,7 +115,7 @@ export function PaneHeader({
         </div>
 
         {/* Split Down button group */}
-        <div className="items-center flex mr-6">
+        <div className="items-center flex mr-6 @max-[420px]:hidden">
           <Button
             variant="ghost"
             size="icon-sm"
