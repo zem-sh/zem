@@ -23,6 +23,7 @@
 import { paneRegistry } from '@zem-sh/pane'
 import { CORE_EXTENSION_ID, CORE_PANE_IDS } from './core-extension'
 import { extensionEntryUrl } from './extensions-bridge'
+import type { PaneTunnelApi } from './pane-tunnel'
 
 export interface PaneAddonApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
@@ -53,6 +54,11 @@ interface RuntimeDeps {
     update: (section: string, key: string, value: unknown) => void
     get: () => { terminal: Record<string, unknown> }
   }
+  /**
+   * The browser-pane tunnel API, or `null` when this client cannot host the
+   * loopback proxy the pane's iframe loads from.
+   */
+  tunnelApi?: PaneTunnelApi | null
 }
 
 const deps: RuntimeDeps = {}
@@ -115,6 +121,12 @@ export function setPaneConfigHelpers(
   applyToModules('setConfigHelpers', update, get)
 }
 
+/** Hand pane modules the browser-pane tunnel API (null when unavailable). */
+export function setPaneTunnelApi(api: PaneTunnelApi | null): void {
+  deps.tunnelApi = api
+  applyToModules('setTunnelApi', api)
+}
+
 function injectDeps(extensionId: string, mod: PaneModule): void {
   const m = mod as Record<string, unknown>
   injectAddonApi(extensionId, mod)
@@ -127,6 +139,9 @@ function injectDeps(extensionId: string, mod: PaneModule): void {
       deps.configHelpers.update,
       deps.configHelpers.get,
     )
+  }
+  if (deps.tunnelApi !== undefined) {
+    ;(m.setTunnelApi as ((a: PaneTunnelApi | null) => void) | undefined)?.(deps.tunnelApi)
   }
 }
 

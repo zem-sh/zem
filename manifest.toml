@@ -1,7 +1,7 @@
 id               = "sh.zem.base"
 name             = "base"
 version          = "1.0.2"
-description      = "Zem base panes: terminal, explorer, stats, version control, notes and status items"
+description      = "Zem base panes: terminal, explorer, stats, version control, notes, browser and status items"
 author           = "zem"
 repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.0.2-alpha"
@@ -222,6 +222,41 @@ name = "rename_note"
 [[pane.mutation]]
 name = "save_state"
 
+[[pane]]
+name = "browser"
+icon = "nerd:globe"
+collection = "browser"
+
+[[pane.query]]
+name = "get_state"
+
+[[pane.query]]
+name = "get_bookmarks"
+
+[[pane.query]]
+name = "get_history"
+
+[[pane.mutation]]
+name = "save_tabs"
+
+[[pane.mutation]]
+name = "set_title"
+
+[[pane.mutation]]
+name = "save_prefs"
+
+[[pane.mutation]]
+name = "record_visit"
+
+[[pane.mutation]]
+name = "remove_history"
+
+[[pane.mutation]]
+name = "add_bookmark"
+
+[[pane.mutation]]
+name = "remove_bookmark"
+
 [[collection]]
 id = "agent"
 name = "Agents"
@@ -231,6 +266,10 @@ id = "Explorer"
 
 [[collection]]
 id = "Notes"
+
+[[collection]]
+id = "browser"
+name = "Browsers"
 
 [[event]]
 type = "cwd_changed"
@@ -298,6 +337,24 @@ requires_write = false
 title = "Open Note"
 icon = "nerd:note-sticky"
 description = "Open a saved note"
+location = "statusbar-right"
+
+[[action]]
+id = "browser_open_url"
+executable = true
+requires_write = false
+title = "Open URL…"
+icon = "nerd:globe"
+description = "Open a URL in a new browser pane"
+location = "statusbar-right"
+
+[[action]]
+id = "browser_new"
+executable = true
+requires_write = false
+title = "New Browser Pane"
+icon = "nerd:globe"
+description = "Open a blank browser pane"
 location = "statusbar-right"
 
 [[config]]

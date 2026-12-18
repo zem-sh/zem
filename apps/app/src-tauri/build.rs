@@ -20,6 +20,7 @@ fn main() {
             "set_traffic_lights_visible",
             "open_server_log",
             "open_server_dir",
+            "browser_open_external",
             "home_dir",
             "read_text_file",
             "list_directory",

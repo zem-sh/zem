@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-browser-webview-eval"
+description = "Enables the browser_webview_eval command without any pre-configured scope."
+commands.allow = ["browser_webview_eval"]
+
+[[permission]]
+identifier = "deny-browser-webview-eval"
+description = "Denies the browser_webview_eval command without any pre-configured scope."
+commands.deny = ["browser_webview_eval"]

@@ -59,6 +59,16 @@ pub fn open_path(path: String) -> Result<(), String> {
     opener::open(&path).map_err(|e| format!("Failed to open: {e}"))
 }
 
+/// Hand a URL a browser pane cannot host to the user's own browser.
+///
+/// The pane's tunnel lives in the host this app is served from (`zem-web`), so
+/// nothing else here knows about browser panes; opening a URL in the OS browser
+/// is all the shell is left with.
+#[command]
+pub fn browser_open_external(url: String) -> Result<(), String> {
+    opener::open(&url).map_err(|e| format!("Failed to open: {e}"))
+}
+
 #[command]
 pub fn copy_to_clipboard(paths: Vec<String>) -> Result<(), String> {
     let content = paths.join("\n");

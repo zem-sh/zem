@@ -11,6 +11,7 @@ import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
+import { useSettingsStore } from '@/store/settings-store'
 import { TabbarActions } from './tabbar-actions'
 import { CreateMenu } from './popover/create-menu'
 import { useDesktopStore } from '@/store/desktop-store'
@@ -74,6 +75,18 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   const inputRef = useRef<HTMLInputElement>(null)
   const showConfirm = useDialogStore(s => s.showConfirm)
   const showTextEdit = useDialogStore(s => s.showTextEdit)
+
+  const showBarContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    const floating = useSettingsStore.getState().tabBarMode === 'floating'
+    useContextMenuStore.getState().show(e.clientX, e.clientY, [
+      {
+        type: 'item',
+        label: floating ? 'Dock Tab Bar' : 'Float Tab Bar',
+        onClick: () => useSettingsStore.getState().toggleTabBarMode(),
+      },
+    ])
+  }
 
   const showTabContextMenu = (e: React.MouseEvent, tab: Tab) => {
     e.preventDefault()
@@ -156,8 +169,9 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
 
   return (
     <div
+      onContextMenu={showBarContextMenu}
       className={cn(
-        'flex items-center gap-1 pr-2.5 py-2.5',
+        'flex items-center gap-1 pr-2.5 pt-2.5',
         // Reserve the native macOS traffic light area horizontally so the
         // sidebar button and tabs stay together on one row below it.
         isMobile
@@ -166,9 +180,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
       )}>
       {isMobile && <SidebarTrigger className="shrink-0" />}
       {showTrafficLights && (
-        <div className='mx-2'>
-          <TrafficLights />
-        </div>
+        <TrafficLights />
       )}
       <div
         data-zem-drag-region
@@ -205,7 +217,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                     {renamingId === tab.id ? (
                       <div
                         className={cn(
-                          'h-8.5 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                          'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         )}
                       >
@@ -230,7 +242,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         data-flash-action="click"
                         data-flash-label={tab.name}
                         className={cn(
-                          'h-9 px-2.5 text-start border border-border text-sm transition-colors bg-pane rounded-lg',
+                          'h-9 px-2.5 text-start text-sm transition-colors bg-pane rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                           tab.id === focusedTabId
                             ? `text-foreground`
@@ -287,7 +299,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             canEdit && (
               <CreateMenu
                 size="icon-sm"
-                className="ml-1 shrink-0 rounded-full border-border bg-pane"
+                className="ml-1 shrink-0 rounded-full bg-pane"
                 icon={<Icon icon={PlusIcon} />}
               />
             )
@@ -324,7 +336,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                     data-flash
                     data-flash-action="click"
                     data-flash-label={`Restore ${title}`}
-                    className='relative flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-pane text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
+                    className='relative flex size-8 shrink-0 items-center justify-center rounded-full bg-pane text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
                   >
                     {/* Every icon type lands in the same box at the same glyph
                         size: a nerd-font glyph takes the inherited font size,
@@ -346,7 +358,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             </div>
           )}
           {!isMobile && <TabbarActions />}
-          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full border border-border bg-pane'>
+          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full bg-pane'>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
               title="Previous pane"
@@ -375,7 +387,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
 }
 
 export function TabBar({ sessionId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
-  const { sidebarSide, open, state, isMobile } = useSidebar()
+  const { isMobile } = useSidebar()
 
   // Floating (hover-revealed) bars are a pointer-only affordance; phones and
   // touch tablets always get the docked bar.
@@ -389,20 +401,14 @@ export function TabBar({ sessionId, tabs, focusedTabId, mode, hovered, onHoverCh
     )
   }
 
-  // Add space on left when sidebar is on left and closed/collapsed
-  const sidebarSpacing = mode === 'floating' && sidebarSide === 'left' && (!open || state === 'collapsed')
-    ? 'var(--sidebar-width-icon)'
-    : '0'
-
   return (
     <div
-      className="absolute top-0 left-0 right-0 z-20"
+      className="absolute top-0 left-2.5 right-0 z-20"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
-      style={sidebarSide === 'left' ? { marginLeft: sidebarSpacing } : { marginRight: sidebarSpacing }}
     >
       <div
-        className="transition-transform bg-secondary mx-0.5  duration-200 ease-out px-1.5"
+        className="transition-transform bg-secondary  duration-200 ease-out pb-2.5"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent

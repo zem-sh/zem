@@ -11,7 +11,9 @@ import {
   setPaneUserUuid,
   setPaneAuthHeaders,
   setPaneConfigHelpers,
+  setPaneTunnelApi,
 } from './pane-runtime'
+import { createPaneTunnelApi } from './pane-tunnel'
 import { useConnectionStore, type ServerConfig } from '@/store/connection-store'
 import { usePaneStatusStore } from '@/store/pane-status-store'
 import { canManageExtensions, installCoreExtension } from './platform'
@@ -130,6 +132,12 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
   // credential — none for a local server, a bearer token for a paired one —
   // or those requests 401 against a remote server.
   setPaneAuthHeaders(() => authHeaders())
+
+  // Browser panes that render through the server: this machine's host serves
+  // the pane's iframe from a loopback proxy and tunnels its requests to the
+  // server. The host is what serves this page, so it is there in the desktop
+  // shell and in a plain browser alike.
+  setPaneTunnelApi(createPaneTunnelApi())
 
   // Relay base URL changes to pane modules (WebSocket connections etc.). The
   // listener replays the current URL immediately, so the pane runtime knows the

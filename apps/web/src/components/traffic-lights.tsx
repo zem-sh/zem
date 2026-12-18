@@ -17,5 +17,5 @@ export function TrafficLights({ className }: { className?: string }) {
     return null
   }
 
-  return <div className={cn('flex w-20 shrink-0 items-center', className)} />
+  return <div className={cn('flex w-22 shrink-0 items-center', className)} />
 }

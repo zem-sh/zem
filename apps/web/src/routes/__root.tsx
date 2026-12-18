@@ -120,14 +120,7 @@ export function RootLayout() {
 function NoServerConnected({ onAddServer }: { onAddServer: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 bg-secondary border-l border-border px-6 text-center">
-      <img src="/icon-512.png" alt="Zem" className="h-16 w-16 opacity-40 select-none" draggable={false} />
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight">Connect to a Zem server</h2>
-        <p className="mt-1.5 max-w-sm text-sm text-muted-foreground">
-          Zem is a client — it needs a server, local on this machine or somewhere on your network.
-        </p>
-      </div>
-      <Button onClick={onAddServer}>Add a server</Button>
+      <img src="/icon-512.png" alt="Zem" className="size-21 opacity-40 select-none" draggable={false} />
     </div>
   )
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-browser-webview-close-all"
+description = "Enables the browser_webview_close_all command without any pre-configured scope."
+commands.allow = ["browser_webview_close_all"]
+
+[[permission]]
+identifier = "deny-browser-webview-close-all"
+description = "Denies the browser_webview_close_all command without any pre-configured scope."
+commands.deny = ["browser_webview_close_all"]

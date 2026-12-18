@@ -23,6 +23,7 @@ import {
   Icon,
 } from '@zem-sh/ui'
 import { useSidebar } from '@/components/sidebar'
+import { useContextMenuStore } from '@/store/context-menu-store'
 
 interface StatusBarProps {
   mode: 'normal' | 'floating'
@@ -128,8 +129,21 @@ function StatusBarContent({ className }: {
             ? 'text-blue-700 dark:text-blue-400 font-semibold tracking-wider'
             : appModeColor[appMode]
 
+  const showBarContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    const floating = useSettingsStore.getState().statusBarMode === 'floating'
+    useContextMenuStore.getState().show(e.clientX, e.clientY, [
+      {
+        type: 'item',
+        label: floating ? 'Dock Status Bar' : 'Float Status Bar',
+        onClick: () => useSettingsStore.getState().toggleStatusBarMode(),
+      },
+    ])
+  }
+
   return (
     <div
+      onContextMenu={showBarContextMenu}
       className={cn(
         "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground",
         isMobile ? "touch-pan-y" : "touch-pan-x",

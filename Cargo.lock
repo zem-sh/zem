@@ -7,6 +7,7 @@ name = "Zem"
 version = "0.0.2-alpha"
 dependencies = [
  "arboard",
+ "axum",
  "base64 0.22.1",
  "block2",
  "dirs 6.0.0",
@@ -26,6 +27,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
+ "tokio",
  "toml 0.8.2",
  "window-vibrancy 0.6.0",
  "zem-web",
@@ -5350,7 +5352,9 @@ checksum = "7a9daff607c6d2bf6c16fd681ccb7eecc83e4e2cdc1ca067ffaadfca5de7f084"
 dependencies = [
  "futures-util",
  "log",
+ "native-tls",
  "tokio",
+ "tokio-native-tls",
  "tungstenite 0.26.2",
 ]
 
@@ -5612,6 +5616,7 @@ dependencies = [
  "http",
  "httparse",
  "log",
+ "native-tls",
  "rand 0.9.4",
  "sha1 0.10.7",
  "thiserror 2.0.18",
@@ -6760,6 +6765,7 @@ dependencies = [
  "axum",
  "clap",
  "dirs 6.0.0",
+ "futures-util",
  "hyper",
  "hyper-util",
  "keyring",
@@ -6771,6 +6777,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-native-tls",
+ "tokio-tungstenite 0.26.2",
 ]
 
 [[package]]

@@ -9,7 +9,7 @@ export function PaneFooter({ className, ...props }: HTMLAttributes<HTMLDivElemen
     <div
       data-slot="pane-footer"
       className={cn(
-        'shrink-0 p-2 font-medium text-muted-foreground flex items-center gap-2 border-t border-border min-w-0',
+        'shrink-0 p-2 font-medium text-muted-foreground flex items-center gap-2 border-t border-border/80 min-w-0',
         className,
       )}
       {...props}

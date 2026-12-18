@@ -192,7 +192,7 @@ export function AppSidebar() {
     <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
       <SidebarHeader className='flex flex-col items-center px-2.5'>
         <div data-zem-drag-region className='flex  w-full py-2  justify-between'>
-          <div className='flex items-center  gap-2.5'>
+          <div className='flex items-center'>
             {sidebarSide === 'left' && trafficLightsVisible && !isMobile && <TrafficLights />}
             {sidebarSide === 'left' ? (!isMobile && <SidebarTrigger />) : (
               <>

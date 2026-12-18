@@ -35,6 +35,7 @@ pub fn run() {
             desktop::set_traffic_lights_visible,
             desktop::open_server_log,
             desktop::open_server_dir,
+            browser_open_external,
             home_dir,
             read_text_file,
             list_directory,

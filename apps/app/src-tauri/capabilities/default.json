@@ -27,6 +27,7 @@
     "allow-set-traffic-lights-visible",
     "allow-open-server-log",
     "allow-open-server-dir",
+    "allow-browser-open-external",
     "allow-home-dir",
     "allow-read-text-file",
     "allow-list-directory",

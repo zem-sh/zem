@@ -27,6 +27,8 @@ pub mod lifecycle;
 pub mod secrets;
 
 #[cfg(feature = "serve")]
+pub mod browser;
+#[cfg(feature = "serve")]
 pub mod serve;
 #[cfg(feature = "serve")]
 pub mod spa;

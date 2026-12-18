@@ -123,34 +123,34 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
       '--popover': '#0e0e0e', '--popover-foreground': '#ffffff', '--primary': '#0173e4', '--primary-foreground': '#ffffff',
       '--secondary': '#0a0a0a', '--secondary-foreground': '#fafafa', '--muted': '#242424', '--muted-foreground': '#9b9b9b',
       '--accent': '#262626', '--accent-foreground': '#9a9a9a', '--destructive': '#ff6865', '--destructive-foreground': '#fafafa',
-      '--border': '#222222', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': '#737373', '--pane': '#171717',
+      '--border': '#1d1d1d', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': '#737373', '--pane': '#171717',
     },
     light:
     {
-      '--background': 'hsl(179, 5%, 95%)', '--foreground': '#262626', '--card': 'hsl(0, 0%, 96%)', '--card-foreground': '#262626',
+      '--background': 'hsl(179, 0%, 93%)', '--foreground': '#262626', '--card': 'hsl(180, 100%, 100%)', '--card-foreground': '#262626',
       '--popover': '#ffffff', '--popover-foreground': '#262626', '--primary': '#007aff', '--primary-foreground': '#ffffff',
-      '--secondary': 'hsl(180, 100%, 100%)', '--secondary-foreground': '#262626', '--muted': '#e6e6e6', '--muted-foreground': '#717171',
+      '--secondary': 'hsl(240, 5%, 96%)', '--secondary-foreground': '#262626', '--muted': 'hsl(0, 0%, 95%)', '--muted-foreground': '#717171',
       '--accent': '#dcdcdc', '--accent-foreground': '#000000', '--destructive': '#ff383c', '--destructive-foreground': '#ffffff',
-      '--border': 'hsl(0, 0%, 90.2%)', '--input': 'rgb(207, 206, 206)', '--ring': '#0067f4', '--pane': 'rgb(250, 250, 250)',
+      '--border': 'hsl(0, 0%, 85%)', '--input': 'rgb(207, 206, 206)', '--ring': '#0067f4', '--pane': 'hsl(180, 100%, 100%)',
     },
   },
   claude: {
     name: 'Claude',
     dark:
     {
-      '--background': '#1e1c1a', '--foreground': '#e3e0dd', '--card': '#272523', '--card-foreground': '#e3e0dd',
+      '--background': '#171614', '--foreground': '#e3e0dd', '--card': '#272523', '--card-foreground': '#e3e0dd',
       '--popover': '#262422', '--popover-foreground': '#e3e0dd', '--primary': '#cb6f4d', '--primary-foreground': '#ffffff',
-      '--secondary': '#22201e', '--secondary-foreground': '#d5d1cd', '--muted': '#2d2b2a', '--muted-foreground': '#928c87',
+      '--secondary': '#1e1c1a', '--secondary-foreground': '#d5d1cd', '--muted': '#2d2b2a', '--muted-foreground': '#928c87',
       '--accent': '#363330', '--accent-foreground': '#cbc7c2', '--destructive': '#d74242', '--destructive-foreground': '#ffffff',
       '--border': '#2a2927', '--input': '#3a3836', '--ring': '#cb6f4d', '--pane': '#2a2725',
     },
     light:
     {
-      '--background': '#f6f6f4', '--foreground': '#231f1a', '--card': '#ffffff', '--card-foreground': '#231f1a',
+      '--background': '#ebebeb', '--foreground': '#231f1a', '--card': '#ffffff', '--card-foreground': '#231f1a',
       '--popover': '#ffffff', '--popover-foreground': '#231f1a', '--primary': '#c26847', '--primary-foreground': '#ffffff',
       '--secondary': '#f8f8f6', '--secondary-foreground': '#464039', '--muted': '#ecebe9', '--muted-foreground': '#736e68',
       '--accent': '#e5e2e0', '--accent-foreground': '#38332e', '--destructive': '#dc2828', '--destructive-foreground': '#ffffff',
-      '--border': '#f0f0ef', '--input': '#e2e0df', '--ring': '#c26847', '--pane': '#ffffff',
+      '--border': '#e7e7e7', '--input': 'hsla(38, 10.88%, 73.63%)', '--ring': '#c26847', '--pane': '#ffffff',
     },
   },
   catppuccin: {
@@ -161,7 +161,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
       '--popover': '#1e1e2e', '--popover-foreground': '#cdd6f4', '--primary': '#cba6f7', '--primary-foreground': '#11111b',
       '--secondary': '#181825', '--secondary-foreground': '#cdd6f4', '--muted': '#47495c', '--muted-foreground': '#a6adc8',
       '--accent': '#585b70', '--accent-foreground': '#cdd6f4', '--destructive': '#f38ba8', '--destructive-foreground': '#11111b',
-      '--border': '#45475a', '--input': '#5a5d72', '--ring': '#cba6f7', '--pane': '#313244',
+      '--border': '#2d2e38', '--input': '#5a5d72', '--ring': '#cba6f7', '--pane': '#313244',
     },
     light:
     {
@@ -186,7 +186,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f5f6fb', '--foreground': '#191a21', '--card': '#ffffff', '--card-foreground': '#191a21',
       '--popover': '#fdffff', '--popover-foreground': '#191a21', '--primary': '#9268ca', '--primary-foreground': '#ffffff',
-      '--secondary': '#f7f8ff', '--secondary-foreground': '#191a21', '--muted': '#e4e6ed', '--muted-foreground': '#5c6375',
+      '--secondary': '#f7f8ff', '--secondary-foreground': '#191a21', '--muted': 'hsl(240, 25%, 97%)', '--muted-foreground': '#5c6375',
       '--accent': '#dbdde9', '--accent-foreground': '#191a21', '--destructive': '#da2e36', '--destructive-foreground': '#ffffff',
       '--border': '#e6e8ef', '--input': '#d9dbe7', '--ring': '#9268ca', '--pane': '#ffffff',
     },
@@ -197,17 +197,17 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#010409', '--foreground': '#f0f6fc', '--card': '#161c24', '--card-foreground': '#f0f6fc',
       '--popover': '#151b23', '--popover-foreground': '#f0f6fc', '--primary': '#4493f8', '--primary-foreground': '#ffffff',
-      '--secondary': '#0d1117', '--secondary-foreground': '#f0f6fc', '--muted': '#3f464f', '--muted-foreground': '#9198a1',
+      '--secondary': '#0d1117', '--secondary-foreground': '#f0f6fc', '--muted': 'hsl(212, 16%, 17%)', '--muted-foreground': '#9198a1',
       '--accent': '#404750', '--accent-foreground': '#f0f6fc', '--destructive': '#f85149', '--destructive-foreground': '#010409',
-      '--border': '#3d444d', '--input': '#424952', '--ring': '#4493f8', '--pane': '#181e26',
+      '--border': '#26292d', '--input': '#424952', '--ring': '#4493f8', '--pane': '#181e26',
     },
     light:
     {
-      '--background': '#f6f8fa', '--foreground': '#1f2328', '--card': '#ffffff', '--card-foreground': '#1f2328',
+      '--background': '#e1e7ec', '--foreground': '#1f2328', '--card': '#ffffff', '--card-foreground': '#1f2328',
       '--popover': '#ffffff', '--popover-foreground': '#1f2328', '--primary': '#0969da', '--primary-foreground': '#ffffff',
-      '--secondary': '#ffffff', '--secondary-foreground': '#1f2328', '--muted': '#d3dbe2', '--muted-foreground': '#59636e',
+      '--secondary': '#f1f2f2', '--secondary-foreground': '#1f2328', '--muted': 'hsl(212, 38%, 96%)', '--muted-foreground': '#59636e',
       '--accent': '#d1d9e0', '--accent-foreground': '#1f2328', '--destructive': '#d1242f', '--destructive-foreground': '#ffffff',
-      '--border': '#d5dde4', '--input': '#818b98', '--ring': '#0969da', '--pane': '#ffffff',
+      '--border': '#d5dde4', '--input': 'hsl(208, 40.22%, 85.78%)', '--ring': '#0969da', '--pane': '#ffffff',
     },
   },
   vscode: {
@@ -224,7 +224,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f2f2f2', '--foreground': '#3b3b3b', '--card': '#ffffff', '--card-foreground': '#3b3b3b',
       '--popover': '#fafafa', '--popover-foreground': '#3b3b3b', '--primary': '#005fb8', '--primary-foreground': '#ffffff',
-      '--secondary': '#f8f8f8', '--secondary-foreground': '#3b3b3b', '--muted': '#e5e5e5', '--muted-foreground': '#616161',
+      '--secondary': '#f1f4f9', '--secondary-foreground': '#3b3b3b', '--muted': 'hsl(0, 0%, 94%)', '--muted-foreground': '#616161',
       '--accent': '#d3d3d3', '--accent-foreground': '#000000', '--destructive': '#f75048', '--destructive-foreground': '#ffffff',
       '--border': '#e7e7e7', '--input': '#cecece', '--ring': '#005fb8', '--pane': '#ffffff',
     },
@@ -262,7 +262,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#d6d8df', '--foreground': '#343b59', '--card': '#e1e2e8', '--card-foreground': '#343b59',
       '--popover': '#dcdee3', '--popover-foreground': '#343b59', '--primary': '#2959aa', '--primary-foreground': '#ffffff',
-      '--secondary': '#dadce3', '--secondary-foreground': '#363c4d', '--muted': '#c4c5ca', '--muted-foreground': '#5c5e6c',
+      '--secondary': '#dadce3', '--secondary-foreground': '#363c4d', '--muted': 'hsl(225, 16%, 87%)', '--muted-foreground': '#5c5e6c',
       '--accent': '#c2c3c8', '--accent-foreground': '#343b59', '--destructive': '#bd4040', '--destructive-foreground': '#ffffff',
       '--border': '#d0d4e3', '--input': '#bdc1cf', '--ring': '#2959aa', '--pane': '#e6e7ed',
     },
@@ -279,11 +279,11 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#f2f6fe', '--foreground': '#2e3440', '--card': '#fcffff', '--card-foreground': '#2e3440',
+      '--background': 'hsl(240, 32.77%, 96.28%)', '--foreground': '#2e3440', '--card': '#fcffff', '--card-foreground': '#2e3440',
       '--popover': '#fbffff', '--popover-foreground': '#2e3440', '--primary': '#548a9a', '--primary-foreground': '#ffffff',
-      '--secondary': '#f4f8ff', '--secondary-foreground': '#2e3440', '--muted': '#e0e6f2', '--muted-foreground': '#606369',
+      '--secondary': 'hsl(240, 16%, 99%)', '--secondary-foreground': '#2e3440', '--muted': '#e0e6f2', '--muted-foreground': '#606369',
       '--accent': '#d8deea', '--accent-foreground': '#2e3440', '--destructive': '#b65963', '--destructive-foreground': '#ffffff',
-      '--border': '#e2e8f4', '--input': '#d6dce8', '--ring': '#548a9a', '--pane': '#feffff',
+      '--border': '#c2c7db', '--input': '#d6dce8', '--ring': '#548a9a', '--pane': '#feffff',
     },
   },
   gruvbox: {
@@ -294,13 +294,13 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
       '--popover': '#32302f', '--popover-foreground': '#ebdbb2', '--primary': '#8ec07c', '--primary-foreground': '#1d2021',
       '--secondary': '#282828', '--secondary-foreground': '#ebdbb2', '--muted': '#524b47', '--muted-foreground': '#a89984',
       '--accent': '#665c54', '--accent-foreground': '#ebdbb2', '--destructive': '#fb4934', '--destructive-foreground': '#1d2021',
-      '--border': '#504945', '--input': '#685e56', '--ring': '#8ec07c', '--pane': '#3e3a38',
+      '--border': '#383432', '--input': '#685e56', '--ring': '#8ec07c', '--pane': '#3e3a38',
     },
     light:
     {
       '--background': '#f0e5c4', '--foreground': '#282828', '--card': '#faf6d8', '--card-foreground': '#282828',
       '--popover': '#fbf3d1', '--popover-foreground': '#282828', '--primary': '#427b58', '--primary-foreground': '#ffffff',
-      '--secondary': '#f9f1cf', '--secondary-foreground': '#3c3836', '--muted': '#d5c6a7', '--muted-foreground': '#665c54',
+      '--secondary': '#f9f1cf', '--secondary-foreground': '#3c3836', '--muted': 'hsl(47, 46%, 84%)', '--muted-foreground': '#665c54',
       '--accent': '#d3c4a5', '--accent-foreground': '#282828', '--destructive': '#9d0006', '--destructive-foreground': '#fbf1c7',
       '--border': '#e8dbbb', '--input': '#bdae93', '--ring': '#427b58', '--pane': '#fcf8da',
     },
@@ -309,19 +309,19 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Solarized',
     dark:
     {
-      '--background': '#042b35', '--foreground': '#839496', '--card': '#143843', '--card-foreground': '#839496',
+      '--background': '#132226', '--foreground': '#839496', '--card': '#143843', '--card-foreground': '#839496',
       '--popover': '#133742', '--popover-foreground': '#839496', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
-      '--secondary': '#113540', '--secondary-foreground': '#93a1a1', '--muted': '#5a7077', '--muted-foreground': '#7a9199',
+      '--secondary': '#163038', '--secondary-foreground': '#93a1a1', '--muted': 'hsl(195, 30%, 27%)', '--muted-foreground': '#7a9199',
       '--accent': '#5b7179', '--accent-foreground': '#f6f0dd', '--destructive': '#e53c37', '--destructive-foreground': '#fdf6e3',
-      '--border': '#586e75', '--input': '#657b83', '--ring': '#268bd2', '--pane': '#163a45',
+      '--border': '#2e4046', '--input': '#657b83', '--ring': '#268bd2', '--pane': '#163a45',
     },
     light:
     {
       '--background': '#eee8d5', '--foreground': '#556b72', '--card': '#fffae7', '--card-foreground': '#556b72',
       '--popover': '#fff8e5', '--popover-foreground': '#556b72', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
-      '--secondary': '#fdf6e3', '--secondary-foreground': '#586e75', '--muted': '#93a1a1', '--muted-foreground': '#556b72',
+      '--secondary': '#fdf6e3', '--secondary-foreground': '#586e75', '--muted': 'hsl(71, 16%, 84%)', '--muted-foreground': '#556b72',
       '--accent': '#859698', '--accent-foreground': '#002b36', '--destructive': '#dc322f', '--destructive-foreground': '#fdf6e3',
-      '--border': '#95a3a3', '--input': '#839496', '--ring': '#268bd2', '--pane': '#fffce9',
+      '--border': '#dddfdf', '--input': '#839496', '--ring': '#268bd2', '--pane': '#fffce9',
     },
   },
 }
