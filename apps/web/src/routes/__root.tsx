@@ -18,9 +18,12 @@ import { needsOnboarding } from '@/lib/config';
 import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
 import { useConnectionStore } from '@/store/connection-store';
-import { ServerDialog } from '@/components/dialog/server-dialog';
-import { Button } from '@zem-sh/ui';
+import { useSettingsStore } from '@/store/settings-store';
+import { Button, Icon } from '@zem-sh/ui';
+import { PlusIcon, Settings01Icon } from '@hugeicons/core-free-icons';
 import { ContextMenu } from '@/components/context-menu'
+import { ZemDotGlyph } from '@/components/zem-dot-glyph'
+import { ServersMenu } from '@/components/popover/presence-menu';
 
 export function RootLayout() {
   const zen = useZenModeStore(s => s.zen)
@@ -30,7 +33,6 @@ export function RootLayout() {
   // A pane can ask for the reference scoped to its own bindings; `null` is the
   // whole app.
   const [keybindingsPaneId, setKeybindingsPaneId] = useState<number | null>(null)
-  const [serverDialogOpen, setServerDialogOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(() => needsOnboarding())
 
   // The workspace only makes sense against a server that answered. A selected
@@ -91,17 +93,16 @@ export function RootLayout() {
   // over the shell rather than replacing it.
   return (
     <div className='relative w-full flex h-[var(--app-vh)] backdrop-blur-sm overflow-hidden'>
-      {!zen && <AppSidebar />}
+      {!zen && hasConnection && <AppSidebar />}
       <div className="relative z-30 flex-1 min-w-0 h-full">
         {hasConnection ? (
           <Index />
         ) : (
-          <NoServerConnected onAddServer={() => setServerDialogOpen(true)} />
+          <NoServerConnected />
         )}
       </div>
       <CommandPalette />
       <SettingsDialog />
-      <ServerDialog open={serverDialogOpen} onOpenChange={setServerDialogOpen} />
       <OnboardingDialog open={onboardingOpen} onDone={() => setOnboardingOpen(false)} />
       <KeybindingsHelp open={keybindingsOpen} onOpenChange={setKeybindingsOpen} paneId={keybindingsPaneId} />
       <Overview />
@@ -117,10 +118,48 @@ export function RootLayout() {
 }
 
 /** Shown instead of the workspace while no server is connected. */
-function NoServerConnected({ onAddServer }: { onAddServer: () => void }) {
+function NoServerConnected() {
+  const [serversMenuOpen, setServersMenuOpen] = useState(false)
+  const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
+  const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
+
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 bg-secondary border-l border-border px-6 text-center">
-      <img src="/icon-512.png" alt="Zem" className="size-21 opacity-40 select-none" draggable={false} />
+    <div className="relative flex h-full items-center justify-center bg-background px-6">
+      <div className="flex items-center gap-5">
+        <ZemDotGlyph />
+        <div className="flex flex-col items-start gap-4 text-left">
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-foreground">No server connected</p>
+            <p className="text-xs leading-snug text-muted-foreground">
+              Connect to a server to browse its sessions
+            </p>
+          </div>
+          <ServersMenu
+            side="top"
+            align="start"
+            open={serversMenuOpen}
+            onOpenChange={setServersMenuOpen}
+            trigger={
+              <Button type="button">
+                <Icon icon={PlusIcon} />
+                Connect a server
+              </Button>
+            }
+          />
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        className="absolute bottom-2.5 left-2.5 text-muted-foreground hover:text-foreground"
+        onClick={() => {
+          setSettingsOpen(true)
+          setSettingsTab('general')
+        }}
+      >
+        <Icon icon={Settings01Icon} />
+        Settings
+      </Button>
     </div>
   )
 }

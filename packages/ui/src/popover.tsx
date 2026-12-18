@@ -57,7 +57,7 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="popover-header"
       className={cn(
-        'flex flex-row items-center justify-between gap-2 rounded-t-lg border-b border-border bg-secondary p-2.5 text-xs',
+        'flex flex-row items-center justify-between gap-2 rounded-t-lg   bg-secondary p-2.5 text-xs',
         className,
       )}
       {...props}

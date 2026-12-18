@@ -104,6 +104,15 @@ export function useEventsWatcher(serverId?: string) {
 
               const eventType = event.event_type
 
+              // The addon reload replaced the code behind the pane bundles.
+              // The pane runtime only re-registers its cached module for
+              // addon_list_changed, so reload the app to fetch the new bundle
+              // that matches the restarted addon.
+              if (eventType === 'addon_reloaded') {
+                if (isFocusedServer) window.location.reload()
+                return
+              }
+
               // Live presence: which users currently have the events socket open
               if (eventType === 'presence_changed') {
                 if (!isFocusedServer) return

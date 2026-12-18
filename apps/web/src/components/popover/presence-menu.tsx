@@ -8,8 +8,6 @@ import {
   activateServerConnection,
   removeServerConnection,
 } from '@/store/connection-store'
-import { setBaseUrl, setCurrentUserUuid } from '@/lib/api-client'
-import { isHostOwned } from '@/lib/connections-bridge'
 import { ServerDialog } from '../dialog/server-dialog'
 import { AdminDialog } from '../dialog/admin-dialog'
 import { cn } from '@/lib/utils'
@@ -40,17 +38,13 @@ interface ServersMenuProps {
  * add/edit/delete, per-server admin settings.
  */
 export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align = 'center' }: ServersMenuProps) {
-  const { servers, activeServerId, connectedServerIds, setActiveServer, disconnect } = useConnectionStore()
+  const { servers, activeServerId, connectedServerIds, disconnect } = useConnectionStore()
   const storeMenu = useServersMenuStore()
   const menuOpen = open ?? storeMenu.open
   const setMenuOpen = onOpenChange ?? storeMenu.setOpen
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<ServerConfig | null>(null)
   const [adminServer, setAdminServer] = useState<ServerConfig | null>(null)
-  // The host always forwards to one server, so there is nothing to disconnect
-  // where it owns the list — only which one, and whether to forget it.
-  const hostOwned = isHostOwned()
-
   const handleConnect = (server: ServerConfig) => {
     // Locally that registers the address and token and relays the URL to the
     // pane runtime; where the host owns the list, it asks the host to connect
@@ -61,7 +55,6 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
   const handleDisconnect = (server: ServerConfig) => {
     disconnect(server.id)
     if (server.id === activeServerId) {
-      setActiveServer(null)
       setMenuOpen(false)
     }
   }
@@ -110,9 +103,12 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                   <div key={server.id} className={cn('group flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-accent/50', isActive && 'bg-accent/30')}>
                     <button
                       type="button"
-                      onClick={() => { isActive && !hostOwned ? handleDisconnect(server) : handleConnect(server) }}
+                      onClick={() => {
+                        if (isActive) handleDisconnect(server)
+                        else handleConnect(server)
+                      }}
                       className="min-w-0 flex-1 text-left"
-                      title={isActive && !hostOwned ? 'Disconnect' : 'Connect'}
+                      title={isActive ? 'Disconnect' : 'Connect'}
                     >
                       <p className={cn('truncate text-sm', isActive ? 'font-medium text-foreground' : 'text-foreground/90')}>
                         {server.name}
@@ -149,13 +145,16 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
                       </button>
                       <button
                         type="button"
-                        onClick={() => { isActive && !hostOwned ? handleDisconnect(server) : handleConnect(server) }}
+                        onClick={() => {
+                          if (isActive) handleDisconnect(server)
+                          else handleConnect(server)
+                        }}
                         className={cn(
                           'flex size-6 items-center justify-center rounded-md',
-                          isActive && !hostOwned ? 'text-destructive hover:bg-destructive/10' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
+                          isActive ? 'text-destructive hover:bg-destructive/10' : 'text-muted-foreground hover:bg-foreground/10 hover:text-foreground',
                         )}
-                        aria-label={isActive && !hostOwned ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
-                        title={isActive && !hostOwned ? 'Disconnect' : 'Connect'}
+                        aria-label={isActive ? `Disconnect from ${server.name}` : `Connect to ${server.name}`}
+                        title={isActive ? 'Disconnect' : 'Connect'}
                       >
                         <Icon icon={PowerIcon} size="md" />
                       </button>

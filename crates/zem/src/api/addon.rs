@@ -118,15 +118,17 @@ pub async fn reload_addons(
 
     // Clients rebuild the pane catalog on this event; some of the panes may
     // have been added or removed by the reload.
-    ctx.broadcast_event(
-        "addon_list_changed",
-        &serde_json::json!({
-            "action": "reloaded",
-            "reloaded": &report.reloaded,
-            "added": &report.added,
-            "removed": &report.removed,
-        }),
-    );
+    let reload_event = serde_json::json!({
+        "action": "reloaded",
+        "reloaded": &report.reloaded,
+        "added": &report.added,
+        "removed": &report.removed,
+    });
+    ctx.broadcast_event("addon_list_changed", &reload_event);
+    // The pane catalog re-registers cached modules, so it cannot pick up a new
+    // extension bundle. Announce the reload separately: the web app reloads
+    // itself to fetch the bundle that now matches the restarted addon.
+    ctx.broadcast_event("addon_reloaded", &reload_event);
     ctx.broadcast_event("collections_changed", &serde_json::json!({}));
 
     tracing::info!(

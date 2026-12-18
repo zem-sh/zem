@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Edit03Icon, PlusIcon, PowerIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
+import { Edit03Icon, PowerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
 import {
   useConnectionStore,
   type ServerConfig,
@@ -9,20 +9,17 @@ import {
 } from '@/store/connection-store'
 import { useSessionsForServer } from '@/lib/queries'
 import { authHeaders, apiBaseUrl } from '@/lib/api-client'
-import { isHostOwned } from '@/lib/connections-bridge'
 import { cn } from '@/lib/utils'
 import { SessionsBody } from './sidebar-session'
 import { ServerDialog } from './dialog/server-dialog'
 import { AdminDialog } from './dialog/admin-dialog'
-import { ServersMenu } from './popover/presence-menu'
 import { useContextMenuStore, type ContextMenuEntry } from '@/store/context-menu-store'
 import { Button, Icon } from '@zem-sh/ui'
 import { SidebarGroup, SidebarGroupLabel } from '@/components/sidebar'
 
 /**
  * Sidebar section for the connected server: its title (with edit/settings/
- * disconnect actions) and its sessions. When no server is connected, shows a
- * placeholder and a button that opens the servers menu.
+ * disconnect actions) and its sessions.
  */
 export function SidebarServers() {
   const { servers, connectedServerIds, activeServerId, disconnect } = useConnectionStore()
@@ -31,19 +28,8 @@ export function SidebarServers() {
   const [serverUsername, setServerUsername] = useState<string | null>(null)
   const [serverRole, setServerRole] = useState<string | null>(null)
   const [adminDialogServer, setAdminDialogServer] = useState<ServerConfig | null>(null)
-  const [serversMenuOpen, setServersMenuOpen] = useState(false)
-  // The host always has one server it forwards to, so there is nothing to
-  // disconnect: the only choices are which one, and whether to forget it.
-  const hostOwned = isHostOwned()
 
   const activeServer = servers.find(s => s.id === activeServerId) ?? null
-
-  // The placeholder's menu unmounts without closing when a server connects
-  // (its Popover is removed while open), so reset the flag to avoid the popup
-  // remounting open after a disconnect.
-  useEffect(() => {
-    if (activeServerId) setServersMenuOpen(false)
-  }, [activeServerId])
 
   // Re-sync connections from the host bridge (connections.json) and refresh
   // the connected user's name and role while a server is connected.
@@ -92,7 +78,7 @@ export function SidebarServers() {
         onClick: () => setAdminDialogServer(server),
       }] : []),
       { type: 'separator' as const },
-      ...(!hostOwned && connectedServerIds.includes(server.id)
+      ...(connectedServerIds.includes(server.id)
         ? [{
           type: 'item' as const,
           label: 'Disconnect',
@@ -107,39 +93,6 @@ export function SidebarServers() {
       { type: 'item', label: 'Delete', danger: true, onClick: () => { void removeServerConnection(server.id) } },
     ]
     useContextMenuStore.getState().show(e.clientX, e.clientY, items)
-  }
-
-  if (connectedServerIds.length === 0) {
-    return (
-      <SidebarGroup className="shrink-0">
-        <div className="mx-1 flex flex-col items-center gap-3 rounded-lg px-3 py-5 text-center">
-          <span className="flex size-9 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
-            <Icon icon={ServerIcon} />
-          </span>
-          <div className="space-y-0.5">
-            <p className="text-xs font-medium text-foreground">No server connected</p>
-            <p className="text-[10px] leading-snug text-muted-foreground">
-              Connect to a server to browse its sessions
-            </p>
-          </div>
-          <ServersMenu
-            side="right"
-            align="start"
-            open={serversMenuOpen}
-            onOpenChange={setServersMenuOpen}
-            trigger={
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 rounded-md bg-foreground/5 px-2.5 py-1.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring active:bg-foreground/15"
-              >
-                <Icon icon={PlusIcon} size="sm" />
-                Connect a server
-              </button>
-            }
-          />
-        </div>
-      </SidebarGroup>
-    )
   }
 
   return (
@@ -195,11 +148,10 @@ export function SidebarServers() {
                     size="icon-xs"
                     onClick={(e) => {
                       e.stopPropagation()
-                      if (hostOwned) void activateServerConnection(id)
-                      else disconnect(id)
+                      disconnect(id)
                     }}
-                    title={hostOwned ? 'Connect' : 'Disconnect'}
-                    aria-label={hostOwned ? 'Connect' : 'Disconnect'}
+                    title="Disconnect"
+                    aria-label="Disconnect"
                   >
                     <Icon icon={PowerIcon} size="sm" />
                   </Button>

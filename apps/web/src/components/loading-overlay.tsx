@@ -10,10 +10,9 @@ export function LoadingOverlay() {
   const reconnecting = useConnectionStore(s => s.reconnecting)
   const retryCount = useConnectionStore(s => s.retryCount)
 
-  // The boot overlay is the one index.html already painted, because React
-  // cannot render until the module graph has loaded. React takes that element
-  // over rather than replacing it, so the dots keep running the same CSS
-  // animation across the handoff instead of restarting on a second overlay.
+  // index.html paints the loader before React can load. Keep that same element
+  // and its running CSS animation for the whole boot — swapping in a second
+  // renderer would restart the pulse at the hand-off.
   useEffect(() => {
     const el = document.getElementById('app-loader')
     if (!el) return
@@ -37,19 +36,21 @@ export function LoadingOverlay() {
     return () => clearTimeout(timer)
   }, [visible, reconnecting])
 
-  if (!reconnecting) return null
-
-  return (
-    <div className='fixed inset-0 bg-background flex flex-col justify-center items-center z-50 gap-5'>
-      <DotmSquare17 size={28} dotSize={4} color="#fbbf24" />
-      <div className="flex flex-col items-center gap-1.5 mt-4 text-center">
-        <span className="text-sm font-medium text-foreground">
-          Connection Lost
-        </span>
-        <span className="text-xs text-muted-foreground">
-          Reconnecting... (attempt {retryCount})
-        </span>
+  if (reconnecting) {
+    return (
+      <div className='fixed inset-0 bg-background flex flex-col justify-center items-center z-50 gap-5'>
+        <DotmSquare17 size={28} dotSize={4} color="#fbbf24" />
+        <div className="flex flex-col items-center gap-1.5 mt-4 text-center">
+          <span className="text-sm font-medium text-foreground">
+            Connection Lost
+          </span>
+          <span className="text-xs text-muted-foreground">
+            Reconnecting... (attempt {retryCount})
+          </span>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
+
+  return null
 }

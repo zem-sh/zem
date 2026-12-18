@@ -108,6 +108,14 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         return
       }
 
+      // From this point the old shell (if any) is not valid for the server
+      // being connected. Keep it hidden behind the loader until the connection,
+      // pane catalog and focus have all been restored.
+      if (!cancelled) {
+        setReady(false)
+        useSettingsStore.getState().showLoader()
+      }
+
       // Check the server and ask who we are in one round trip. There is no
       // configured identity: a local server answers as the owner, a tailnet or
       // token connection answers as whatever was approved for it.
@@ -190,17 +198,16 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
 
       if (onServerReady) {
         // The pane bootstrap fetches the catalog and imports every extension
-        // bundle — the slowest part of the boot. The shell does not wait for it:
-        // panes show a loading state until their descriptors register.
-        void onServerReady(selectedServer)
-          .then((panesReady) => {
-            if (!cancelled && !panesReady) {
-              console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
-            }
-          })
-          .catch((error) => {
-            console.warn('[pane] pane bootstrap failed:', error)
-          })
+        // bundle. Render the shell only after it finishes, so the first frame
+        // the loader reveals already has its panes available.
+        try {
+          const panesReady = await onServerReady(selectedServer)
+          if (!cancelled && !panesReady) {
+            console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
+          }
+        } catch (error) {
+          console.warn('[pane] pane bootstrap failed:', error)
+        }
       }
 
       if (cancelled) return
@@ -216,7 +223,6 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       if (!cancelled) {
         cleanup = setupAutoSave()
         setReady(true)
-        setTimeout(() => useSettingsStore.getState().hideLoader(), 500)
       }
     })()
     return () => {
@@ -243,14 +249,18 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
     if (!ready) return
     const startTime = performance.now()
     const minDisplay = 500
-    requestAnimationFrame(() => {
+    let timer: number | undefined
+    const frame = requestAnimationFrame(() => {
       const remaining = Math.max(0, minDisplay - (performance.now() - startTime))
-      setTimeout(() => useSettingsStore.getState().hideLoader(), remaining)
+      timer = window.setTimeout(() => useSettingsStore.getState().hideLoader(), remaining)
     })
+    return () => {
+      cancelAnimationFrame(frame)
+      if (timer !== undefined) clearTimeout(timer)
+    }
   }, [ready])
 
   if (!ready) return null
 
   return <>{children}</>
 }
-

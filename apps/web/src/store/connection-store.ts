@@ -132,6 +132,12 @@ interface ConnectionState {
   connectedServerIds: string[]
   /** The server new/un-scoped requests and the layout editor act on. */
   activeServerId: string | null
+  /**
+   * Host-owned pages only: the active server the user explicitly disconnected.
+   * The host still has it focused, so syncing has to suppress this server until
+   * the user connects again or the host starts forwarding to another one.
+   */
+  hostDisconnectedId: string | null
   canEdit: boolean
   username: string | null
   wsConnected: boolean
@@ -158,6 +164,7 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
       servers: [],
       connectedServerIds: [],
       activeServerId: null,
+      hostDisconnectedId: null,
       canEdit: true,
       username: null,
       wsConnected: false,
@@ -244,13 +251,35 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
             : state.connectedServerIds.filter((x) => x !== id),
           activeServerId:
             !connected && state.activeServerId === id
-              ? state.connectedServerIds.find((x) => x !== id) ?? null
+              ? isHostOwned()
+                ? null
+                : state.connectedServerIds.find((x) => x !== id) ?? null
               : state.activeServerId,
         }))
       },
 
       connect: (id) => get().setConnected(id, true),
-      disconnect: (id) => get().setConnected(id, false),
+      disconnect: (id) => {
+        const wasActive = get().activeServerId === id
+        if (isHostOwned() && wasActive) {
+          // The host's proxy can only point at one server. Turning off the
+          // active one therefore turns off every client-side connection that
+          // depended on that proxy; the host itself keeps its pointer until
+          // the user connects again or another server is focused.
+          set((state) => ({
+            servers: state.servers.map((server) =>
+              server.connected ? { ...server, connected: false } : server
+            ),
+            connectedServerIds: [],
+            activeServerId: null,
+            hostDisconnectedId: id,
+          }))
+          get().setActiveServer(null)
+          return
+        }
+        get().setConnected(id, false)
+        if (wasActive) get().setActiveServer(get().activeServerId)
+      },
 
       getServer: (id) => get().servers.find((s) => s.id === id) ?? null,
       connectedServers: () => {
@@ -271,8 +300,13 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
     {
       name: 'zem-connection',
       partialize: (state) => (isHostOwned()
-        // The host owns the list; a persisted copy could only drift from it.
-        ? { servers: [], activeServerId: null }
+        // The host owns the list; only the local decision to stay disconnected
+        // from its current active server is this page's to remember.
+        ? {
+            servers: [],
+            activeServerId: null,
+            hostDisconnectedId: state.hostDisconnectedId,
+          }
         : {
             // Bearer tokens never touch the desktop's persisted state — the OS
             // keychain holds them, and restoreSecureTokens puts them back. A
@@ -446,7 +480,8 @@ export async function syncConnectionsFromHost(): Promise<void> {
 // both, forwards `/api` and `/ws` to the server it is connected to, and adds
 // the credential it was paired with — so every browser that opens this app sees
 // the same servers and is already authenticated. The store mirrors what the
-// host reports, and nothing here is persisted.
+// host reports; only the fact that the user disconnected the active server is
+// kept locally, because the host has no "connected to none" pointer.
 
 /** The store id for a host-reported server: stable, and derived from its address. */
 function hostServerId(address: string): string {
@@ -482,15 +517,21 @@ function applyHostList(list: HostServerList): void {
   })
 
   // The API goes wherever the host forwards it, so the store's active server is
-  // the host's — never a local choice.
-  const active = list.active ? servers.find((s) => s.address === list.active) ?? null : null
-  const activeId = active?.id ?? null
+  // the host's — never a local choice. A local disconnect suppresses the exact
+  // server it was aimed at; a different host choice is a new connection.
+  const hostActive = list.active ? servers.find((s) => s.address === list.active) ?? null : null
+  const hostActiveId = hostActive?.id ?? null
+  const hostDisconnectedId =
+    hostActiveId !== null && store.hostDisconnectedId === hostActiveId ? hostActiveId : null
+  const activeId = hostDisconnectedId === null ? hostActiveId : null
+  const active = activeId === hostActiveId ? hostActive : null
 
   // The sidebar re-reads the list on a timer. Rebuilding the store and
   // re-registering credentials for an unchanged answer would churn every
   // subscriber — and relay a new base URL to the pane runtime — every tick.
   const unchanged =
     store.activeServerId === activeId &&
+    store.hostDisconnectedId === hostDisconnectedId &&
     store.servers.length === servers.length &&
     servers.every((server, index) => {
       const prior = store.servers[index]
@@ -509,6 +550,7 @@ function applyHostList(list: HostServerList): void {
     servers,
     connectedServerIds: store.connectedServerIds.filter((id) => ids.has(id)),
     activeServerId: activeId,
+    hostDisconnectedId,
   })
 
   if (active) {
@@ -533,6 +575,7 @@ export async function addHostServerConnection(input: {
 }): Promise<void> {
   if (!isHostOwned()) throw new Error('This page does not use a host-owned server list')
   await hostAddServer(input)
+  useConnectionStore.setState({ hostDisconnectedId: null })
   await syncConnectionsFromHost()
 }
 
@@ -552,6 +595,7 @@ export async function activateServerConnection(id: string): Promise<void> {
     console.warn('[connections] the host refused the switch:', error)
     return
   }
+  useConnectionStore.setState({ hostDisconnectedId: null })
   await syncConnectionsFromHost()
 }
 
