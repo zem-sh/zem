@@ -28,6 +28,13 @@ import type { PaneTunnelApi } from './pane-tunnel'
 export interface PaneAddonApi {
   runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
   runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) => Promise<unknown>
+  /**
+   * Set the pane's dynamic icon — the one that changes with what the pane is
+   * showing (a site's favicon, an agent's mark). An empty string clears it and
+   * the pane falls back to its own icon. An icon the user picked by hand still
+   * wins over this.
+   */
+  setPaneIcon: (paneId: number, icon: string) => Promise<void>
 }
 
 /**

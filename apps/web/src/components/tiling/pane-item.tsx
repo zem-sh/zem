@@ -7,7 +7,9 @@ import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
 import { PaneResizeHandle } from './pane-resize-handle'
+import { FLOAT_RESIZE_HANDLES, useFloatDrag } from './floating-pane'
 import type { DropZone } from '@/store/layout-store'
+import type { FloatRect } from '@/lib/api'
 import type { PaneRect, PaneTheme } from '@/types/tiling'
 
 export const PaneItem = memo(function PaneItem({
@@ -27,6 +29,7 @@ export const PaneItem = memo(function PaneItem({
   onFocus,
   viewer = false,
   stacked = false,
+  float = null,
 }: {
   pane: Pane
   pos: PaneRect
@@ -49,7 +52,16 @@ export const PaneItem = memo(function PaneItem({
   /** Render as a vertical flow item (mobile column pages) instead of an
    *  absolutely positioned tile. */
   stacked?: boolean
+  /**
+   * Detach the tile from the column grid: it positions itself from this
+   * rectangle, drags by its header and resizes from every edge. `null` keeps
+   * the tile docked. The same element renders in both modes, so toggling float
+   * never remounts the pane inside it.
+   */
+  float?: FloatRect | null
 }) {
+  const { rootRef, dragging, onPointerDown: onFloatPointerDown } = useFloatDrag(pane.id, float, viewer)
+
   useEffect(() => {
     if (pane.cwd) {
       paneMetaRegistry.set(pane.id, { cwd: pane.cwd })
@@ -78,9 +90,11 @@ export const PaneItem = memo(function PaneItem({
 
   return (
     <div
+      ref={rootRef}
       data-pane-id={pane.id}
       data-pane-tile-id={pane.id}
       data-column-id={pane.columnId}
+      data-float-pane-id={float ? pane.id : undefined}
       // Focusable so pane switching can move DOM focus here; without this, an
       // editable in another pane (CodeMirror, terminal, an input) keeps
       // document focus after an app-level pane switch and swallows the keys.
@@ -88,8 +102,21 @@ export const PaneItem = memo(function PaneItem({
       className={cn(
         'overflow-hidden rounded-lg outline-none',
         stacked ? 'relative flex w-full flex-col' : 'absolute',
+        float && 'pointer-events-auto',
+        float && dragging && 'select-none',
       )}
-      style={stacked ? {
+      style={float ? {
+        // A floating tile is placed by its own rectangle, above the grid. It
+        // eases into place with the docked tile's own transition, so floating
+        // and docking animate alike; a drag or resize in flight must not lag
+        // behind the pointer, so it turns the transition off.
+        left: `${float.x * 100}%`,
+        top: `${float.y * 100}%`,
+        width: `${float.w * 100}%`,
+        height: `${float.h * 100}%`,
+        zIndex: 40 + float.z,
+        transition: !layoutAnimations || dragging ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+      } : stacked ? {
         // `pane.height` is a relative weight (panes default to 1 each), not a
         // fraction of the column. A lone pane left with a weight below 1 would
         // only receive that fraction of the free space — flexbox multiplies
@@ -109,6 +136,7 @@ export const PaneItem = memo(function PaneItem({
         height: `${pos.height}%`,
         transition: !layoutAnimations || isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       }}
+      onPointerDown={float ? onFloatPointerDown : undefined}
     >
       {/* Drop zone indicators */}
       {showDropIndicators && (
@@ -214,14 +242,19 @@ export const PaneItem = memo(function PaneItem({
       </div>
 
       {/* Pane resize handle (bottom). Stacked panes get a handle row between
-          them from the mobile layout instead. */}
-      {!stacked && !pos.isLastInColumn && (
+          them from the mobile layout instead, and a floating tile resizes from
+          its own edges. */}
+      {!stacked && !float && !pos.isLastInColumn && (
         <PaneResizeHandle
           paneId={pane.id}
           columnId={pane.columnId}
           onResizeStart={onPaneResizeStart}
         />
       )}
+
+      {float && FLOAT_RESIZE_HANDLES.map(({ edge, className }) => (
+        <div key={edge} data-float-resize={edge} className={cn('absolute z-40', className)} />
+      ))}
     </div>
   )
 },
@@ -245,6 +278,7 @@ export const PaneItem = memo(function PaneItem({
   a.showHeader === b.showHeader &&
   a.viewer === b.viewer &&
   a.stacked === b.stacked &&
+  a.float === b.float &&
   a.onContextMenu === b.onContextMenu &&
   a.onPaneResizeStart === b.onPaneResizeStart &&
   a.onFocus === b.onFocus)

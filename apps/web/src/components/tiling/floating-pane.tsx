@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLayoutStore, type Pane } from '@/store/layout-store'
+import { useLayoutStore } from '@/store/layout-store'
 import type { FloatRect } from '@/lib/api'
-import type { PaneAppTheme } from '@zem-sh/pane'
-import type { PaneRect, PaneTheme } from '@/types/tiling'
-import { cn } from '@/lib/utils'
-import { PaneItem } from './pane-item'
 
 /** Height of the strip at the top of a floating pane that moves it. */
 const TITLE_BAR_HEIGHT = 36
 /** Smallest floating window, as a fraction of the tab viewport (matches the server). */
 const MIN_SIZE = 0.1
 
-/** The tile fills its wrapper: the wrapper owns the floating position. */
-const FULL_RECT: PaneRect = { left: 0, top: 0, width: 100, height: 100, isLastInColumn: true }
-
 /**
  * Every edge and corner resizes. Each handle names the edges it drags; the
  * ones it does not name stay exactly where they were.
  */
-const RESIZE_HANDLES = [
+export const FLOAT_RESIZE_HANDLES = [
   { edge: 'n', className: 'inset-x-0 top-0 h-1.5 cursor-ns-resize' },
   { edge: 's', className: 'inset-x-0 bottom-0 h-1.5 cursor-ns-resize' },
   { edge: 'w', className: 'inset-y-0 left-0 w-1.5 cursor-ew-resize' },
@@ -29,7 +22,7 @@ const RESIZE_HANDLES = [
   { edge: 'se', className: 'right-0 bottom-0 size-2.5 cursor-nwse-resize' },
 ] as const
 
-type ResizeEdge = (typeof RESIZE_HANDLES)[number]['edge']
+type ResizeEdge = (typeof FLOAT_RESIZE_HANDLES)[number]['edge']
 type DragMode = 'move' | ResizeEdge
 
 interface FloatDrag {
@@ -77,36 +70,19 @@ function draggedRect(drag: FloatDrag, dx: number, dy: number): FloatRect {
 }
 
 /**
- * A pane detached from the column grid.
+ * Move and resize for a floating pane's tile.
  *
- * Its rectangle is server-owned (fractions of the tab viewport), so the drag
- * and resize only preview locally and commit one rectangle on release. The
- * grip in the header still starts the tiling drag, which docks the pane where
- * it is dropped.
+ * The tile draws itself from `rect` and keeps the same element whether the
+ * pane is docked or floating, so the tile — and whatever the pane is showing
+ * inside it — survives the toggle. `rect` is server-owned (fractions of the
+ * tab viewport), so the drag and resize only preview locally and commit one
+ * rectangle on release. The grip in the header still starts the tiling drag,
+ * which docks the pane where it is dropped.
+ *
+ * Pass `null` for a docked tile: the hook then reports nothing to attach.
  */
-export function FloatingPane({
-  pane,
-  wsId,
-  isActive,
-  isFocused,
-  theme,
-  appTheme,
-  viewer,
-  onContextMenu,
-  onFocus,
-}: {
-  pane: Pane
-  wsId: number
-  isActive: boolean
-  isFocused: boolean
-  theme: PaneTheme
-  appTheme: PaneAppTheme
-  viewer?: boolean
-  onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
-  onFocus: (paneId: number) => void
-}) {
-  const rect = pane.layoutState?.float
-  const wrapperRef = useRef<HTMLDivElement>(null)
+export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = false) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<FloatDrag | null>(null)
   const latestRef = useRef<FloatRect | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -123,7 +99,7 @@ export function FloatingPane({
         (e.clientY - drag.startY) / drag.height,
       )
       latestRef.current = next
-      useLayoutStore.getState().applyFloatRect(pane.id, next)
+      useLayoutStore.getState().applyFloatRect(paneId, next)
     }
 
     const onUp = () => {
@@ -133,7 +109,7 @@ export function FloatingPane({
       setDragging(false)
       useLayoutStore.getState().endFloatDrag()
       if (final) {
-        useLayoutStore.getState().setPaneState(pane.id, {
+        useLayoutStore.getState().setPaneState(paneId, {
           rect: { x: final.x, y: final.y, w: final.w, h: final.h },
         })
       }
@@ -150,14 +126,12 @@ export function FloatingPane({
       // else will end it, and a stuck drag would keep snapshots off the pane.
       useLayoutStore.getState().endFloatDrag()
     }
-  }, [dragging, pane.id])
-
-  if (!rect) return null
+  }, [dragging, paneId])
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (viewer) return
-    const wrapper = wrapperRef.current
-    // The box the rectangle is a fraction of — the pane's own percentages
+    if (!rect || viewer) return
+    const wrapper = rootRef.current
+    // The box the rectangle is a fraction of — the tile's own percentages
     // resolve against it, so pixel deltas have to be measured against it too.
     const container = wrapper?.offsetParent as HTMLElement | null
     if (!wrapper || !container) return
@@ -180,49 +154,17 @@ export function FloatingPane({
 
     e.preventDefault()
     e.stopPropagation()
+    // The pointer may cross a pane iframe (or leave the window) while moving;
+    // capturing it keeps pointermove/pointerup coming to this document.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch { /* the pointer was already released */ }
     dragRef.current = { mode, startX: e.clientX, startY: e.clientY, start: rect, width, height }
     latestRef.current = rect
     setDragging(true)
-    useLayoutStore.getState().beginFloatDrag(pane.id)
-    useLayoutStore.getState().raisePane(pane.id)
+    useLayoutStore.getState().beginFloatDrag(paneId)
+    useLayoutStore.getState().raisePane(paneId)
   }
 
-  return (
-    <div
-      ref={wrapperRef}
-      data-float-pane-id={pane.id}
-      className={cn('absolute pointer-events-auto', dragging && 'select-none')}
-      style={{
-        left: `${rect.x * 100}%`,
-        top: `${rect.y * 100}%`,
-        width: `${rect.w * 100}%`,
-        height: `${rect.h * 100}%`,
-        zIndex: 40 + rect.z,
-      }}
-      onPointerDown={onPointerDown}
-    >
-      <PaneItem
-        pane={pane}
-        pos={FULL_RECT}
-        wsId={wsId}
-        isActive={isActive}
-        isFocused={isFocused}
-        theme={theme}
-        appTheme={appTheme}
-        showDropIndicators={false}
-        dropZone={null}
-        isResizing={dragging}
-        // A floating pane always keeps its header: it is the only way to move,
-        // dock or restore it.
-        showHeader
-        onContextMenu={onContextMenu}
-        onPaneResizeStart={() => {}}
-        onFocus={onFocus}
-        viewer={viewer}
-      />
-      {RESIZE_HANDLES.map(({ edge, className }) => (
-        <div key={edge} data-float-resize={edge} className={cn('absolute z-40', className)} />
-      ))}
-    </div>
-  )
+  return { rootRef, dragging, onPointerDown }
 }

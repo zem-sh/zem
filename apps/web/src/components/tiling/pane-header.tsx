@@ -1,6 +1,6 @@
 import { useLayoutStore, type Pane } from '@/store/layout-store'
 import { deletePane, updatePane } from '@/lib/queries'
-import { resolvePaneTitle } from '@/lib/pane-title'
+import { paneAddonId, resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
 import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon, MinusSignIcon, ArrowShrinkIcon, AppWindowIcon, PictureInPicture01Icon, PictureInPictureExitIcon } from '@hugeicons/core-free-icons'
@@ -68,7 +68,7 @@ export function PaneHeader({
           }}
         >
           <div className='size-4 shrink-0 hover:bg-secondary rounded cursor-pointer'>
-            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className='size-4' />
+            <AgentPaneIcon icon={pane.icon} agent={getPaneAgent(pane.extra)} addonId={paneAddonId(pane.kind)} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className='size-4' />
           </div>
         </IconPicker>
 

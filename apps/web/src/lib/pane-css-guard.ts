@@ -6,9 +6,9 @@
 // a third-party one we don't control — can never override host-app styles.
 //
 // It also wraps what survives in `@layer pane`, the layer index.css declares
-// before Tailwind's own. Without that, a pane's utilities land in a layer that
-// comes after the app's `utilities`, and its copy of `.flex`, `.hidden`, …
-// silently beats the app's for equal specificity.
+// between `base` and `components`. Without that, a pane's utilities land in a
+// layer that comes after the app's `utilities`, and its copy of `.flex`,
+// `.hidden`, … silently beats the app's for equal specificity.
 //
 // It is a defense-in-depth layer: our own panes already ship utilities-only CSS
 // at build time. This catches anything a future or third-party pane injects at runtime.

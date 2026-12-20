@@ -9,7 +9,7 @@ import { ScrollFade } from "./scroll-fade"
 import { Cancel01Icon, ChevronRightIcon, Folder01Icon, FolderOpenIcon, MoreHorizontalIcon, PinIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { useSessionsTree, createSession, deleteSession, deletePane, updateSession, updateTab, updatePane, clonePane, cloneSession, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
-import { resolvePaneTitle } from '@/lib/pane-title'
+import { paneAddonId, resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent, type AgentInfo } from './agent-icon'
 import { SessionSettingsDialog } from '@/components/dialog'
 import { CreateSessionDialog } from '@/components/dialog/create-session-dialog'
@@ -148,7 +148,7 @@ export function PaneItem({
               onSelect={(iconValue) => updatePane(pane.id, { icon: iconValue ?? undefined }).catch(() => { })}
             >
               <div className="size-4 shrink-0 hover:bg-secondary rounded cursor-pointer">
-                <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className="size-4" />
+                <AgentPaneIcon icon={pane.icon} agent={agent} addonId={paneAddonId(pane.kind)} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className="size-4" />
               </div>
             </IconPicker>
             <div className="flex flex-col justify-center min-w-0 flex-1">

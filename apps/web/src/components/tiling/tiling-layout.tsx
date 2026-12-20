@@ -7,7 +7,6 @@ import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
 import { getColumnPanes, computePaneLayout, paneDropState, isFloating, isMinimized } from '@/types/tiling'
 import { PaneItem } from './pane-item'
-import { FloatingPane } from './floating-pane'
 import { ColumnResizeHandle } from './column-resize-handle'
 import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -18,7 +17,7 @@ import { corePaneId } from '@/lib/core-extension'
 import { useTheme } from '../theme-provider'
 import { useThemeStore } from '@/store/theme-store'
 import { themeForMode, themeVariables } from '@/lib/theme'
-import type { PaneTheme } from '@/types/tiling'
+import type { PaneRect, PaneTheme } from '@/types/tiling'
 import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
 import { MobileTilingLayout } from './mobile-tiling-layout'
 import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
@@ -458,10 +457,17 @@ export default function TilingLayout() {
     columnId: number,
   ) => {
     if (viewer) return
+    if (e.button !== 0) return
     const state = useLayoutStore.getState()
     const session = state.sessions[state.focusedWs]
     if (!session) return
     const colPanes = getColumnPanes(getActivePanes(session), columnId)
+    // Pointer capture keeps the drag alive when the pointer crosses into a
+    // pane's iframe (a browser page) or leaves the window. Without it those
+    // moves go to the iframe's own document and the resize silently stops.
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch { /* the pointer was already released */ }
     setPaneResizeDrag({
       wsIdx: state.focusedWs,
       paneId,
@@ -478,6 +484,10 @@ export default function TilingLayout() {
     startWidth: number,
   ) => {
     if (viewer) return
+    if (e.button !== 0) return
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch { /* the pointer was already released */ }
     setColumnResizeDrag({ wsIdx, columnId, startX: e.clientX, startWidth })
   }, [setColumnResizeDrag, viewer])
 
@@ -518,9 +528,29 @@ export default function TilingLayout() {
           onFocus={focusPaneById}
         />
       ))}
+      {/* While a resize is in flight, keep the pointer on this document. A
+          browser pane is an iframe: without a shield over it, moving the
+          pointer across its webview hands the events to the page inside and
+          the resize stops mid-drag. Pointer capture usually covers this too,
+          but the shield also covers the first frame before React commits the
+          drag state, and gives the drag one stable cursor over every pane. */}
+      {isResizing && (
+        <div
+          aria-hidden
+          data-pane-resize-shield
+          className="fixed inset-0 touch-none select-none"
+          style={{ cursor: paneResizeDrag ? 'row-resize' : 'col-resize', zIndex: 200 }}
+        />
+      )}
     </div>
   )
 }
+
+/**
+ * The grid rect handed to a floating tile. The tile ignores it — it places
+ * itself from its own rectangle — but the prop is required.
+ */
+const FLOAT_TILE_RECT: PaneRect = { left: 0, top: 0, width: 100, height: 100, isLastInColumn: true }
 
 /**
  * One session's tiles. Memoized so a drag or resize in the focused session
@@ -571,11 +601,23 @@ const SessionTiling = memo(function SessionTiling({
   // Floating panes are drawn in their own layer; minimized ones are out of the
   // layout entirely — the tab bar parks them until they are restored.
   const floatingPanes = useMemo(
-    () => allPanes.filter(p => isFloating(p) && !isMinimized(p)),
+    () => allPanes.filter(p => isFloating(p) && !isMinimized(p)).sort((a, b) => a.id - b.id),
     [allPanes],
   )
   const panes = useMemo(
-    () => allPanes.filter(p => !isFloating(p) && !isMinimized(p)),
+    // DOM order must not follow layout order: React moves keyed children when
+    // a drop changes their order, and moving an iframe in the DOM reloads the
+    // page it is showing. Tiles are absolutely positioned (and floats carry
+    // their own z), so a stable id order is safe and keeps a browser pane's
+    // frame mounted through a column/row change.
+    () => allPanes.filter(p => !isFloating(p) && !isMinimized(p)).sort((a, b) => a.id - b.id),
+    [allPanes],
+  )
+  // Every tile the desktop grid draws, docked and floating alike, as one keyed
+  // list. A pane that floats or docks then keeps its element — only its props
+  // change — so the pane inside it is never remounted and never reloads.
+  const tiles = useMemo(
+    () => allPanes.filter(p => !isMinimized(p)).sort((a, b) => a.id - b.id),
     [allPanes],
   )
   const fullWidthSinglePane = singlePaneFullWidth && panes.length === 1
@@ -618,25 +660,31 @@ const SessionTiling = memo(function SessionTiling({
             </div>
           )}
 
-          {panes.map(pane => {
-            const pos = layout.get(pane.id)
+          {tiles.map(pane => {
+            const float = pane.layoutState?.float ?? null
+            const pos = float ? FLOAT_TILE_RECT : layout.get(pane.id)
             if (!pos) return null
-            const drop = paneDropState(pane, dragState, dragTarget)
+            // A floating pane is not a drop target: it owns no column to dock
+            // into.
+            const drop = float ? null : paneDropState(pane, dragState, dragTarget)
 
             return (
               <PaneItem
                 key={pane.id}
                 pane={pane}
                 pos={pos}
+                float={float}
                 wsId={session.id}
                 isActive={isActive}
                 isFocused={pane.id === focusedPaneId}
                 theme={theme}
                 appTheme={appTheme}
-                showDropIndicators={drop.showIndicators}
-                dropZone={drop.dropZone}
+                showDropIndicators={drop?.showIndicators ?? false}
+                dropZone={drop?.dropZone ?? null}
                 isResizing={isResizing}
-                showHeader={showPaneHeaders}
+                // A floating pane always keeps its header: it is the only way
+                // to move, dock or restore it.
+                showHeader={float ? true : showPaneHeaders}
                 onContextMenu={onContextMenu}
                 onPaneResizeStart={onPaneResizeStart}
                 onFocus={onFocus}
@@ -691,20 +739,28 @@ const SessionTiling = memo(function SessionTiling({
         </div>
       )}
 
-      {/* Floating panes sit above both the desktop grid and the mobile column
-          pages, positioned by their own server-owned rectangle. */}
-      {floatingPanes.map(pane => (
-        <FloatingPane
+      {/* Floating panes sit above the mobile column pages, positioned by their
+          own server-owned rectangle. The desktop grid draws them in its own
+          tile list, so a pane keeps its element through a float toggle. */}
+      {isMobile && floatingPanes.map(pane => (
+        <PaneItem
           key={pane.id}
           pane={pane}
+          pos={FLOAT_TILE_RECT}
+          float={pane.layoutState?.float ?? null}
           wsId={session.id}
           isActive={isActive}
           isFocused={pane.id === focusedPaneId}
           theme={theme}
           appTheme={appTheme}
-          viewer={viewer}
+          showDropIndicators={false}
+          dropZone={null}
+          isResizing={false}
+          showHeader
           onContextMenu={onContextMenu}
+          onPaneResizeStart={onPaneResizeStart}
           onFocus={onFocus}
+          viewer={viewer}
         />
       ))}
     </div>

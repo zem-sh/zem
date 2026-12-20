@@ -13,7 +13,7 @@ use super::guard::{check_access, Permission};
 use super::helpers::{not_found, Result};
 use super::middleware::AuthUser;
 
-use crate::types::{Pane, PaneMeta, PaneStatus};
+use crate::types::{manual_icon_after_temp_change, Pane, PaneMeta, PaneStatus};
 
 pub fn router() -> Router<()> {
     Router::new()
@@ -154,6 +154,22 @@ pub async fn update_pane(
     }
     if let Some(icon) = body.icon {
         pane.icon = Some(icon);
+    }
+    if let Some(icon) = body.temp_icon {
+        // The dynamic icon, driven by the pane itself or by its addon. Same
+        // rules as an addon's `set_temp_icon`: it wins over the kind's default
+        // icon, never over one the user chose, and an empty string clears it.
+        let value = if icon.is_empty() { None } else { Some(icon) };
+        let default_icon = ctx.addon_manager.default_pane_icon(&pane.kind);
+        if let Some(manual) = manual_icon_after_temp_change(
+            pane.icon.as_deref(),
+            original.temp_icon.as_deref(),
+            value.as_deref(),
+            default_icon.as_deref(),
+        ) {
+            pane.icon = manual;
+        }
+        pane.temp_icon = value;
     }
     if let Some(desc) = body.description {
         pane.description = Some(desc);

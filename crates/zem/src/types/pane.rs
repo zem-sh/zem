@@ -132,6 +132,42 @@ pub fn resolve_pane_display_icon(manual: Option<&str>, temp: Option<&str>) -> Op
     temp.filter(|t| !t.is_empty()).map(|t| t.to_string())
 }
 
+/// What a pane's manual icon has to become when its dynamic icon changes.
+///
+/// The user-facing `icon` column doubles as the kind's *default* icon, applied
+/// at creation. A dynamic icon must win over that default but never over a
+/// genuinely user-chosen icon, so:
+///   * setting a dynamic icon clears a manual icon that is only the default;
+///   * clearing one restores the default when the manual icon is empty and a
+///     dynamic icon was actually active — an addon clearing unconditionally
+///     must not stamp the default onto a pane whose icon the user removed.
+///
+/// `Some(new)` means the manual icon has to be written; `None` leaves it alone.
+pub fn manual_icon_after_temp_change(
+    manual: Option<&str>,
+    prior_temp: Option<&str>,
+    next_temp: Option<&str>,
+    default_icon: Option<&str>,
+) -> Option<Option<String>> {
+    let default = default_icon?;
+    match next_temp {
+        Some(_) => {
+            if manual == Some(default) {
+                Some(None)
+            } else {
+                None
+            }
+        }
+        None => {
+            if prior_temp.is_some() && manual.is_none() {
+                Some(Some(default.to_string()))
+            } else {
+                None
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct Pane {
     pub id: i32,
@@ -343,5 +379,55 @@ mod tests {
     fn empty_icons_fall_through() {
         assert_eq!(resolve_pane_display_icon(Some(""), Some("")), None);
         assert_eq!(resolve_pane_display_icon(None, None), None);
+    }
+
+    #[test]
+    fn setting_a_temp_icon_drops_a_manual_icon_that_is_only_the_default() {
+        assert_eq!(
+            manual_icon_after_temp_change(
+                Some("nerd:terminal"),
+                None,
+                Some("agent:claude"),
+                Some("nerd:terminal")
+            ),
+            Some(None)
+        );
+    }
+
+    #[test]
+    fn setting_a_temp_icon_leaves_a_user_chosen_icon_alone() {
+        assert_eq!(
+            manual_icon_after_temp_change(
+                Some("emoji:🚀"),
+                None,
+                Some("agent:claude"),
+                Some("nerd:terminal")
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn clearing_a_temp_icon_restores_the_default_when_nothing_manual_is_set() {
+        assert_eq!(
+            manual_icon_after_temp_change(None, Some("agent:claude"), None, Some("nerd:terminal")),
+            Some(Some("nerd:terminal".to_string()))
+        );
+    }
+
+    #[test]
+    fn clearing_without_a_temp_icon_changes_nothing() {
+        assert_eq!(
+            manual_icon_after_temp_change(None, None, None, Some("nerd:terminal")),
+            None
+        );
+    }
+
+    #[test]
+    fn a_kind_without_a_default_icon_changes_nothing() {
+        assert_eq!(
+            manual_icon_after_temp_change(Some("nerd:terminal"), None, Some("agent:claude"), None),
+            None
+        );
     }
 }

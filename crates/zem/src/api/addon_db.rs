@@ -11,7 +11,7 @@ use crate::addon_manager::AddonManager;
 use crate::api::context::{AppContext, LogBuffer, LogField, LogRecord, MAX_LOG_BUFFER};
 use crate::api::helpers::{build_event, resolve_cwd_from_session, resolve_session_cwd};
 use crate::db::Database;
-use crate::types::UserRole;
+use crate::types::{manual_icon_after_temp_change, UserRole};
 use zem_addon_protocol::framing::write_message;
 use zem_addon_protocol::JsonMessage;
 
@@ -446,38 +446,24 @@ async fn handle_set_temp_icon(
     // defaults again.
     let value = if icon.is_empty() { None } else { Some(icon) };
 
-    // Snapshot the pane before the write: the restore-on-clear must know
-    // whether a temp icon was actually active.
+    // Snapshot the pane before the write: the manual icon the dynamic one
+    // replaces — or the default it restores — is decided against what the pane
+    // carried.
     let prior = db.get_pane(pane_id).await.map_err(|e| e.to_string())?;
-    let had_temp_icon = prior.as_ref().is_some_and(|p| p.temp_icon.is_some());
 
     db.set_pane_temp_icon(pane_id, value)
         .await
         .map_err(|e| e.to_string())?;
 
-    // The pane's user-facing `icon` column doubles as the kind's *default*
-    // icon (auto-applied at creation). The dynamic temp icon must win over
-    // that default, but never over a genuinely user-chosen icon:
-    //   * setting a temp icon — clear the manual icon when it is just the
-    //     kind's default, so the temp icon shows;
-    //   * clearing a temp icon — restore the kind's default when the manual
-    //     icon is empty AND a temp icon was actually cleared (an addon calling
-    //     set_temp_icon("") unconditionally must not stamp the default onto a
-    //     pane whose icon the user intentionally removed).
     if let Some(pane) = prior {
         let default_icon = addon_manager.default_pane_icon(&pane.kind);
-        match (value, default_icon) {
-            (Some(_), Some(default)) => {
-                if pane.icon.as_deref() == Some(default.as_str()) {
-                    let _ = db.set_pane_icon(pane_id, None).await;
-                }
-            }
-            (None, Some(default)) => {
-                if had_temp_icon && pane.icon.is_none() {
-                    let _ = db.set_pane_icon(pane_id, Some(&default)).await;
-                }
-            }
-            _ => {}
+        if let Some(manual) = manual_icon_after_temp_change(
+            pane.icon.as_deref(),
+            pane.temp_icon.as_deref(),
+            value,
+            default_icon.as_deref(),
+        ) {
+            let _ = db.set_pane_icon(pane_id, manual.as_deref()).await;
         }
     }
 
@@ -1140,7 +1126,7 @@ async fn handle_validate_path_access(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::UserRole;
+use crate::types::UserRole;
 
     /// Open a fresh temp database with migrations applied.
     async fn test_db() -> (Database, std::path::PathBuf) {

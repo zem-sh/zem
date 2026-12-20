@@ -4,13 +4,15 @@ import { type IconSvgElement } from '@hugeicons/react'
 import { cn } from '@/lib/utils'
 import { nerdIconMap, nerdIconCategories } from '@/lib/nerd-icons'
 import { devIconMap } from '@/lib/dev-icons'
+import { getExtensionsBaseUrl } from '@/lib/extensions-bridge'
 import { Icon } from '@zem-sh/ui'
 
 /**
  * Agent icons (`agent:<id>`), set dynamically by the terminal addon while a
- * coding agent is detected in a pane. A few agents get a signature glyph
- * (Pi's π, Claude's ✳, ...); everything else falls back to a generic robot
- * (nf-cod-robot, U+EE0D, in the bundled SymbolsNerdFontMono).
+ * coding agent is detected in a pane. The addon ships its own marks as files
+ * (`image:agent-<id>.svg`) for the agents it has one for; what is left here is
+ * the generic fallback for the rest — a per-agent glyph where one is known, a
+ * robot (nf-cod-robot, U+EE0D, in the bundled SymbolsNerdFontMono) otherwise.
  */
 const AGENT_GLYPHS: Record<string, string> = {
   pi: 'π',
@@ -50,6 +52,29 @@ export function resolvePaneEmoji(iconText: string | null): string | null {
   return null
 }
 
+/**
+ * An image icon: `image:<url>`, a bare `data:image/…` URL, or a path relative
+ * to the pane's own extension — a site's favicon, an agent's mark, anything a
+ * pane or an addon hands over as pixels.
+ *
+ * Only `http(s)`, `data:image/` and extension-relative paths are accepted: an
+ * icon is drawn, never executed, and a pane must not be able to point the app
+ * at `javascript:` or a file on the user's disk.
+ */
+export function resolvePaneImage(iconText: string | null, addonId?: string): string | null {
+  if (!iconText) return null
+  const trimmed = iconText.trim()
+  if (trimmed.startsWith('data:image/')) return trimmed
+  if (!trimmed.startsWith('image:')) return null
+  const value = trimmed.slice('image:'.length).trim()
+  if (!value) return null
+  if (/^https?:\/\//i.test(value)) return value
+  // A bare path is a file the pane's own extension ships, served under the
+  // extension's `assets/`. Nothing that climbs out of it.
+  if (!addonId || value.includes('..') || !/^[\w.-]+(?:\/[\w.-]+)*$/.test(value)) return null
+  return `${getExtensionsBaseUrl()}${addonId}/assets/${value}`
+}
+
 /** Hugeicons glyph data (a list of SVG elements), as opposed to a node to render. */
 const isIconData = (value: unknown): value is IconSvgElement => Array.isArray(value)
 
@@ -57,7 +82,11 @@ export function renderIconOrEmoji(
   iconText: string | null,
   fallback?: PaneIcon | React.ReactNode,
   className?: string,
+  addonId?: string,
 ): React.ReactNode {
+  const image = resolvePaneImage(iconText, addonId)
+  if (image) return <img src={image} alt="" aria-hidden className={cn('size-full object-contain', className)} />
+
   const emoji = resolvePaneEmoji(iconText)
   if (emoji) return <span className={cn('size-full flex items-center justify-center text-sm leading-none', className)}>{emoji}</span>
 

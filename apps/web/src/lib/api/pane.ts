@@ -41,9 +41,9 @@ export const paneApi = {
     return res.data.id
   },
 
-  update: async (id: number, args?: { name?: string; cwd?: string; icon?: string; status?: string; pinned?: boolean }) => {
+  update: async (id: number, args?: { name?: string; cwd?: string; icon?: string; temp_icon?: string; status?: string; pinned?: boolean }) => {
     const res = await apiPut<{ data: Pane }>(`/api/pane/${id}`, {
-      name: args?.name, cwd: args?.cwd, icon: args?.icon, status: args?.status, pinned: args?.pinned,
+      name: args?.name, cwd: args?.cwd, icon: args?.icon, temp_icon: args?.temp_icon, status: args?.status, pinned: args?.pinned,
     })
     return res.data
   },

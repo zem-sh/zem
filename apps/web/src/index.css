@@ -1,9 +1,13 @@
 /* Pane bundles ship their own compiled Tailwind and inject it into
    `document.head`; `lib/pane-css-guard.ts` rewrites those sheets and puts them
-   in this layer. Declared first so every pane rule sits below the app's own
-   layers, which is what makes app utilities win over a pane's copy of the
-   same utility. */
-@layer pane;
+   in this layer. It sits above `base` and below `components`/`utilities`:
+
+   - above `base`, because Tailwind's preflight resets margin, padding and
+     border on `*`, and a layer below it loses to that reset no matter how
+     specific the rule is — every pane-only spacing utility would do nothing;
+   - below `components`/`utilities`, so an app utility still wins over a pane's
+     copy of the same utility. */
+@layer theme, base, pane, components, utilities;
 
 @import "tailwindcss";
 @import "tw-animate-css";

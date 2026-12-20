@@ -1060,6 +1060,10 @@ fn server_result(result: Result<detect::LocalServer, String>) -> Response {
 struct BrowserPaneRequest {
     #[serde(alias = "paneId")]
     pane_id: i32,
+    /// The app's colors, for the pages this host serves itself. A caller that
+    /// sends none gets the platform's own scheme.
+    #[serde(default)]
+    theme: browser::Theme,
 }
 
 /// Open a browser pane's tunnel and answer with the origin its iframe loads
@@ -1072,7 +1076,7 @@ async fn browser_open(State(state): State<Arc<ServeState>>, body: Bytes) -> Resp
     let Ok(request) = serde_json::from_slice::<BrowserPaneRequest>(&body) else {
         return text(StatusCode::BAD_REQUEST, "Expected a pane id");
     };
-    match browser::open(&state, request.pane_id).await {
+    match browser::open(&state, request.pane_id, request.theme).await {
         Ok(info) => json(StatusCode::OK, &info),
         Err(message) => text_owned(StatusCode::BAD_GATEWAY, message),
     }

@@ -39,6 +39,9 @@ name = "get_home_dir"
 name = "get_initial_dir"
 
 [[pane.query]]
+name = "get_explorer_state"
+
+[[pane.query]]
 name = "get_saved_connections"
 
 [[pane.mutation]]
@@ -235,6 +238,9 @@ name = "get_bookmarks"
 
 [[pane.query]]
 name = "get_history"
+
+[[pane.query]]
+name = "get_local_ports"
 
 [[pane.mutation]]
 name = "save_tabs"

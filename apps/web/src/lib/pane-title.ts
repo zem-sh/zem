@@ -30,3 +30,9 @@ export function resolvePaneTitle(pane: ResolvablePane): string {
 export function paneName(paneId: string): string {
   return paneId.slice(paneId.lastIndexOf(':') + 1)
 }
+
+/** The extension part of a pane id (`<extension id>:<pane name>`), or ''. */
+export function paneAddonId(paneId: string): string {
+  const separator = paneId.lastIndexOf(':')
+  return separator > 0 ? paneId.slice(0, separator) : ''
+}

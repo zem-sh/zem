@@ -1,6 +1,6 @@
 import { syncRegisteredPaneConfigs, getConfig } from './config'
 import { updatePaneConfig } from './zoom'
-import { addonApi, queryApi, mutationApi } from './api'
+import { addonApi, paneApi, queryApi, mutationApi } from './api'
 import { paneRegistry, setPaneVariableTransport } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid, authHeaders } from './api-client'
 import {
@@ -118,6 +118,12 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
         queryApi.run(query, { addon: addonIdOf(paneKind), pane: paneIdOf(paneKind), params, paneId }).then(unwrap),
       runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
         mutationApi.run(mutation, { addon: addonIdOf(paneKind), pane: paneIdOf(paneKind), params, paneId }).then(unwrap),
+      // A pane's own dynamic icon: no addon round trip, the server resolves it
+      // against the icon the user chose and broadcasts the change like any
+      // other pane update.
+      setPaneIcon: async (paneId: number, icon: string) => {
+        await paneApi.update(paneId, { temp_icon: icon })
+      },
     }
   })
 

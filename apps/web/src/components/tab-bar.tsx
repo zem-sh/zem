@@ -21,7 +21,7 @@ import { SidebarTrigger, useSidebar } from '@/components/sidebar'
 import { isMinimized } from '@/types/tiling'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
-import { resolvePaneTitle } from '@/lib/pane-title'
+import { paneAddonId, resolvePaneTitle } from '@/lib/pane-title'
 import { paneDotColor } from '@/components/sidebar-session'
 
 interface TabBarProps {
@@ -345,6 +345,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                       <AgentPaneIcon
                         icon={pane.icon}
                         agent={getPaneAgent(pane.extra)}
+                        addonId={paneAddonId(pane.kind)}
                         fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
                         className='size-full'
                       />

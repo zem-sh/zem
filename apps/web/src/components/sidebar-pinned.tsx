@@ -4,7 +4,7 @@ import { togglePanePinned, type TreeSession } from '@/lib/queries'
 import type { CollectionPane } from './sidebar-collection'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { AgentPaneIcon, getPaneAgent } from './agent-icon'
-import { resolvePaneTitle } from '@/lib/pane-title'
+import { paneAddonId, resolvePaneTitle } from '@/lib/pane-title'
 import { PANE_STATUS_LABEL, paneDotColor } from './sidebar-session'
 import { SquareIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
@@ -47,7 +47,7 @@ export function PinnedPaneItem({
       )}
     >
       <div className="size-10 flex justify-center items-center rounded-lg shrink-0 bg-card">
-        <AgentPaneIcon icon={pane.icon} agent={agent} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className="size-5" />
+        <AgentPaneIcon icon={pane.icon} agent={agent} addonId={paneAddonId(pane.kind)} fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon} className="size-5" />
 
       </div>
       <span className="absolute bottom-2 right-2 size-1.5">

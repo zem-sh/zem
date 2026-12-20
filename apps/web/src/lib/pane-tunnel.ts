@@ -20,9 +20,19 @@ export interface PaneTunnelInfo {
   port: number
 }
 
+/**
+ * The app's own text color. The pane's iframe is on the proxy's origin, not
+ * the app's, so the pages the host serves itself — its error page — cannot read
+ * the app's CSS variables and have to be handed it. Only the text color: those
+ * pages paint no background, because the pane's own surface shows through.
+ */
+export interface PaneTheme {
+  foreground: string
+}
+
 export interface PaneTunnelApi {
   /** Open the pane's tunnel and start its loopback proxy. */
-  open(paneId: number): Promise<PaneTunnelInfo>
+  open(paneId: number, theme: PaneTheme): Promise<PaneTunnelInfo>
   close(paneId: number): Promise<void>
   /** Hand a URL the pane cannot host to the user's own browser. */
   openExternal(url: string): Promise<void>
@@ -44,8 +54,8 @@ async function post(path: string, body: unknown): Promise<Response> {
 
 export function createPaneTunnelApi(): PaneTunnelApi {
   return {
-    async open(paneId) {
-      return (await post('/host/browser/open', { paneId })).json() as Promise<PaneTunnelInfo>
+    async open(paneId, theme) {
+      return (await post('/host/browser/open', { paneId, theme })).json() as Promise<PaneTunnelInfo>
     },
     async close(paneId) {
       await post('/host/browser/close', { paneId })

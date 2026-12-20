@@ -103,6 +103,10 @@ pub struct UpdateTabBody {
 pub struct UpdatePaneBody {
     pub name: Option<String>,
     pub icon: Option<String>,
+    /// The pane's dynamic icon, the one an addon or the pane itself drives. An
+    /// empty string clears it, so the pane falls back to its own icon again.
+    /// `icon` stays the user's manual choice and keeps winning over this.
+    pub temp_icon: Option<String>,
     pub description: Option<String>,
     pub cwd: Option<String>,
     pub status: Option<String>,
