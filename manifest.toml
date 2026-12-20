@@ -5,7 +5,7 @@ description      = "Zem base panes: terminal, explorer, stats, version control, 
 author           = "zem"
 repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.0.2-alpha"
-min_zem_protocol_version = 1
+min_zem_protocol_version = 2
 platforms        = ["macos", "linux"]
 required_zem_capabilities = ["notification.unfocused"]
 
@@ -229,6 +229,7 @@ name = "save_state"
 name = "browser"
 icon = "nerd:globe"
 collection = "browser"
+serves_origin = true
 
 [[pane.query]]
 name = "get_state"

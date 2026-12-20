@@ -1,11 +1,12 @@
 /**
- * Browser pane tunnels: the host half of the pane tunnel API.
+ * Pane origins: the host half of the pane origin API.
  *
- * A browser pane renders in an iframe served by a loopback proxy in this
- * machine's host (`zem-web`, see `crates/zem-web/src/browser.rs`), and every
- * request that proxy receives is carried to the server's browser addon over the
- * pane stream. The pane cannot open that tunnel itself — it has no socket — so
- * it asks the host to, by pane id.
+ * A pane that renders in an iframe needs a real HTTP origin to load from, and
+ * the content it shows usually lives on a network this machine cannot reach. So
+ * the host serves that origin on loopback (`crates/zem-web/src/origin.rs`) and
+ * carries every request it receives to the pane's addon over the pane stream.
+ * The pane cannot open that origin itself — it has no socket — so it asks the
+ * host to, by pane id.
  *
  * This is the same origin the app is served from, so it works wherever the app
  * does: the desktop shell loads its webview from this host, and a plain browser
@@ -21,17 +22,18 @@ export interface PaneTunnelInfo {
 }
 
 /**
- * The app's own text color. The pane's iframe is on the proxy's origin, not
- * the app's, so the pages the host serves itself — its error page — cannot read
- * the app's CSS variables and have to be handed it. Only the text color: those
- * pages paint no background, because the pane's own surface shows through.
+ * The app's own text color. The pane's iframe is on its own origin, not the
+ * app's, so a page the pane's addon renders itself — an error page, say —
+ * cannot read the app's CSS variables and has to be handed it. Only the text
+ * color: such a page paints no background, because the pane's own surface
+ * shows through the iframe.
  */
 export interface PaneTheme {
   foreground: string
 }
 
 export interface PaneTunnelApi {
-  /** Open the pane's tunnel and start its loopback proxy. */
+  /** Open the pane's origin and start serving it. */
   open(paneId: number, theme: PaneTheme): Promise<PaneTunnelInfo>
   close(paneId: number): Promise<void>
   /** Hand a URL the pane cannot host to the user's own browser. */
@@ -55,10 +57,10 @@ async function post(path: string, body: unknown): Promise<Response> {
 export function createPaneTunnelApi(): PaneTunnelApi {
   return {
     async open(paneId, theme) {
-      return (await post('/host/browser/open', { paneId, theme })).json() as Promise<PaneTunnelInfo>
+      return (await post('/host/pane/origin/open', { paneId, theme })).json() as Promise<PaneTunnelInfo>
     },
     async close(paneId) {
-      await post('/host/browser/close', { paneId })
+      await post('/host/pane/origin/close', { paneId })
     },
     async openExternal(url) {
       // The shell can hand the URL to the OS; a browser tab opens it itself.

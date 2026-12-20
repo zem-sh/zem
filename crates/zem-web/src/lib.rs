@@ -27,7 +27,7 @@ pub mod lifecycle;
 pub mod secrets;
 
 #[cfg(feature = "serve")]
-pub mod browser;
+pub mod origin;
 #[cfg(feature = "serve")]
 pub mod serve;
 #[cfg(feature = "serve")]

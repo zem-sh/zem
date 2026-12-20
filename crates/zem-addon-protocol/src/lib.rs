@@ -7,9 +7,15 @@
 pub mod client;
 pub mod framing;
 pub mod message;
+pub mod serve;
 
 /// Version of the newline-delimited JSON request/response wire format.
-pub const ADDON_PROTOCOL_VERSION: u32 = 1;
+///
+/// Two is the version that knows a pane can serve a local origin: the manifest
+/// carries `serves_origin`, and an addon that uses it asks for this version, so
+/// a host that predates it refuses to load that addon rather than reading a
+/// manifest it does not understand.
+pub const ADDON_PROTOCOL_VERSION: u32 = 2;
 
 pub use client::JsonClient;
 pub use framing::{read_message, read_output_event, write_message, write_output_event};

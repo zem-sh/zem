@@ -24,6 +24,7 @@ serve = [
     "dep:tokio-native-tls",
     "dep:tokio-tungstenite",
     "dep:futures-util",
+    "dep:zem-addon-protocol",
 ]
 
 [[bin]]
@@ -48,10 +49,12 @@ hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 # A tunnelled socket to an https server, for a paired remote one.
 native-tls = { version = "0.2", optional = true }
 tokio-native-tls = { version = "0.3", optional = true }
-# The browser pane's tunnel: this host opens its own WebSocket to the server's
-# pane stream and carries the pane's page requests over it.
+# A pane's local origin: this host opens its own WebSocket to the server's pane
+# stream and carries the requests the pane's iframe makes over it.
 tokio-tungstenite = { version = "0.26", features = ["native-tls"], optional = true }
 futures-util = { version = "0.3", optional = true }
+# The framing a pane's local origin speaks to its addon.
+zem-addon-protocol = { version = "0.1.1", path = "../zem-addon-protocol", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 use crate::context::AddonContext;
+use crate::serve::{ServeHandler, ServeRequest, ServeResponse};
 use zem_addon_protocol::{AddonError, OutputEvent};
 
 // ---------------------------------------------------------------------------
@@ -201,6 +202,7 @@ pub struct Pane {
     pub queries: Vec<PaneOperation>,
     pub mutations: Vec<PaneOperation>,
     pub(crate) input_handler: Option<InputHandler>,
+    pub(crate) serve_handler: Option<ServeHandler>,
     pub(crate) on_create: Option<OnCreate>,
     pub(crate) on_destroy: Option<OnDestroy>,
     pub(crate) on_resize: Option<OnResize>,
@@ -216,6 +218,7 @@ impl Pane {
             queries: Vec::new(),
             mutations: Vec::new(),
             input_handler: None,
+            serve_handler: None,
             on_create: None,
             on_destroy: None,
             on_resize: None,
@@ -254,6 +257,28 @@ impl Pane {
         Fut: Future<Output = Result<(), AddonError>> + Send + 'static,
     {
         self.input_handler = Some(Arc::new(move |req, ctx| Box::pin(f(req, ctx))));
+        self
+    }
+
+    /// Serve the requests a client makes on this pane's local origin.
+    ///
+    /// A pane that renders in an iframe needs a real HTTP origin to load from,
+    /// and the client serving it usually cannot reach the network the pane's
+    /// content lives on. The client serves that origin and hands every request
+    /// it receives to this handler, exactly as the browser made it: the method,
+    /// the path and query, the headers and the body. What a request means — and
+    /// what to answer — is this handler's business, so nothing about the pane's
+    /// content has to be known by the client or the server.
+    ///
+    /// The pane's stream belongs to this capability while it is set: a pane
+    /// cannot also register [`on_input`](Self::on_input) or
+    /// [`subscribe_output`](Self::subscribe_output).
+    pub fn serve<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(ServeRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<ServeResponse, String>> + Send + 'static,
+    {
+        self.serve_handler = Some(Arc::new(move |request, ctx| Box::pin(f(request, ctx))));
         self
     }
 

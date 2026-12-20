@@ -61,7 +61,7 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
 
     // Build context and server
     let ctx = AddonContext::from_env();
-    let (server, addon_name) = build_server(addon, ctx, log_level_handle);
+    let (server, addon_name) = build_server(addon, ctx, log_level_handle)?;
 
     // Start listener
     let listener = tokio::net::UnixListener::bind(&socket_path)?;
@@ -112,7 +112,7 @@ fn build_server(
         tracing_subscriber::EnvFilter,
         tracing_subscriber::Registry,
     >,
-) -> (Arc<JsonServer>, String) {
+) -> Result<(Arc<JsonServer>, String), String> {
     let mut queries = HashMap::new();
     let mut mutations = HashMap::new();
     let mut actions: HashMap<String, crate::builders::ActionHandler> = HashMap::new();
@@ -120,6 +120,7 @@ fn build_server(
     let mut pane_lifecycle = HashMap::new();
     let mut pane_collections = HashMap::new();
     let mut app_events = HashMap::new();
+    let serve_sessions = Arc::new(crate::serve::ServeSessions::new());
 
     // Register global action handlers. Actions are the only global executable
     // surface; pane queries and mutations are registered separately below.
@@ -154,21 +155,103 @@ fn build_server(
                 operation.handler.clone(),
             );
         }
-        if let Some(handler) = &pane.input_handler {
-            input_handlers.insert(pane.name.clone(), handler.clone());
-        }
         if let Some(ref collection) = pane.collection {
             pane_collections.insert(pane.name.clone(), collection.clone());
         }
-        pane_lifecycle.insert(
-            pane.name.clone(),
-            PaneLifecycle {
-                on_create: pane.on_create.clone(),
-                on_destroy: pane.on_destroy.clone(),
-                on_resize: pane.on_resize.clone(),
-                subscribe_output: pane.subscribe_output.clone(),
-            },
-        );
+
+        let lifecycle = match &pane.serve_handler {
+            // A pane that serves a local origin owns its stream: the requests
+            // the client makes on that origin arrive as pane input, and the
+            // answers leave as pane output.
+            Some(handler) => {
+                if pane.input_handler.is_some() || pane.subscribe_output.is_some() {
+                    return Err(format!(
+                        "pane '{}' serves a local origin, so it cannot also register on_input or subscribe_output",
+                        pane.name
+                    ));
+                }
+
+                let sessions = Arc::clone(&serve_sessions);
+                let handler = Arc::clone(handler);
+                input_handlers.insert(
+                    pane.name.clone(),
+                    Arc::new(move |req, ctx| {
+                        let sessions = Arc::clone(&sessions);
+                        let handler = Arc::clone(&handler);
+                        let pane_id = req.pane_id;
+                        let raw = req.raw.to_vec();
+                        let ctx = ctx.clone();
+                        Box::pin(async move {
+                            sessions.input(pane_id, &raw, &handler, &ctx).await;
+                            Ok(())
+                        }) as crate::builders::BoxFuture<Result<(), zem_addon_protocol::AddonError>>
+                    }),
+                );
+
+                let on_create = pane.on_create.clone();
+                let create_sessions = Arc::clone(&serve_sessions);
+                let on_destroy = pane.on_destroy.clone();
+                let destroy_sessions = Arc::clone(&serve_sessions);
+                let subscribe_sessions = Arc::clone(&serve_sessions);
+
+                PaneLifecycle {
+                    on_create: Some(Arc::new(move |pane_id, cwd, extra, ctx| {
+                        let sessions = Arc::clone(&create_sessions);
+                        let on_create = on_create.clone();
+                        let cwd = cwd.to_string();
+                        let extra = extra.clone();
+                        let ctx = ctx.clone();
+                        Box::pin(async move {
+                            // The host subscribes to this pane's output as soon
+                            // as `on_create` returns, so the session has to
+                            // exist by then.
+                            sessions.create(pane_id);
+                            match on_create {
+                                Some(handler) => handler(pane_id, &cwd, &extra, &ctx).await,
+                                None => Ok(()),
+                            }
+                        })
+                    })),
+                    on_destroy: Some(Arc::new(move |pane_id, reason, ctx| {
+                        let sessions = Arc::clone(&destroy_sessions);
+                        let on_destroy = on_destroy.clone();
+                        let reason = reason.to_string();
+                        let ctx = ctx.clone();
+                        Box::pin(async move {
+                            let outcome = match on_destroy {
+                                Some(handler) => handler(pane_id, &reason, &ctx).await,
+                                None => Ok(()),
+                            };
+                            sessions.remove(pane_id);
+                            outcome
+                        })
+                    })),
+                    on_resize: pane.on_resize.clone(),
+                    subscribe_output: Some(Arc::new(move |pane_id, _ctx| {
+                        let sessions = Arc::clone(&subscribe_sessions);
+                        Box::pin(async move {
+                            sessions.subscribe(pane_id).ok_or_else(|| {
+                                zem_addon_protocol::AddonError::internal(format!(
+                                    "no origin session for pane {pane_id}"
+                                ))
+                            })
+                        })
+                    })),
+                }
+            }
+            None => {
+                if let Some(handler) = &pane.input_handler {
+                    input_handlers.insert(pane.name.clone(), handler.clone());
+                }
+                PaneLifecycle {
+                    on_create: pane.on_create.clone(),
+                    on_destroy: pane.on_destroy.clone(),
+                    on_resize: pane.on_resize.clone(),
+                    subscribe_output: pane.subscribe_output.clone(),
+                }
+            }
+        };
+        pane_lifecycle.insert(pane.name.clone(), lifecycle);
     }
 
     let server = Arc::new(JsonServer {
@@ -184,5 +267,5 @@ fn build_server(
         log_level_handle,
     });
 
-    (server, addon.name)
+    Ok((server, addon.name))
 }

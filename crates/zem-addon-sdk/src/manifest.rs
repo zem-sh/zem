@@ -21,6 +21,33 @@ mod tests {
         let toml = generate_manifest(&Addon::new().id("sh.zem.base").name("base"));
         assert!(!toml.contains("repository"));
     }
+
+    #[test]
+    fn a_pane_that_serves_an_origin_says_so_and_asks_for_the_protocol_that_knows_it() {
+        let toml = generate_manifest(
+            &Addon::new().id("sh.zem.base").name("base").pane(
+                crate::builders::Pane::new("browser")
+                    .serve(|_request, _ctx| async { Err("nothing here".to_string()) }),
+            ),
+        );
+        assert!(toml.contains("serves_origin = true"));
+        assert!(toml.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
+    }
+
+    #[test]
+    fn a_pane_that_serves_nothing_says_nothing() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .pane(crate::builders::Pane::new("notes")),
+        );
+        assert!(!toml.contains("serves_origin"));
+        assert!(toml.contains("min_zem_protocol_version = 1"));
+    }
 }
 
 fn toml_string(value: &str) -> String {
@@ -69,10 +96,21 @@ pub fn generate_manifest(addon: &Addon) -> String {
             toml_string(&addon.repository)
         ));
     }
+    // A pane that serves a local origin says so in its manifest, and the host
+    // that reads it has to be one that knows the key: an older host would fail
+    // to parse the manifest at all, so the addon asks for the version that
+    // understands it.
+    let protocol_version = if addon.panes.iter().any(|pane| pane.serve_handler.is_some()) {
+        addon
+            .min_zem_protocol_version
+            .max(zem_addon_protocol::ADDON_PROTOCOL_VERSION)
+    } else {
+        addon.min_zem_protocol_version
+    };
     toml.push_str(&format!(
         "min_zem_version = \"{}\"\nmin_zem_protocol_version = {}\nplatforms        = [{}]\n",
         toml_string(&addon.min_zem_version),
-        addon.min_zem_protocol_version,
+        protocol_version,
         platforms,
     ));
     if !addon.required_zem_capabilities.is_empty() {
@@ -95,6 +133,9 @@ pub fn generate_manifest(addon: &Addon) -> String {
         }
         if let Some(collection) = &pane.collection {
             toml.push_str(&format!("collection = \"{}\"\n", toml_string(collection)));
+        }
+        if pane.serve_handler.is_some() {
+            toml.push_str("serves_origin = true\n");
         }
         serialize_operations(&pane.queries, "[[pane.query]]", &mut toml);
         serialize_operations(&pane.mutations, "[[pane.mutation]]", &mut toml);

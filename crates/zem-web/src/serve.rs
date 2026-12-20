@@ -38,7 +38,7 @@ use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
 
-use crate::browser;
+use crate::origin;
 use crate::secrets::{self, TokenStore};
 use crate::spa;
 use crate::{config, connections, detect, ext_install, lifecycle};
@@ -244,9 +244,9 @@ pub struct ServeState {
     /// keychain for the same credential on every request. The handlers that
     /// change the store keep this in step with it.
     pub token_cache: Arc<Mutex<HashMap<String, Option<String>>>>,
-    /// The browser panes' tunnels: a loopback proxy per pane, each carrying its
-    /// requests to the server's browser addon over that pane's stream.
-    pub tunnels: Arc<browser::Tunnels>,
+    /// The panes' local origins: a loopback origin per pane, each carrying its
+    /// requests to that pane's addon over the pane's stream.
+    pub origins: Arc<origin::Origins>,
 }
 
 impl ServeState {
@@ -264,7 +264,9 @@ impl ServeState {
             direct_client: direct_client(),
             tokens: Arc::new(secrets::Keychain),
             token_cache: Arc::new(Mutex::new(HashMap::new())),
-            tunnels: Arc::new(browser::Tunnels::default()),
+            origins: Arc::new(origin::Origins::with_registry(
+                connections::data_dir().join("pane-origins.json"),
+            )),
         }
     }
 
@@ -293,10 +295,10 @@ pub fn router(state: Arc<ServeState>) -> Router {
         .route("/host/server/start", post(server_start))
         .route("/host/server/stop", post(server_stop))
         .route("/host/server/restart", post(server_restart))
-        // A browser pane's tunnel: the loopback origin its iframe loads from,
-        // with every request carried to the server's browser addon.
-        .route("/host/browser/open", post(browser_open))
-        .route("/host/browser/close", post(browser_close))
+        // A pane's local origin: the loopback origin its iframe loads from, with
+        // every request carried to the pane's addon as the browser made it.
+        .route("/host/pane/origin/open", post(pane_origin_open))
+        .route("/host/pane/origin/close", post(pane_origin_close))
         // The connected server's API and sockets, on this origin: the client
         // needs no cross-origin grant, no address and no credential of its own.
         .route("/api", any(api_proxy_route))
@@ -1054,41 +1056,40 @@ fn server_result(result: Result<detect::LocalServer, String>) -> Response {
     }
 }
 
-// ─── Browser pane tunnels ────────────────────────────────────────────────
+// ─── Pane origins ────────────────────────────────────────────────────────
 
 #[derive(serde::Deserialize)]
-struct BrowserPaneRequest {
+struct PaneOriginRequest {
     #[serde(alias = "paneId")]
     pane_id: i32,
-    /// The app's colors, for the pages this host serves itself. A caller that
-    /// sends none gets the platform's own scheme.
+    /// The app's colours, for a page the pane's addon renders itself. A caller
+    /// that sends none leaves such a page to the platform's own scheme.
     #[serde(default)]
-    theme: browser::Theme,
+    theme: origin::Theme,
 }
 
-/// Open a browser pane's tunnel and answer with the origin its iframe loads
-/// from.
+/// Open a pane's local origin and answer with the origin its iframe loads from.
 ///
 /// The pane holds no credential and names no server: this host mints the pane's
 /// one-time stream token and connects with the one it was paired with, exactly
 /// as it forwards every other call.
-async fn browser_open(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
-    let Ok(request) = serde_json::from_slice::<BrowserPaneRequest>(&body) else {
+async fn pane_origin_open(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
+    let Ok(request) = serde_json::from_slice::<PaneOriginRequest>(&body) else {
         return text(StatusCode::BAD_REQUEST, "Expected a pane id");
     };
-    match browser::open(&state, request.pane_id, request.theme).await {
+    match origin::open(&state, request.pane_id, request.theme).await {
         Ok(info) => json(StatusCode::OK, &info),
         Err(message) => text_owned(StatusCode::BAD_GATEWAY, message),
     }
 }
 
-/// Close a browser pane's tunnel. Closing one that was never opened is not an
-/// error: a pane unmounts whether or not its tunnel came up.
-async fn browser_close(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
-    let Ok(request) = serde_json::from_slice::<BrowserPaneRequest>(&body) else {
+/// Close a pane's local origin. Closing one that was never opened is not an
+/// error: a pane unmounts whether or not its origin came up.
+async fn pane_origin_close(State(state): State<Arc<ServeState>>, body: Bytes) -> Response {
+    let Ok(request) = serde_json::from_slice::<PaneOriginRequest>(&body) else {
         return text(StatusCode::BAD_REQUEST, "Expected a pane id");
     };
-    browser::close(&state, request.pane_id).await;
+    origin::close(&state, request.pane_id).await;
     text(StatusCode::OK, "closed")
 }
 
@@ -1640,7 +1641,7 @@ mod tests {
             direct_client: direct_client(),
             tokens: Arc::new(MemoryTokens::default()),
             token_cache: Arc::new(Mutex::new(HashMap::new())),
-            tunnels: Arc::new(browser::Tunnels::default()),
+            origins: Arc::new(origin::Origins::default()),
         }
     }
 

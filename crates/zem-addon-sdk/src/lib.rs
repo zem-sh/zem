@@ -42,6 +42,7 @@ mod host_log;
 mod init;
 mod manifest;
 mod parent_watch;
+mod serve;
 mod server;
 
 // Public API
@@ -52,4 +53,5 @@ pub use builders::{
 pub use context::{AddonContext, ZemHostInfo};
 pub use init::init;
 pub use manifest::generate_manifest as manifest_generator;
+pub use serve::{ServeBody, ServeOrigins, ServeRequest, ServeResponse};
 pub use zem_addon_protocol::{AddonError, OutputEvent};

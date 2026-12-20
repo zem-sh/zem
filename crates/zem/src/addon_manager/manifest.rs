@@ -71,6 +71,13 @@ pub struct AddonPane {
     pub icon: String,
     #[serde(default)]
     pub collection: Option<String>,
+    /// Whether this pane serves a local origin: the client hands it the
+    /// requests its iframe makes, and the pane's addon answers them. The
+    /// client needs no knowledge of the pane beyond this; the addon's
+    /// `min_zem_protocol_version` is what asks for a client that has the
+    /// capability at all.
+    #[serde(default)]
+    pub serves_origin: bool,
     #[serde(default)]
     pub query: Vec<AddonOperation>,
     #[serde(default)]
