@@ -59,7 +59,7 @@ interface RuntimeDeps {
   authHeaders?: () => Record<string, string>
   configHelpers?: {
     update: (section: string, key: string, value: unknown) => void
-    get: () => { terminal: Record<string, unknown> }
+    get: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> }
   }
   /**
    * The browser-pane tunnel API, or `null` when this client cannot host the
@@ -122,7 +122,7 @@ export function setPaneAuthHeaders(provider: () => Record<string, string>): void
 
 export function setPaneConfigHelpers(
   update: (section: string, key: string, value: unknown) => void,
-  get: () => { terminal: Record<string, unknown> },
+  get: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> },
 ): void {
   deps.configHelpers = { update, get }
   applyToModules('setConfigHelpers', update, get)
@@ -142,7 +142,7 @@ function injectDeps(extensionId: string, mod: PaneModule): void {
   if (deps.userUuid !== undefined) (m.setUserUuid as ((u: string) => void) | undefined)?.(deps.userUuid)
   if (deps.authHeaders) (m.setAuthHeaders as ((f: () => Record<string, string>) => void) | undefined)?.(deps.authHeaders)
   if (deps.configHelpers) {
-    ;(m.setConfigHelpers as ((u: (s: string, k: string, v: unknown) => void, g: () => { terminal: Record<string, unknown> }) => void) | undefined)?.(
+    ;(m.setConfigHelpers as ((u: (s: string, k: string, v: unknown) => void, g: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> }) => void) | undefined)?.(
       deps.configHelpers.update,
       deps.configHelpers.get,
     )

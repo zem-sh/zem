@@ -14,6 +14,7 @@ mod drag;
 mod extension_install;
 mod file_ops;
 mod host;
+mod native_pane;
 mod tray;
 
 use file_ops::*;
@@ -36,6 +37,9 @@ pub fn run() {
             desktop::open_server_log,
             desktop::open_server_dir,
             browser_open_external,
+            native_pane::browser_open_native,
+            native_pane::browser_move_native,
+            native_pane::browser_close_native,
             home_dir,
             read_text_file,
             list_directory,

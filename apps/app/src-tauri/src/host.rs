@@ -17,12 +17,22 @@
 //! `devUrl` used to do; an explicit empty value serves the embedded build.
 
 use std::net::{Ipv4Addr, TcpListener};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use zem_web::serve::{Proxy, ServeState};
 
 /// Where `tauri dev` starts Vite (`beforeDevCommand`).
 const DEFAULT_DEV_PROXY: &str = "http://127.0.0.1:1420";
+
+/// The running host's state, for the commands that need what the host holds —
+/// the pane streams a tunnel rides, above all. The host is in-process, so this
+/// is the same state it serves from, not a copy.
+static STATE: OnceLock<Arc<ServeState>> = OnceLock::new();
+
+/// The host's state, once it is listening.
+pub fn state() -> Option<&'static Arc<ServeState>> {
+    STATE.get()
+}
 
 /// Start the host and return the address the webview must load.
 pub fn start() -> Result<String, String> {
@@ -50,6 +60,7 @@ pub fn start() -> Result<String, String> {
         dev_proxy: dev_proxy.map(Proxy::new),
         ..ServeState::from_env()
     });
+    let _ = STATE.set(Arc::clone(&state));
 
     // A machine with a local server should not open the app on a "connect to a
     // server" screen, so the first run connects to it without being asked.

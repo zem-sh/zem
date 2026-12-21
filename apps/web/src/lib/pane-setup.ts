@@ -132,7 +132,7 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
     return requestWsToken({ kind: kind as any, resource_id: resourceId })
   })
 
-  setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown> })
+  setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown>; browser: Record<string, unknown> })
   setPaneUserUuid(getCurrentUserUuid())
   // Panes make some requests themselves. They need the focused server's
   // credential — none for a local server, a bearer token for a paired one —

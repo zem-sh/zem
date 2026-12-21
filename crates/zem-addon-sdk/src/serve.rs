@@ -21,12 +21,15 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::AbortHandle;
 use zem_addon_protocol::serve::{
     self, Decoder, ServeError, ServeOrigin, ServeOriginRequest, ServeRequestHead, ServeResponseHead,
-    CANCEL, ERROR, ORIGIN, ORIGIN_REQUEST, ORIGIN_STREAM, REQUEST_BODY, REQUEST_END, REQUEST_HEAD,
-    RESPONSE_BODY, RESPONSE_END, RESPONSE_HEAD,
+    ServeTunnelOpen, CANCEL, ERROR, ORIGIN, ORIGIN_REQUEST, ORIGIN_STREAM, REQUEST_BODY, REQUEST_END,
+    REQUEST_HEAD, RESPONSE_BODY, RESPONSE_END, RESPONSE_HEAD, TUNNEL_CLOSE, TUNNEL_DATA, TUNNEL_OPEN,
+    TUNNEL_OPENED,
 };
 use zem_addon_protocol::OutputEvent;
 
@@ -174,6 +177,14 @@ impl ServeSessions {
     pub(crate) fn subscribe(&self, pane_id: i32) -> Option<mpsc::Receiver<OutputEvent>> {
         self.lock().get(&pane_id).map(|session| session.subscribe())
     }
+}
+
+/// What a tunnel's loop did in one turn: read from the socket, or take what the
+/// client sent. Held as a value so the buffer the read borrowed is free again by
+/// the time it is used.
+enum Step {
+    Read(std::io::Result<usize>),
+    Chunk(Option<Vec<u8>>),
 }
 
 /// One pane's origin session.
@@ -344,10 +355,106 @@ impl ServeSession {
                 REQUEST_END => {
                     Self::lock(&self.streams).remove(&frame.stream);
                 }
+                TUNNEL_OPEN => self.start_tunnel(frame.stream, &frame.payload),
+                TUNNEL_DATA => {
+                    let sender = Self::lock(&self.streams).get(&frame.stream).cloned();
+                    if let Some(sender) = sender {
+                        // A tunnel's bytes cannot be dropped the way a body can:
+                        // what the client sent is part of a stream the far end is
+                        // reading, so a full queue waits rather than loses one.
+                        let _ = sender.send(frame.payload).await;
+                    }
+                }
+                // The client will send nothing more. Dropping the sender ends the
+                // write half; the read half goes on until the far end closes.
+                TUNNEL_CLOSE => {
+                    Self::lock(&self.streams).remove(&frame.stream);
+                }
                 CANCEL => self.abort(frame.stream),
                 _ => {}
             }
         }
+    }
+
+    /// Open a socket to the host the client asked for and pipe it both ways.
+    ///
+    /// The addon is the side of this pane that can reach the network the pane's
+    /// content lives on, so the socket is opened here and not by the client. The
+    /// bytes themselves mean nothing to this module: what the client does with
+    /// a socket is the client's business, exactly as a request's path is.
+    fn start_tunnel(self: &Arc<Self>, stream: u32, payload: &[u8]) {
+        let open: ServeTunnelOpen = match serde_json::from_slice(payload) {
+            Ok(open) => open,
+            Err(error) => {
+                let session = Arc::clone(self);
+                tokio::spawn(async move {
+                    session
+                        .fail(stream, format!("malformed tunnel open: {error}"))
+                        .await;
+                });
+                return;
+            }
+        };
+
+        let (tx, mut rx) = mpsc::channel::<Vec<u8>>(BODY_QUEUE);
+        Self::lock(&self.streams).insert(stream, tx);
+
+        let session = Arc::clone(self);
+        let task = tokio::spawn(async move {
+            let socket = match TcpStream::connect((open.host.as_str(), open.port)).await {
+                Ok(socket) => socket,
+                Err(error) => {
+                    session
+                        .fail(
+                            stream,
+                            format!("cannot reach {}:{}: {error}", open.host, open.port),
+                        )
+                        .await;
+                    session.finish(stream);
+                    return;
+                }
+            };
+            // A tunnel carries a handshake's worth of small writes, which Nagle
+            // would sit on.
+            let _ = socket.set_nodelay(true);
+            session.emit(TUNNEL_OPENED, stream, &[]).await;
+
+            let (mut reader, mut writer) = socket.into_split();
+            let mut buffer = vec![0u8; CHUNK_LEN];
+            // Set once the client has said it will send nothing more: the write
+            // half is done and only the read half is left to drain.
+            let mut writing = true;
+            loop {
+                // The read future borrows the buffer for as long as it is
+                // pending, so what it produced is matched on once it is done.
+                let step = if writing {
+                    tokio::select! {
+                        read = reader.read(&mut buffer) => Step::Read(read),
+                        chunk = rx.recv() => Step::Chunk(chunk),
+                    }
+                } else {
+                    Step::Read(reader.read(&mut buffer).await)
+                };
+                match step {
+                    Step::Read(Ok(0)) | Step::Read(Err(_)) => break,
+                    Step::Read(Ok(read)) => {
+                        session.emit(TUNNEL_DATA, stream, &buffer[..read]).await;
+                    }
+                    Step::Chunk(Some(bytes)) => {
+                        if writer.write_all(&bytes).await.is_err() {
+                            break;
+                        }
+                    }
+                    Step::Chunk(None) => {
+                        let _ = writer.shutdown().await;
+                        writing = false;
+                    }
+                }
+            }
+            session.emit(TUNNEL_CLOSE, stream, &[]).await;
+            session.finish(stream);
+        });
+        Self::lock(&self.tasks).insert(stream, task.abort_handle());
     }
 
     fn start_request(
@@ -760,5 +867,136 @@ mod tests {
         let origins = ServeOrigins::detached();
         let message = origins.open("https://example.test").await.expect_err("no client");
         assert!(message.contains("no client"), "{message}");
+    }
+
+    /// A socket standing in for the host a client asks a tunnel to. It reads
+    /// until the client says it will send nothing more, then answers.
+    async fn a_site_that_echoes_after_the_client_is_done() -> (u16, tokio::task::JoinHandle<Vec<u8>>)
+    {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a listener");
+        let port = listener.local_addr().expect("an address").port();
+        let site = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("a connection");
+            let mut received = Vec::new();
+            socket.read_to_end(&mut received).await.expect("read");
+            socket.write_all(b"pong").await.expect("write");
+            socket.shutdown().await.ok();
+            received
+        });
+        (port, site)
+    }
+
+    fn tunnel_open(host: &str, port: u16) -> Vec<u8> {
+        serve::encode(
+            TUNNEL_OPEN,
+            1,
+            &serde_json::to_vec(&ServeTunnelOpen {
+                host: host.to_string(),
+                port,
+            })
+            .expect("a tunnel open"),
+        )
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_carries_bytes_both_ways_and_ends_with_the_socket() {
+        let (port, site) = a_site_that_echoes_after_the_client_is_done().await;
+
+        let sessions = ServeSessions::new();
+        sessions.create(7);
+        let mut output = sessions.subscribe(7).expect("a session");
+        let handler = handler(|_| Err("no requests here".to_string()));
+
+        sessions
+            .input(7, &tunnel_open("127.0.0.1", port), &handler, &context())
+            .await;
+        let opened = next_frame(&mut output).await;
+        assert_eq!(opened.kind, TUNNEL_OPENED);
+        assert_eq!(opened.stream, 1);
+
+        let mut input = serve::encode(TUNNEL_DATA, 1, b"ping");
+        // The client will send nothing more, so the write half ends and the read
+        // half is still there to carry the answer.
+        input.extend(serve::encode(TUNNEL_CLOSE, 1, &[]));
+        sessions.input(7, &input, &handler, &context()).await;
+
+        let data = next_frame(&mut output).await;
+        assert_eq!(data.kind, TUNNEL_DATA);
+        assert_eq!(data.payload, b"pong");
+        assert_eq!(next_frame(&mut output).await.kind, TUNNEL_CLOSE);
+
+        assert_eq!(site.await.expect("the site"), b"ping");
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_to_a_host_that_cannot_be_reached_is_refused() {
+        // A port nothing listens on: bind one, learn its number, let it go.
+        let port = {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("a listener");
+            listener.local_addr().expect("an address").port()
+        };
+
+        let sessions = ServeSessions::new();
+        sessions.create(7);
+        let mut output = sessions.subscribe(7).expect("a session");
+        let handler = handler(|_| Err("no requests here".to_string()));
+
+        sessions
+            .input(7, &tunnel_open("127.0.0.1", port), &handler, &context())
+            .await;
+
+        let frame = next_frame(&mut output).await;
+        assert_eq!(frame.kind, ERROR);
+        assert_eq!(frame.stream, 1);
+        let error: ServeError = serde_json::from_slice(&frame.payload).expect("an error");
+        assert!(error.message.contains("cannot reach"), "{}", error.message);
+    }
+
+    #[tokio::test]
+    async fn a_malformed_tunnel_open_never_reaches_a_socket() {
+        let sessions = ServeSessions::new();
+        sessions.create(7);
+        let mut output = sessions.subscribe(7).expect("a session");
+        let handler = handler(|_| Err("no requests here".to_string()));
+
+        sessions
+            .input(
+                7,
+                &serve::encode(TUNNEL_OPEN, 1, b"not json"),
+                &handler,
+                &context(),
+            )
+            .await;
+
+        let frame = next_frame(&mut output).await;
+        assert_eq!(frame.kind, ERROR);
+        let error: ServeError = serde_json::from_slice(&frame.payload).expect("an error");
+        assert!(error.message.contains("malformed"), "{}", error.message);
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_tunnel_stops_talking_to_its_socket() {
+        let (port, site) = a_site_that_echoes_after_the_client_is_done().await;
+
+        let sessions = ServeSessions::new();
+        sessions.create(7);
+        let mut output = sessions.subscribe(7).expect("a session");
+        let handler = handler(|_| Err("no requests here".to_string()));
+
+        sessions
+            .input(7, &tunnel_open("127.0.0.1", port), &handler, &context())
+            .await;
+        assert_eq!(next_frame(&mut output).await.kind, TUNNEL_OPENED);
+
+        // The client hung up: the socket is dropped, so the site sees its
+        // connection end rather than waiting for bytes that will never come.
+        sessions
+            .input(7, &serve::encode(CANCEL, 1, &[]), &handler, &context())
+            .await;
+        assert_eq!(site.await.expect("the site"), b"");
     }
 }

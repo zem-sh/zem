@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": [
+  "description": "Capability for the app's own webview. Scoped to the webview rather than the window: a window-scoped capability is enabled on every webview of that window, and a browser pane can open a real webview over itself for a page the proxy cannot serve — which must not be handed the app's commands.",
+  "webviews": [
     "main"
   ],
   "remote": {
@@ -28,6 +28,9 @@
     "allow-open-server-log",
     "allow-open-server-dir",
     "allow-browser-open-external",
+    "allow-browser-open-native",
+    "allow-browser-move-native",
+    "allow-browser-close-native",
     "allow-home-dir",
     "allow-read-text-file",
     "allow-list-directory",

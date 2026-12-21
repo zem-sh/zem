@@ -32,6 +32,14 @@
 //!
 //! The client never interprets a request: the path and headers go to the addon
 //! as the browser sent them, and the addon decides what they mean.
+//!
+//! A tunnel is the same idea for bytes rather than requests. The client asks
+//! for one with `TUNNEL_OPEN` (JSON: host, port); the addon answers
+//! `TUNNEL_OPENED` once it holds a socket to that host, or `ERROR` when it
+//! cannot reach it. After that `TUNNEL_DATA` carries bytes in both directions
+//! and `TUNNEL_CLOSE` ends one direction, so the other can still drain. What
+//! travels through a tunnel is opaque here: the client asks for a socket to a
+//! host, and the addon decides what that is worth.
 
 use serde::{Deserialize, Serialize};
 
@@ -45,6 +53,10 @@ pub const ERROR: u8 = 7;
 pub const CANCEL: u8 = 8;
 pub const ORIGIN: u8 = 9;
 pub const ORIGIN_REQUEST: u8 = 10;
+pub const TUNNEL_OPEN: u8 = 11;
+pub const TUNNEL_OPENED: u8 = 12;
+pub const TUNNEL_DATA: u8 = 13;
+pub const TUNNEL_CLOSE: u8 = 14;
 
 /// `kind` + `stream` + `length`.
 pub const HEADER_LEN: usize = 9;
@@ -179,6 +191,13 @@ pub struct ServeOriginRequest {
     /// — whether an origin is kept for it, and for how long — and answers with
     /// the origin it serves for that key.
     pub key: String,
+}
+
+/// The socket a client wants a tunnel to.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServeTunnelOpen {
+    pub host: String,
+    pub port: u16,
 }
 
 #[cfg(test)]
@@ -319,5 +338,53 @@ mod tests {
         let request: ServeOriginRequest =
             serde_json::from_slice(&frames[0].payload).expect("an origin request");
         assert_eq!(request.key, "https://example.test");
+    }
+
+    #[test]
+    fn a_tunnel_names_the_socket_it_wants() {
+        let frame = encode(
+            TUNNEL_OPEN,
+            4,
+            &serde_json::to_vec(&ServeTunnelOpen {
+                host: "example.test".to_string(),
+                port: 443,
+            })
+            .expect("a tunnel open"),
+        );
+        let frames = Decoder::default().push(&frame);
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].kind, TUNNEL_OPEN);
+        assert_eq!(frames[0].stream, 4);
+        let open: ServeTunnelOpen =
+            serde_json::from_slice(&frames[0].payload).expect("a tunnel open");
+        assert_eq!(open.host, "example.test");
+        assert_eq!(open.port, 443);
+    }
+
+    #[test]
+    fn every_tunnel_kind_is_its_own_number() {
+        // A kind that collided with a request's would make the addon answer a
+        // request it was never asked, so the numbers are asserted rather than
+        // left to whatever they happen to be.
+        let kinds = [
+            TUNNEL_OPEN,
+            TUNNEL_OPENED,
+            TUNNEL_DATA,
+            TUNNEL_CLOSE,
+            REQUEST_HEAD,
+            REQUEST_BODY,
+            REQUEST_END,
+            RESPONSE_HEAD,
+            RESPONSE_BODY,
+            RESPONSE_END,
+            ERROR,
+            CANCEL,
+            ORIGIN,
+            ORIGIN_REQUEST,
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for kind in kinds {
+            assert!(seen.insert(kind), "kind {kind} is used twice");
+        }
     }
 }

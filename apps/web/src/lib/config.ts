@@ -90,6 +90,14 @@ export interface ZemConfig {
     active_shaders: string[]
     line_height: number
   }
+  browser: {
+    /** Address-bar search engine: `'google' | 'duckduckgo' | 'bing' | 'kagi'`. */
+    search_engine: string
+    /** Where a page is shown: `'native'` (a real browser window) or `'proxy'`. */
+    engine: string
+    /** Whether the toolbar and the area behind the page wear the page's own colour. */
+    page_color_header: boolean
+  }
   /** Per-pane-kind settings, keyed by pane kind (e.g. "notes", "version-control").
    *  Each kind stores an opaque record persisted across sessions. */
   pane_settings: Record<string, Record<string, unknown>>
@@ -132,6 +140,11 @@ const defaultConfig: ZemConfig = {
     mouse_mode: 'auto',
     active_shaders: [],
     line_height: 30,
+  },
+  browser: {
+    search_engine: 'google',
+    engine: 'native',
+    page_color_header: true,
   },
   pane_settings: {},
 }

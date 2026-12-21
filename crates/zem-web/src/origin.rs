@@ -40,6 +40,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::extract::{Request, State};
@@ -58,8 +59,9 @@ use tokio_tungstenite::tungstenite::Message;
 
 use zem_addon_protocol::serve::{
     self, Decoder, Frame, ServeError, ServeOrigin, ServeOriginRequest, ServeRequestHead,
-    ServeResponseHead, CANCEL, ERROR, ORIGIN, ORIGIN_REQUEST, ORIGIN_STREAM, REQUEST_BODY,
-    REQUEST_END, REQUEST_HEAD, RESPONSE_BODY, RESPONSE_END, RESPONSE_HEAD,
+    ServeResponseHead, ServeTunnelOpen, CANCEL, ERROR, ORIGIN, ORIGIN_REQUEST, ORIGIN_STREAM,
+    REQUEST_BODY, REQUEST_END, REQUEST_HEAD, RESPONSE_BODY, RESPONSE_END, RESPONSE_HEAD,
+    TUNNEL_CLOSE, TUNNEL_DATA, TUNNEL_OPEN, TUNNEL_OPENED,
 };
 
 use crate::serve::{credential_for, resolve_api, Proxy, ServeState};
@@ -121,7 +123,7 @@ pub struct Theme {
 }
 
 /// One pane's origins: the socket behind them plus every listener they serve.
-struct Origin {
+pub(crate) struct Origin {
     /// Frames for the addon; the writer task turns them into pane-stream input.
     outgoing: mpsc::Sender<Vec<u8>>,
     /// One queue per in-flight request, unbounded so the reader never waits on
@@ -131,7 +133,7 @@ struct Origin {
     /// ends with it; an entry whose receiver was dropped is removed by the
     /// reader on the next frame for it, so only a request that both finished
     /// and was abandoned outlives its response.
-    pending: Arc<Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>>,
+    pub(crate) pending: Arc<Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>>,
     next_stream: AtomicU32,
     /// The origins this pane serves, by the key each was opened for. The origin
     /// a pane starts with was opened for no key at all.
@@ -145,7 +147,7 @@ struct Origin {
     opening: tokio::sync::Mutex<()>,
     /// Set when the pane's stream is gone: nothing this origin serves can be
     /// answered any more, and no new listener may be opened for it.
-    closed: AtomicBool,
+    pub(crate) closed: AtomicBool,
     tasks: Mutex<Vec<JoinHandle<()>>>,
     /// The listener servers, kept apart from the stream's tasks so shutting an
     /// origin down can wait for their sockets to close.
@@ -160,7 +162,10 @@ struct Listener {
 }
 
 impl Origin {
-    fn new(outgoing: mpsc::Sender<Vec<u8>>, held: Arc<Mutex<HashSet<u16>>>) -> Arc<Origin> {
+    pub(crate) fn new(
+        outgoing: mpsc::Sender<Vec<u8>>,
+        held: Arc<Mutex<HashSet<u16>>>,
+    ) -> Arc<Origin> {
         Arc::new(Origin {
             outgoing,
             pending: Arc::default(),
@@ -407,7 +412,7 @@ impl Origins {
     /// may land in it and the origin it replaces. An open that is still in
     /// flight is superseded: it will find it is no longer current when it tries
     /// to land, and shut itself down.
-    fn begin(&self, pane_id: i32) -> (u64, Option<Arc<Origin>>) {
+    pub(crate) fn begin(&self, pane_id: i32) -> (u64, Option<Arc<Origin>>) {
         let generation = self.next_generation.fetch_add(1, Ordering::Relaxed);
         let mut slots = lock(&self.slots);
         let replaced = match slots.insert(pane_id, Slot::Opening(generation)) {
@@ -420,7 +425,7 @@ impl Origins {
     /// Land an origin in the slot its open took, unless the pane has been closed
     /// or opened again since. `false` means the origin is the caller's alone and
     /// has to be shut down.
-    fn land(&self, pane_id: i32, generation: u64, origin: &Arc<Origin>) -> bool {
+    pub(crate) fn land(&self, pane_id: i32, generation: u64, origin: &Arc<Origin>) -> bool {
         let mut slots = lock(&self.slots);
         let current = matches!(
             slots.get(&pane_id),
@@ -455,6 +460,15 @@ impl Origins {
     fn retire(&self, pane_id: i32) -> Option<Arc<Origin>> {
         match lock(&self.slots).remove(&pane_id) {
             Some(Slot::Open { origin, .. }) => Some(origin),
+            Some(Slot::Opening(_)) | None => None,
+        }
+    }
+
+    /// The origin a pane holds, if it has landed. An open still in flight has
+    /// no stream to carry anything yet, so it is not one.
+    pub(crate) fn get(&self, pane_id: i32) -> Option<Arc<Origin>> {
+        match lock(&self.slots).get(&pane_id) {
+            Some(Slot::Open { origin, .. }) => Some(Arc::clone(origin)),
             Some(Slot::Opening(_)) | None => None,
         }
     }
@@ -775,6 +789,141 @@ async fn connect(
 pub async fn close(state: &ServeState, pane_id: i32) {
     if let Some(origin) = state.origins.retire(pane_id) {
         origin.shutdown().await;
+    }
+}
+
+/// How long a tunnel waits for the addon to hold a socket to the host it was
+/// asked for. The addon answers as soon as it has connected or failed, so this
+/// is only what a pane whose addon has gone quiet costs.
+const TUNNEL_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// What the far end of a tunnel sent.
+#[derive(Debug)]
+pub(crate) enum TunnelEvent {
+    Data(Vec<u8>),
+    /// The far end closed, or the addon ended the tunnel.
+    Closed,
+    /// The addon could not reach the host, or said why it will not.
+    Failed(String),
+}
+
+/// The half of a tunnel that writes to the far end.
+pub(crate) struct TunnelSender {
+    origin: Arc<Origin>,
+    stream: u32,
+}
+
+impl TunnelSender {
+    /// Send bytes to the far end.
+    pub(crate) async fn send(&self, bytes: &[u8]) -> Result<(), String> {
+        self.origin.send(TUNNEL_DATA, self.stream, bytes).await
+    }
+
+    /// Say this side will send nothing more. The far end may still send.
+    pub(crate) async fn close(&self) -> Result<(), String> {
+        self.origin.send(TUNNEL_CLOSE, self.stream, &[]).await
+    }
+}
+
+/// The half of a tunnel that reads from the far end. Dropping it takes the
+/// tunnel's stream out of the origin, so nothing is carried for a reader that
+/// has gone.
+pub(crate) struct TunnelReceiver {
+    origin: Arc<Origin>,
+    stream: u32,
+    frames: mpsc::UnboundedReceiver<Frame>,
+}
+
+impl TunnelReceiver {
+    /// The next thing the far end sent, or the end of the tunnel.
+    pub(crate) async fn recv(&mut self) -> TunnelEvent {
+        loop {
+            match self.frames.recv().await {
+                Some(frame) if frame.kind == TUNNEL_DATA => {
+                    return TunnelEvent::Data(frame.payload)
+                }
+                Some(frame) if frame.kind == TUNNEL_CLOSE => return TunnelEvent::Closed,
+                Some(frame) if frame.kind == ERROR => {
+                    let message = serde_json::from_slice::<ServeError>(&frame.payload)
+                        .map(|error| error.message)
+                        .unwrap_or_else(|_| "the addon refused the tunnel".to_string());
+                    return TunnelEvent::Failed(message);
+                }
+                // The pane's stream ended, so nothing will ever arrive.
+                None => return TunnelEvent::Closed,
+                // A frame for this stream that is none of a tunnel's: there is
+                // nothing to hand back, so keep reading rather than end a
+                // tunnel that is still carrying bytes.
+                Some(_) => continue,
+            }
+        }
+    }
+}
+
+impl Drop for TunnelReceiver {
+    fn drop(&mut self) {
+        lock(&self.origin.pending).remove(&self.stream);
+    }
+}
+
+/// Open a tunnel from a pane's addon to `host:port`.
+///
+/// The addon is the side of a pane that can reach the network its content lives
+/// on, so the socket is opened there and this host only carries the bytes. What
+/// a client does with such a socket is its own business: nothing here reads it.
+///
+/// A pane's tunnels ride the stream its origin already has, so a pane with no
+/// origin open has nowhere to carry one.
+pub(crate) async fn tunnel(
+    origin: &Arc<Origin>,
+    host: &str,
+    port: u16,
+) -> Result<(TunnelSender, TunnelReceiver), String> {
+    if origin.closed.load(Ordering::SeqCst) {
+        return Err("the pane origin is closed".to_string());
+    }
+    let stream = origin.next_stream();
+    let (tx, mut frames) = mpsc::unbounded_channel::<Frame>();
+    lock(&origin.pending).insert(stream, tx);
+
+    let payload = serde_json::to_vec(&ServeTunnelOpen {
+        host: host.to_string(),
+        port,
+    })
+    .unwrap_or_default();
+    if let Err(message) = origin.send(TUNNEL_OPEN, stream, &payload).await {
+        lock(&origin.pending).remove(&stream);
+        return Err(message);
+    }
+
+    let refused = |origin: &Arc<Origin>, message: String| {
+        lock(&origin.pending).remove(&stream);
+        Err(message)
+    };
+    match tokio::time::timeout(TUNNEL_OPEN_TIMEOUT, frames.recv()).await {
+        Ok(Some(frame)) if frame.kind == TUNNEL_OPENED => Ok((
+            TunnelSender {
+                origin: Arc::clone(origin),
+                stream,
+            },
+            TunnelReceiver {
+                origin: Arc::clone(origin),
+                stream,
+                frames,
+            },
+        )),
+        Ok(Some(frame)) if frame.kind == ERROR => {
+            let message = serde_json::from_slice::<ServeError>(&frame.payload)
+                .map(|error| error.message)
+                .unwrap_or_else(|_| "the addon refused the tunnel".to_string());
+            refused(origin, message)
+        }
+        Ok(Some(_)) => refused(
+            origin,
+            "the addon answered a tunnel with something else".to_string(),
+        ),
+        Ok(None) => refused(origin, "the pane origin closed".to_string()),
+        Err(_) => refused(origin, "the addon did not open the tunnel".to_string()),
     }
 }
 
@@ -1839,5 +1988,153 @@ mod tests {
             .registry
             .port_for(&format!("https://site-{}.test", MAX_REGISTRY + 7))
             .is_some());
+    }
+
+    /// An addon that answers a tunnel the way the SDK does: it says the socket
+    /// is open, echoes what it is sent, and ends when told the client is done.
+    ///
+    /// It holds the origin's `pending` rather than the origin, so dropping the
+    /// origin closes the stream and this ends on its own.
+    fn an_addon_that_echoes(
+        pending: Arc<Mutex<HashMap<u32, mpsc::UnboundedSender<Frame>>>>,
+        mut outgoing_rx: mpsc::Receiver<Vec<u8>>,
+    ) -> tokio::task::JoinHandle<Option<ServeTunnelOpen>> {
+        tokio::spawn(async move {
+            let mut decoder = Decoder::default();
+            let mut asked = None;
+            while let Some(bytes) = outgoing_rx.recv().await {
+                for frame in decoder.push(&bytes) {
+                    let sender = lock(&pending).get(&frame.stream).cloned();
+                    let Some(sender) = sender else { continue };
+                    let answer = |kind: u8, payload: &[u8]| {
+                        let _ = sender.send(Frame {
+                            kind,
+                            stream: frame.stream,
+                            payload: payload.to_vec(),
+                        });
+                    };
+                    match frame.kind {
+                        TUNNEL_OPEN => {
+                            asked = serde_json::from_slice(&frame.payload).ok();
+                            answer(TUNNEL_OPENED, &[]);
+                        }
+                        TUNNEL_DATA => answer(TUNNEL_DATA, &frame.payload),
+                        TUNNEL_CLOSE => answer(TUNNEL_CLOSE, &[]),
+                        _ => {}
+                    }
+                }
+            }
+            asked
+        })
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_carries_bytes_both_ways() {
+        let (outgoing, outgoing_rx) = mpsc::channel::<Vec<u8>>(8);
+        let origin = Origin::new(outgoing, Arc::default());
+        let addon = an_addon_that_echoes(Arc::clone(&origin.pending), outgoing_rx);
+
+        let (sender, mut receiver) = tunnel(&origin, "example.test", 443)
+            .await
+            .expect("an open tunnel");
+
+        sender.send(b"ping").await.expect("sent");
+        match receiver.recv().await {
+            TunnelEvent::Data(bytes) => assert_eq!(bytes, b"ping"),
+            other => panic!("expected the echoed bytes, got {other:?}"),
+        }
+
+        sender.close().await.expect("closed");
+        assert!(matches!(receiver.recv().await, TunnelEvent::Closed));
+
+        // Nothing holds the origin's sender any more, so the addon sees the
+        // stream end and hands back what it was asked for.
+        drop(sender);
+        drop(receiver);
+        drop(origin);
+        let asked = addon.await.expect("the addon").expect("a tunnel open");
+        assert_eq!(asked.host, "example.test");
+        assert_eq!(asked.port, 443);
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_the_addon_refuses_says_why() {
+        let (outgoing, mut outgoing_rx) = mpsc::channel::<Vec<u8>>(8);
+        let origin = Origin::new(outgoing, Arc::default());
+        let pending = Arc::clone(&origin.pending);
+        let addon = tokio::spawn(async move {
+            while let Some(bytes) = outgoing_rx.recv().await {
+                for frame in Decoder::default().push(&bytes) {
+                    if frame.kind != TUNNEL_OPEN {
+                        continue;
+                    }
+                    let sender = lock(&pending)
+                        .get(&frame.stream)
+                        .cloned()
+                        .expect("the host registered the stream");
+                    let _ = sender.send(Frame {
+                        kind: ERROR,
+                        stream: frame.stream,
+                        payload: serde_json::to_vec(&ServeError {
+                            message: "cannot reach example.test:443".to_string(),
+                        })
+                        .expect("an error"),
+                    });
+                }
+            }
+        });
+
+        let message = tunnel(&origin, "example.test", 443)
+            .await
+            .err()
+            .expect("a refused tunnel");
+        assert_eq!(message, "cannot reach example.test:443");
+        // A refused tunnel leaves nothing behind for the reader to fan into.
+        assert!(lock(&origin.pending).is_empty());
+
+        drop(origin);
+        addon.abort();
+    }
+
+    #[tokio::test]
+    async fn a_tunnel_needs_a_pane_stream_that_is_still_open() {
+        let (outgoing, _outgoing_rx) = mpsc::channel::<Vec<u8>>(8);
+        let origin = Origin::new(outgoing, Arc::default());
+        origin.closed.store(true, Ordering::SeqCst);
+
+        let message = tunnel(&origin, "example.test", 443)
+            .await
+            .err()
+            .expect("a refused tunnel");
+        assert!(message.contains("closed"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn a_pane_with_no_origin_has_no_tunnel() {
+        let origins = Origins::default();
+        // An open that has not landed has no stream to carry anything.
+        origins.begin(7);
+        assert!(origins.get(7).is_none());
+        assert!(origins.get(8).is_none());
+    }
+
+    #[tokio::test]
+    async fn dropping_a_tunnel_takes_its_stream_out_of_the_origin() {
+        let (outgoing, outgoing_rx) = mpsc::channel::<Vec<u8>>(8);
+        let origin = Origin::new(outgoing, Arc::default());
+        let addon = an_addon_that_echoes(Arc::clone(&origin.pending), outgoing_rx);
+
+        let (sender, receiver) = tunnel(&origin, "example.test", 443)
+            .await
+            .expect("an open tunnel");
+        let stream = sender.stream;
+        assert!(lock(&origin.pending).contains_key(&stream));
+
+        drop(receiver);
+        assert!(!lock(&origin.pending).contains_key(&stream));
+
+        drop(sender);
+        drop(origin);
+        addon.abort();
     }
 }

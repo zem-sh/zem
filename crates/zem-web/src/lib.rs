@@ -32,6 +32,8 @@ pub mod origin;
 pub mod serve;
 #[cfg(feature = "serve")]
 pub mod spa;
+#[cfg(feature = "serve")]
+pub mod tunnel_proxy;
 
 pub use detect::{detect, DetectOptions, LocalServer, ProbeOutcome, ServerInfo, State};
 

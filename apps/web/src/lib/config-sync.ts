@@ -30,7 +30,7 @@ function resolveThemeMode(config: ZemConfig): 'dark' | 'light' {
  */
 export function setupConfigSync(): void {
   // Forwarded to pane modules (notably the terminal pane) when they load.
-  setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown> })
+  setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown>; browser: Record<string, unknown> })
 
   // ── Theme-derived config fallbacks ──────────────────────────────────────────
   registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) =>

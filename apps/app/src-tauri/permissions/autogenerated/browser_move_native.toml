@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-browser-move-native"
+description = "Enables the browser_move_native command without any pre-configured scope."
+commands.allow = ["browser_move_native"]
+
+[[permission]]
+identifier = "deny-browser-move-native"
+description = "Denies the browser_move_native command without any pre-configured scope."
+commands.deny = ["browser_move_native"]
