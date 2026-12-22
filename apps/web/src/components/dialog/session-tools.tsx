@@ -22,7 +22,7 @@ export function SessionToolsDialog({ open, onOpenChange, tab: initialTab = 'task
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full h-[calc(var(--app-vh)_-_1rem)] max-sm:-translate-y-1/2 sm:max-w-150 sm:h-[calc(60vh/var(--app-zoom))] overflow-hidden flex flex-col p-0 gap-0 bg-background">
+      <DialogContent className="w-full h-[calc(var(--app-vh)_-_1rem)] max-sm:-translate-y-1/2 sm:max-w-150 sm:h-[calc(60vh/var(--app-zoom))] overflow-hidden flex flex-col p-0 gap-0">
         <DialogTitle className="sr-only">Session Tools</DialogTitle>
         <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden">
           <div className="flex shrink-0 items-center justify-between px-3 pt-3">
@@ -200,7 +200,7 @@ function EnvVarsTab() {
         loading={loading}
         description="Values available to this session."
         actions={
-          <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5">
+          <Button variant="ghost" onClick={() => setDialogOpen(true)} className="gap-1.5">
             <Icon icon={PlusIcon} size="md" /> Add Variable
           </Button>
         }
@@ -211,7 +211,7 @@ function EnvVarsTab() {
             <p className="text-xs text-muted-foreground">Add a variable to make it available to this session.</p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="overflow-hidden rounded-lg bg-muted">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -232,7 +232,7 @@ function EnvVarsTab() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger>
-                          <Button variant="ghost" size="icon" className="size-6">
+                          <Button variant="ghost" size="icon">
                             <Icon icon={MoreHorizontalIcon} size="sm" />
                           </Button>
                         </DropdownMenuTrigger>

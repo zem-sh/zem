@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { DialogSection } from '../shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { apiFetch, apiPut, addonQuery } from '@/lib/api-client'
 import { useToast } from '@/components/toast-provider'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
@@ -169,7 +169,7 @@ export function ServerInfoPanel() {
     <>
       <DialogSection title="SERVER INFO" itemId="admin-server-info" firstSection loading={isLoading}>
         {!info ? null : (
-          <div className="space-y-1">
+          <div>
             {[
               { label: 'Version', value: info.version },
               { label: 'Uptime', value: info.uptime },
@@ -177,10 +177,15 @@ export function ServerInfoPanel() {
               { label: 'PID', value: String(info.pid) },
               { label: 'Address', value: info.address },
               { label: 'Data Directory', value: info.data_dir },
-            ].map((item) => (
-              <div key={item.label} data-dialog-item={`admin-info-${item.label.toLowerCase().replace(/\s+/g, '-')}`} className="flex items-center justify-between px-2 py-1.5">
-                <span className="text-xs text-muted-foreground">{item.label}</span>
-                <span className="text-xs font-mono text-foreground">{item.value}</span>
+            ].map((item, index) => (
+              <div key={item.label}>
+                {index > 0 && <DialogSeparator />}
+                <DialogRow
+                  label={item.label}
+                  itemId={`admin-info-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
+                >
+                  <span className="text-xs font-mono text-foreground">{item.value}</span>
+                </DialogRow>
               </div>
             ))}
           </div>
@@ -193,6 +198,7 @@ export function ServerInfoPanel() {
         description="Restrict server file operations to a specific directory. Admin users can bypass this restriction."
         actions={
           <Button
+            variant="outline"
             onClick={handleSaveBaseDirectory}
             disabled={selectedPath === null || !!searchQuery || !hasBaseDirectoryChanges || baseDirectoryMutation.isPending}
           >
@@ -200,56 +206,55 @@ export function ServerInfoPanel() {
           </Button>
         }
       >
-        <div className="space-y-3">
+        <div className="space-y-2">
           {/* Current base directory display */}
-          <div className="flex items-center justify-between px-2 py-1.5 bg-muted/50 rounded-lg">
-            <span className="text-xs text-muted-foreground">Current</span>
+          <DialogRow
+            label="Current"
+            itemId="admin-base-directory-current"
+            description="The directory server file operations are restricted to"
+          >
             <span className="text-xs font-mono text-foreground truncate max-w-[200px]">
               {info?.base_directory || '(unrestricted)'}
             </span>
-          </div>
+          </DialogRow>
 
           {/* Search input with dropdown */}
           <div className="relative" ref={dropdownRef}>
-            <div className="relative">
-              <Icon
-                icon={Search01Icon}
-                size="md"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                ref={inputRef}
-                value={searchQuery || selectedPath || ''}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onFocus={() => {
-                  if (!searchQuery && !selectedPath) {
-                    searchDirectories('')
-                    setShowDropdown(true)
-                  } else if (!!searchQuery) {
-                    setShowDropdown(true)
-                  }
-                }}
-                placeholder="Type a path or search directories..."
-                className="pl-8 pr-8"
-              />
-              {(searchQuery || selectedPath) && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('')
-                    setSelectedPath(info?.base_directory || '')
-                    setSearchResults([])
-                    setShowDropdown(false)
-                  }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <Icon icon={Cancel01Icon} size="md" />
-                </button>
-              )}
-            </div>
+            <Input
+              ref={inputRef}
+              value={searchQuery || selectedPath || ''}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onFocus={() => {
+                if (!searchQuery && !selectedPath) {
+                  searchDirectories('')
+                  setShowDropdown(true)
+                } else if (!!searchQuery) {
+                  setShowDropdown(true)
+                }
+              }}
+              placeholder="Type a path or search directories..."
+              startAddon={<Icon icon={Search01Icon} />}
+              endAddon={
+                (searchQuery || selectedPath) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setSelectedPath(info?.base_directory || '')
+                      setSearchResults([])
+                      setShowDropdown(false)
+                    }}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <Icon icon={Cancel01Icon} size="md" />
+                  </button>
+                )
+              }
+            />
 
             {/* Search results dropdown */}
             {showDropdown && (
-              <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg h-48">
+              <div className="absolute z-50 w-full mt-1 bg-popover rounded-lg shadow-md ring-1 ring-foreground/10 h-48 overflow-hidden">
                 {isSearching ? (
                   <div className="flex items-center justify-center h-full">
                     <LoadingIndicator size="md" />
@@ -286,21 +291,19 @@ export function ServerInfoPanel() {
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-2">
-            {info?.base_directory && (
-              <Button
-                variant="outline"
-                onClick={handleClearBaseDirectory}
-                disabled={baseDirectoryMutation.isPending}
-                className="flex-1"
-              >
-                Clear
-              </Button>
-            )}
-          </div>
+          {info?.base_directory && (
+            <Button
+              variant="secondary"
+              onClick={handleClearBaseDirectory}
+              disabled={baseDirectoryMutation.isPending}
+              className="w-full"
+            >
+              Clear
+            </Button>
+          )}
 
           {/* Info section */}
-          <div className="text-[10px] text-muted-foreground space-y-1">
+          <div className="space-y-1 rounded-lg bg-muted p-2 text-[10px] text-muted-foreground">
             <p>• Non-admin users will be restricted to this directory</p>
             <p>• Admin users can access any path on the filesystem</p>
             <p>• Leave empty to allow unrestricted access</p>

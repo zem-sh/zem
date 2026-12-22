@@ -123,7 +123,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
         loading={loading}
         actions={<>
           <Select value={environmentFilter} onValueChange={value => setEnvironmentFilter(String(value ?? 'all'))}>
-            <SelectTrigger size="sm" style={{ height: 28, minHeight: 28 }} className="w-36 rounded-md border border-border bg-background py-0 pl-3 pr-1.5 text-xs/relaxed"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All environments</SelectItem>
               {environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}
@@ -132,8 +132,8 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
           <Button onClick={openAdd} variant="outline">Add Variable</Button>
         </>}
       >
-      <div className="overflow-hidden rounded-lg border border-border bg-card">
-        <div className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+      <div className="overflow-hidden rounded-lg bg-muted">
+        <div className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] gap-3 border-b border-border/60 px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           <span>Name</span><span>Value</span><span>Environment</span><span />
         </div>
         {visibleVars.length === 0 ? (
@@ -141,12 +141,12 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             <Icon icon={KeyRoundIcon} size="2xl" className="text-muted-foreground" />
             <p className="text-sm font-medium">No variables yet</p>
             <p className="text-xs text-muted-foreground">Add a variable to make it available to this session.</p>
-            <Button variant="outline" size="sm" onClick={openAdd} className="mt-2 gap-1.5"><Icon icon={PlusIcon} /> Add Variable</Button>
+            <Button variant="outline" onClick={openAdd} className="mt-2 gap-1.5"><Icon icon={PlusIcon} /> Add Variable</Button>
           </div>
         ) : visibleVars.map(variable => {
           const idx = vars.indexOf(variable)
           return (
-          <div key={`${variable.environment}:${variable.key}`} data-dialog-item={`session-variable:${variable.environment}:${variable.key}`} className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+          <div key={`${variable.environment}:${variable.key}`} data-dialog-item={`session-variable:${variable.environment}:${variable.key}`} className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] items-center gap-3 border-b border-border/60 last:border-0 px-4 py-3">
             <span className="truncate font-mono text-xs">{variable.key}</span>
             <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
               <span className="truncate">{!variable.value ? <span className="italic">Empty</span> : revealed.has(`${variable.environment}:${variable.key}`) ? variable.value : '••••••••••••'}</span>
@@ -164,12 +164,12 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
           )
         })}
       </div>
-      {!loading && visibleVars.length > 0 && <p className="text-[10px] text-muted-foreground">{visibleVars.length} {visibleVars.length === 1 ? 'variable' : 'variables'} · updated {timeAgo(visibleVars.reduce((latest, item) => item.updated_at > latest ? item.updated_at : latest, visibleVars[0].updated_at))}</p>}
+      {!loading && visibleVars.length > 0 && <p className="px-2 pt-2 text-[10px] text-muted-foreground">{visibleVars.length} {visibleVars.length === 1 ? 'variable' : 'variables'} · updated {timeAgo(visibleVars.reduce((latest, item) => item.updated_at > latest ? item.updated_at : latest, visibleVars[0].updated_at))}</p>}
       </DialogSection>
       <Dialog open={showForm} onOpenChange={open => { if (!open) closeForm() }}>
         <DialogContent showCloseButton={false} className="sm:max-w-sm">
           <DialogTitle>{editingIdx === null ? 'Add Environment Variable' : 'Edit Environment Variable'}</DialogTitle>
-          <form onSubmit={submit} className="space-y-3">
+          <form onSubmit={submit} className="space-y-4">
             <Field><FieldLabel>Name</FieldLabel><Input autoFocus value={key} onChange={event => setKey(event.target.value)} placeholder="e.g. DATABASE_URL" className="font-mono" /></Field>
             <Field>
               <FieldLabel>Value</FieldLabel>
@@ -185,11 +185,11 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
                   value={[...formEnvironments]}
                   onValueChange={values => setFormEnvironments(new Set(values as string[]))}
                 >
-                  <ComboboxChips ref={environmentAnchor} style={{ minHeight: 32, maxHeight: 96 }} className="w-full min-w-0 flex-wrap overflow-y-auto rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50 md:text-sm dark:bg-input/30">
+                  <ComboboxChips ref={environmentAnchor} style={{ maxHeight: 96 }} className="w-full min-w-0 flex-wrap overflow-y-auto rounded-lg">
                     <ComboboxValue>
                       {(values) => <>
                         {values.map((selected: string) => <ComboboxChip key={selected} className="h-auto max-w-full truncate py-0.5">{selected}</ComboboxChip>)}
-                        <ComboboxChipsInput placeholder="Select environments" className="h-7 min-w-16 text-sm" />
+                        <ComboboxChipsInput placeholder="Select environments" className="min-w-16 text-sm" />
                       </>}
                     </ComboboxValue>
                   </ComboboxChips>
@@ -202,7 +202,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
                 </Combobox>
               </Field>
             ) : (
-              <Field><FieldLabel>Environment</FieldLabel><Select value={formEnvironment} onValueChange={selected => setFormEnvironment(String(selected ?? ''))}><SelectTrigger style={{ height: 32, minHeight: 32 }} className="w-full rounded-lg border border-input bg-background px-2.5 py-0 text-sm"><SelectValue /></SelectTrigger><SelectContent>{environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></Field>
+              <Field><FieldLabel>Environment</FieldLabel><Select value={formEnvironment} onValueChange={selected => setFormEnvironment(String(selected ?? ''))}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{environments.map(name => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></Field>
             )}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={closeForm}>Cancel</Button>

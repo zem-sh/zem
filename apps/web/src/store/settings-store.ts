@@ -3,13 +3,18 @@ import { updateConfig } from '@/lib/config'
 
 export type LeaderHintMode = 'disabled' | 'compact' | 'full'
 
+export const DEFAULT_SEQUENCE_TIMEOUT_MS = 750
+
 interface SettingsState {
   settingsOpen: boolean
   leaderHintMode: LeaderHintMode
+  /** Milliseconds a pending key sequence waits for the next key. `0` = no limit. */
+  sequenceTimeoutMs: number
   settingsTab: string
   setSettingsOpen: (open: boolean) => void
   setSettingsTab: (tab: string) => void
   setLeaderHintMode: (mode: LeaderHintMode) => void
+  setSequenceTimeoutMs: (ms: number) => void
 
   backgroundColor: string
   paneBackgroundColor: string
@@ -58,9 +63,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   settingsOpen: false,
   settingsTab: 'general',
   leaderHintMode: 'compact',
+  sequenceTimeoutMs: DEFAULT_SEQUENCE_TIMEOUT_MS,
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
   setLeaderHintMode: (mode) => { updateConfig('general', 'leaderHintMode', mode); set({ leaderHintMode: mode }) },
+  setSequenceTimeoutMs: (ms) => {
+    const value = Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : DEFAULT_SEQUENCE_TIMEOUT_MS
+    updateConfig('general', 'sequenceTimeoutMs', value)
+    set({ sequenceTimeoutMs: value })
+  },
 
   backgroundColor: '',
   paneBackgroundColor: '',

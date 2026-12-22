@@ -10,7 +10,7 @@ import { installCoreExtensionAndReload } from '@/lib/pane-setup'
 import { saveConfig, updateConfig } from '@/lib/config'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { KEYMAP_PRESETS, type KeymapProfile } from '@/lib/keymap-presets'
-import { useRegistrySnapshot, formatChord, chordEquals, isStandaloneModifier } from '@zem-sh/keybinding'
+import { useRegistrySnapshot, formatChord, chordEquals } from '@zem-sh/keybinding'
 import {
   getHostNotificationPermission,
   requestHostNotificationPermission,
@@ -235,13 +235,18 @@ export function OnboardingDialog({ open, onDone }: { open: boolean; onDone: () =
   }
 
   const editLeader = async () => {
-    const recorded = await showKeyCapture({ label: 'Leader key', current: leaderKey })
+    const recorded = await showKeyCapture({
+      label: 'Leader key',
+      current: leaderKey,
+      allowModifiers: true,
+      singleChord: true,
+    })
     if (!recorded || recorded.length === 0) return
     const chord = recorded[0]!
-    if (recorded.length !== 1 || isStandaloneModifier(chord as any)) {
+    if (recorded.length !== 1) {
       showToast({
         title: 'Invalid leader',
-        description: 'Pick a single key that is not a modifier.',
+        description: 'Pick a single key or key combination.',
         status: 'error',
       })
       return

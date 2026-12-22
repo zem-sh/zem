@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RangeSlider } from '@/components/motion/range-slider'
+import { InlineSlider } from '@/components/motion/range-slider-inline'
 import { useSettingsStore } from '@/store/settings-store'
 import { ColorPickerField, DialogSection, DialogRow, DialogSeparator, borderSizeLabels } from '../shared'
 import { useThemeStore } from '@/store/theme-store'
@@ -76,9 +76,8 @@ export function PaneSettings() {
         actions={paneSettingsChanged ? (
           <Button
             variant="ghost"
-            size="sm"
             onClick={resetPaneSettings}
-            className="h-7 gap-1.5 px-2 text-[11px]"
+            className="gap-1.5"
           >
             <Icon icon={RotateCcwIcon} size="md" /> Reset to default
           </Button>
@@ -92,29 +91,29 @@ export function PaneSettings() {
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Default Pane Width" itemId="settings-layout-default-pane-width" description="Width for new panes (0.1 – 1.0)">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              showValue
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Default Pane Width"
               value={Math.round(defaultPaneWidth * 100)}
               onValueChange={(v) => useSettingsStore.getState().setDefaultPaneWidth(v / 100)}
               min={10}
               max={100}
               step={5}
-              formatValue={(v) => `${v}%`}
+              format={(v) => `${v}%`}
             />
           </div>
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Minimum Pane Width" itemId="settings-layout-min-pane-width" description="Narrowest a pane can be resized to (drag handle and width keys)">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              showValue
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Minimum Pane Width"
               value={Math.round(minPaneWidth * 100)}
               onValueChange={(v) => useSettingsStore.getState().setMinPaneWidth(v / 100)}
               min={5}
               max={50}
               step={5}
-              formatValue={(v) => `${v}%`}
+              format={(v) => `${v}%`}
             />
           </div>
         </DialogRow>
@@ -202,10 +201,10 @@ export function PaneSettings() {
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Active Pane Opacity" itemId="settings-layout-active-pane-opacity" description="Opacity of the focused pane">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              showValue
-              formatValue={(v) => `${v}%`}
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Active Pane Opacity"
+              format={(v) => `${v}%`}
               value={activePaneOpacity}
               onValueChange={(v) => useSettingsStore.getState().setActivePaneOpacity(v)}
               min={0}
@@ -216,10 +215,10 @@ export function PaneSettings() {
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Inactive Pane Opacity" itemId="settings-layout-inactive-pane-opacity" description="Opacity of unfocused panes">
-          <div className="flex items-center gap-3 w-45">
-            <RangeSlider
-              showValue
-              formatValue={(v) => `${v}%`}
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Inactive Pane Opacity"
+              format={(v) => `${v}%`}
               value={inactivePaneOpacity}
               onValueChange={(v) => useSettingsStore.getState().setInactivePaneOpacity(v)}
               min={0}

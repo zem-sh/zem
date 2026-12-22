@@ -1,10 +1,10 @@
 import { useMemo, useState, useCallback, useEffect, useRef } from 'react'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useRegistrySnapshot, formatChord, type Binding } from '@zem-sh/keybinding'
-import { Download01Icon, Edit03Icon, RotateCcwIcon, Search01Icon, TriangleAlertIcon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
+import { Download01Icon, Edit03Icon, RotateCcwIcon, Search01Icon, Undo02Icon, Upload01Icon } from '@hugeicons/core-free-icons'
 import { useDialogStore } from '@/store/dialog-store'
 import { useKeymapStore } from '@/store/keymap-store'
-import { useSettingsStore } from '@/store/settings-store'
+import { useSettingsStore, DEFAULT_SEQUENCE_TIMEOUT_MS } from '@/store/settings-store'
 import { useToast } from '@/components/toast-provider'
 import { useRebind } from '@/lib/keybinding-rebind'
 import { useKeymapPorting } from './keymap-import'
@@ -17,6 +17,7 @@ import {
   Kbd,
   KbdGroup,
   Button,
+  Switch,
   Select,
   SelectContent,
   SelectGroup,
@@ -55,7 +56,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
         <Button variant="ghost" size="icon-sm" onClick={rebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
           <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
         </Button>
-        <div className="bg-background/40 rounded border border-border/40">
+        <div className="bg-muted rounded">
           <ChordView binding={binding} />
         </div>
         {overridden && (
@@ -73,7 +74,7 @@ function KeybindingGroupSection({ group, overriddenIds }: { group: KeybindingGro
   return (
     <div className="space-y-1">
       <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider px-1">{group.label}</h3>
-      <div className="bg-background border border-border rounded-xl divide-y divide-border overflow-hidden">
+      <div className="bg-muted rounded-xl divide-y divide-border overflow-hidden">
         {group.bindings.map((binding, i) => (
           <div key={i} className="px-3">
             <KeybindingRow binding={binding} overridden={overriddenIds.has(binding.id)} />
@@ -94,6 +95,8 @@ export function KeybindingsSettings() {
   const profile = useKeymapStore(s => s.profile)
   const setProfile = useKeymapStore(s => s.setProfile)
   const leaderHintMode = useSettingsStore(s => s.leaderHintMode)
+  const sequenceTimeoutMs = useSettingsStore(s => s.sequenceTimeoutMs)
+  const noSequenceLimit = sequenceTimeoutMs <= 0
   const resetAll = useKeymapStore(s => s.resetAll)
   const showConfirm = useDialogStore(s => s.showConfirm)
   const { showToast } = useToast()
@@ -167,13 +170,13 @@ export function KeybindingsSettings() {
 
   const actions = (
     <>
-      <Button variant="ghost" size="sm" onClick={exportKeymap} className="gap-1.5 text-[11px]">
+      <Button variant="ghost" onClick={exportKeymap} className="gap-1.5">
         <Icon icon={Download01Icon} size="md" /> Export
       </Button>
-      <Button variant="ghost" size="sm" onClick={importKeymap} className="gap-1.5 text-[11px]">
+      <Button variant="ghost" onClick={importKeymap} className="gap-1.5">
         <Icon icon={Upload01Icon} size="md" /> Import
       </Button>
-      <Button variant="ghost" size="sm" onClick={handleResetAll} disabled={!hasOverrides} className="gap-1.5 text-[11px]">
+      <Button variant="ghost" onClick={handleResetAll} disabled={!hasOverrides} className="gap-1.5">
         <Icon icon={Undo02Icon} size="md" /> Reset all
       </Button>
       <div className="w-40" data-dialog-item="settings-keybindings-filter">
@@ -184,7 +187,6 @@ export function KeybindingsSettings() {
           placeholder="Filter keybindings..."
           startAddon={<Icon icon={Search01Icon} size="md" />}
           endAddon={<Kbd>⌘F</Kbd>}
-          className="h-7 text-[11px] md:text-[11px]"
         />
       </div>
     </>
@@ -233,11 +235,42 @@ export function KeybindingsSettings() {
             </SelectContent>
           </Select>
         </DialogRow>
+        <DialogSeparator />
+        <DialogRow
+          label="Sequence Timeout"
+          itemId="settings-keybindings-sequence-timeout"
+          description="How long a pending key sequence waits for the next key. Turn on No limit to keep it open until you press Escape."
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] text-muted-foreground">No limit</span>
+            <Switch
+              checked={noSequenceLimit}
+              onCheckedChange={(checked) =>
+                useSettingsStore.getState().setSequenceTimeoutMs(checked ? 0 : DEFAULT_SEQUENCE_TIMEOUT_MS)
+              }
+            />
+            <Input
+              type="number"
+              min={0}
+              step={50}
+              disabled={noSequenceLimit}
+              value={noSequenceLimit ? '' : sequenceTimeoutMs}
+              placeholder="No limit"
+              aria-label="Sequence timeout in milliseconds"
+              onChange={(e) => {
+                if (e.target.value === '') return
+                const value = Number(e.target.value)
+                if (Number.isFinite(value)) useSettingsStore.getState().setSequenceTimeoutMs(value)
+              }}
+              className="w-24"
+            />
+            <span className="text-[11px] text-muted-foreground">ms</span>
+          </div>
+        </DialogRow>
       </div>
       {conflicts.length > 0 && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
-          <h3 className="flex items-center gap-1.5 text-[11px] font-semibold text-red-700 dark:text-red-400 mb-1.5">
-            <Icon icon={TriangleAlertIcon} size="md" />
+        <div className="rounded-xl bg-red-500/5 p-3">
+          <h3 className="text-[11px] font-semibold text-red-700 dark:text-red-400 mb-1.5">
             {conflicts.length} conflicting shortcut{conflicts.length === 1 ? '' : 's'}
           </h3>
           <ul className="space-y-1">
@@ -250,7 +283,7 @@ export function KeybindingsSettings() {
                   <span className="text-muted-foreground">clashes with</span>
                   <span className="text-foreground">{b}</span>
                   <span className="text-muted-foreground">on</span>
-                  <div className="bg-background/60 px-1.5 py-0.5 rounded border border-border/40">
+                  <div className="bg-muted px-1.5 py-0.5 rounded">
                     <KbdGroup>
                       {c.keys.map((chord, j) => (
                         <Kbd key={j}>{formatChord(chord).join('')}</Kbd>

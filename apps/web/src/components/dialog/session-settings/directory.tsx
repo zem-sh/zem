@@ -206,8 +206,8 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
         </span>
       </DialogRow>
 
-      <div className="p-2  bg-background rounded-2xl" data-dialog-item="session-directory-search">
-        <span className="text-[10px] uppercase text-muted-foreground">Search or type a path</span>
+      <div className="rounded-lg bg-muted p-2" data-dialog-item="session-directory-search">
+        <span className="mb-1 block px-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Search or type a path</span>
         <div ref={inputContainerRef}>
           <Input
             value={searchQuery || selectedPath || ''}
@@ -218,6 +218,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
             endAddon={
               (searchQuery || selectedPath) && (
                 <button
+                  type="button"
                   onClick={handleClearSelection}
                   className="text-muted-foreground hover:text-foreground"
                 >
@@ -233,7 +234,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
         <div
           ref={dirDropdownRef}
           style={dropdownStyle}
-          className="bg-popover border border-border rounded-lg shadow-lg h-48 overflow-hidden"
+          className="bg-popover rounded-lg shadow-md ring-1 ring-foreground/10 h-48 overflow-hidden"
           onMouseDown={(e) => e.preventDefault()}
         >
           {isSearching ? (

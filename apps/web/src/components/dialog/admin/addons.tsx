@@ -171,7 +171,7 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
                     value={installSource}
                     onChange={(e) => setInstallSource(e.target.value)}
                     placeholder="owner/repo or /path/to/manifest.toml"
-                    className="h-8 text-xs"
+                    className="text-xs"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleInstall()
                     }}
@@ -353,9 +353,9 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
       <Accordion
         open={expanded}
         onOpenChange={onToggle}
-        className="bg-card rounded-2xl border border-border"
+        className="rounded-lg bg-muted"
         title={
-          <div className="flex items-center gap-3 w-full px-3 py-1 text-left hover:bg-accent/50 transition-colors rounded-xl">
+          <div className="flex items-center gap-3 w-full px-3 py-1 text-left hover:bg-accent/50 transition-colors rounded-lg">
             <Icon
               icon={ChevronRightIcon}
               className={cn(
@@ -366,7 +366,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-foreground">{addon.name}</span>
-                <span className="text-[10px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-md">{addon.version}</span>
+                <span className="rounded-md bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">{addon.version}</span>
               </div>
               <div className="flex items-center gap-2 mt-0.5">
                 <span className="text-[11px] text-muted-foreground font-mono">{addon.id}</span>
@@ -421,7 +421,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
           </div>
         }
       >
-        <div className="border-t border-border/40 bg-secondary rounded-2xl m-1 p-3 space-y-3">
+        <div className="m-1 space-y-3 rounded-lg bg-background/40 p-3">
           {expanded && manifestLoading && (
             <div className="text-[11px] text-muted-foreground italic">Loading details...</div>
           )}
@@ -437,11 +437,11 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
               <div className="space-y-2">
                 {manifest.panes.map(pane => (
                   <div key={pane.id} className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-foreground bg-muted/50 px-2 py-1 rounded-md min-w-[60px] text-center">{pane.name}</span>
+                    <span className="text-[11px] font-medium text-foreground bg-background/60 px-2 py-1 rounded-md min-w-[60px] text-center">{pane.name}</span>
                     {paneGroups.has(pane.id) ? (
                       <div className="flex flex-wrap gap-1.5">
                         {paneGroups.get(pane.id)!.map((operation: any) => (
-                          <span key={`${operation.kind}:${operation.name}`} className="text-[11px] font-mono text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">
+                          <span key={`${operation.kind}:${operation.name}`} className="text-[11px] font-mono text-muted-foreground bg-background/60 px-2 py-0.5 rounded">
                             {operation.kind}: {operation.name}
                           </span>
                         ))}
@@ -460,7 +460,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
               <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Events</h3>
               <div className="flex flex-wrap gap-1.5">
                 {manifest.events.map((evt: any, i: number) => (
-                  <span key={i} className="text-[11px] text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">{evt.type}</span>
+                  <span key={i} className="text-[11px] text-muted-foreground bg-background/60 px-2 py-0.5 rounded">{evt.type}</span>
                 ))}
               </div>
             </div>
@@ -471,7 +471,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
               <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Collections</h3>
               <div className="flex flex-wrap gap-1.5">
                 {manifest.collections.map((col: any) => (
-                  <span key={col.id} className="text-[11px] text-muted-foreground bg-muted/30 px-2 py-0.5 rounded">{col.name}</span>
+                  <span key={col.id} className="text-[11px] text-muted-foreground bg-background/60 px-2 py-0.5 rounded">{col.name}</span>
                 ))}
               </div>
             </div>
@@ -595,7 +595,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
           <p className="text-[10px] text-muted-foreground">{field.description}</p>
         )}
         <Select value={String(displayValue)} onValueChange={onChange} disabled={disabled}>
-          <SelectTrigger className="h-8 text-xs">
+          <SelectTrigger className="text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -622,7 +622,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
             type="number"
             value={displayValue}
             onChange={(e) => onChange(e.target.value)}
-            className="h-8 text-xs pr-8"
+            className="text-xs pr-8"
             disabled={disabled}
           />
           {unit && (
@@ -663,7 +663,7 @@ function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonCo
         type="text"
         value={displayValue}
         onChange={(e) => onChange(e.target.value)}
-        className="h-8 text-xs"
+        className="text-xs"
         disabled={disabled}
       />
     </div>

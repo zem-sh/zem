@@ -63,7 +63,7 @@ function DateTimePicker({ value, onChange }: { value: string; onChange: (value: 
   return (
     <div className="flex min-w-0 gap-2">
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button type="button" variant="outline" className="h-7 min-w-0 flex-1 justify-start gap-2 px-2 text-xs font-normal" />}>
+        <PopoverTrigger render={<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 justify-start gap-2 px-2.5 text-xs font-normal" />}>
           <Icon icon={CalendarDaysIcon} size="md" className="text-muted-foreground" />
           {format(date, 'PPP')}
         </PopoverTrigger>
@@ -71,7 +71,7 @@ function DateTimePicker({ value, onChange }: { value: string; onChange: (value: 
           <Calendar mode="single" selected={date} onSelect={day => { if (day) { setDateTime(day); setOpen(false) } }} />
         </PopoverContent>
       </Popover>
-      <Input type="time" className="h-7 w-24 shrink-0 px-2 text-xs" value={time} onChange={event => setDateTime(date, event.target.value)} />
+      <Input type="time" className="w-24 shrink-0 px-2 text-xs" value={time} onChange={event => setDateTime(date, event.target.value)} />
     </div>
   )
 }
@@ -121,18 +121,18 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
         loading={loading}
         actions={<Button onClick={openAdd} variant="outline">Add Task</Button>}
       >
-        <div className="overflow-hidden rounded-lg border border-border bg-card">
-          <div className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] gap-3 border-b border-border bg-muted/40 px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="overflow-hidden rounded-lg bg-muted">
+          <div className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] gap-3 border-b border-border/60 px-4 py-2.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
             <span>Name</span><span>Script</span><span>Depends on</span><span>Schedule</span><span />
           </div>
           {tasks.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
               <p className="text-sm font-medium">No tasks yet</p>
               <p className="text-xs text-muted-foreground">Add a Bash script you can run for this session.</p>
-              <Button variant="outline" size="sm" onClick={openAdd} className="mt-1 gap-1.5"><Icon icon={PlusIcon} /> Add Task</Button>
+              <Button variant="outline" onClick={openAdd} className="mt-1 gap-1.5"><Icon icon={PlusIcon} /> Add Task</Button>
             </div>
           ) : tasks.map((item, idx) => (
-            <div key={`${item.name}-${idx}`} data-dialog-item={`session-task:${item.name}`} className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+            <div key={`${item.name}-${idx}`} data-dialog-item={`session-task:${item.name}`} className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] items-center gap-3 border-b border-border/60 last:border-0 px-4 py-3">
               <span className="truncate font-mono text-xs">{item.name || 'Unnamed task'}</span>
               <span className="truncate font-mono text-xs text-muted-foreground" title={item.script}>{item.script.split('\n')[0]}</span>
               <span className="truncate text-xs text-muted-foreground" title={item.depends.join(', ')}>{item.depends.length ? item.depends.join(', ') : '—'}</span>
@@ -237,7 +237,7 @@ export function TaskEditorDialog({
             <FieldLabel>Dependencies (optional)</FieldLabel>
             <Input value={task.depends.join(', ')} onChange={event => setTask(current => ({ ...current, depends: event.target.value.split(',').map(name => name.trim()).filter(Boolean) }))} placeholder="e.g. install, test" />
           </Field>
-          <div className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-2">
+          <div className="grid gap-3 rounded-lg bg-muted p-3 sm:grid-cols-2">
             <Field>
               <FieldLabel>Schedule</FieldLabel>
               <Select value={task.schedule.type} onValueChange={value => {

@@ -56,7 +56,7 @@ function BindingTags({ binding }: { binding: Binding }) {
       {tags.map(tag => (
         <span
           key={tag}
-          className="shrink-0 rounded border border-border/60 px-1 text-[9px] font-medium uppercase tracking-wide text-muted-foreground"
+          className="shrink-0 rounded bg-muted px-1 text-[9px] font-medium uppercase tracking-wide text-muted-foreground"
         >
           {tag}
         </span>
@@ -81,7 +81,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
       >
         <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
       </Button>
-      <div className={overridden ? 'rounded border border-primary/40 bg-background/40' : 'rounded border border-border/40 bg-background/40'}>
+      <div className={overridden ? 'rounded bg-primary/10 ring-1 ring-primary/40' : 'rounded bg-muted'}>
         <ChordView binding={binding} />
       </div>
       {overridden && (
@@ -114,7 +114,7 @@ function KeybindingGroupCard({
         <h3 className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</h3>
         <span className="text-[10px] text-muted-foreground tabular-nums">{bindings.length}</span>
       </div>
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+      <div className="divide-y divide-border overflow-hidden rounded-xl bg-muted">
         {bindings.map(binding => (
           <KeybindingRow key={binding.id} binding={binding} overridden={overriddenIds.has(binding.id)} />
         ))}
@@ -364,7 +364,7 @@ export function KeybindingsHelp({
               aria-label="Filter keybindings"
               startAddon={<Icon icon={Search01Icon} size="md" />}
               endAddon={<Kbd>⌘F</Kbd>}
-              className="h-9 text-sm"
+              className="text-sm"
             />
           </div>
         </div>

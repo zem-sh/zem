@@ -57,8 +57,8 @@ function SessionColorPicker({
       onValueChange={onChange}
       defaultFormat="hex"
     >
-      <ColorPickerTrigger>
-        <span className="flex items-center gap-2 px-3">
+      <ColorPickerTrigger className="w-45 justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
+        <span className="flex items-center gap-2">
           <span
             className={cn(
               'size-4 rounded border border-border',
@@ -139,14 +139,12 @@ export function AppearanceTab({ sessionId, currentColor, onColorChange }: Appear
           <SessionColorPicker value={color} onChange={setColor} />
           <Button
             variant={color === null ? 'secondary' : 'ghost'}
-            size="sm"
             onClick={() => setColor(null)}
           >
             Default
           </Button>
           <Button
             variant={color === TRANSPARENT ? 'secondary' : 'ghost'}
-            size="sm"
             onClick={() => setColor(TRANSPARENT)}
           >
             Transparent

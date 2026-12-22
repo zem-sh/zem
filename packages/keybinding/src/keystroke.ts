@@ -38,6 +38,16 @@ export function canonicalizeChord(c: KeyChord): KeyChord {
     shift = false
   }
 
+  // A standalone modifier key is its own key; the matching modifier flag on
+  // the event (e.g. ControlLeft has ctrlKey=true) is not part of the chord.
+  const modifierFlag = STANDALONE_MODIFIER_FLAGS[key]
+  if (modifierFlag) {
+    if (modifierFlag === "ctrl") c = { ...c, ctrl: false }
+    if (modifierFlag === "meta") c = { ...c, meta: false }
+    if (modifierFlag === "alt") c = { ...c, alt: false }
+    if (modifierFlag === "shift") shift = false
+  }
+
   const out: KeyChord = { key }
   if (c.ctrl) out.ctrl = true
   if (c.meta) out.meta = true
@@ -51,7 +61,10 @@ export function canonicalizeSeq(s: KeySeq): KeySeq {
 }
 
 export function eventToChord(e: KeyboardEvent): KeyChord {
-  const chord: KeyChord = { key: e.key.toLowerCase() }
+  const rawKey = e.key.toLowerCase()
+  const modifierKey = MODIFIER_KEY_ALIASES[rawKey]
+  if (modifierKey) return { key: modifierKey }
+  const chord: KeyChord = { key: rawKey }
   if (e.ctrlKey) chord.ctrl = true
   if (e.metaKey) chord.meta = true
   if (e.altKey) chord.alt = true
@@ -87,6 +100,52 @@ const MOD_ALIASES: Record<string, "ctrl" | "meta" | "alt" | "shift"> = {
   shift: "shift",
 }
 
+/** KeyboardEvent.key values for modifier keys, mapped to their canonical key. */
+const MODIFIER_KEY_ALIASES: Record<string, string> = {
+  control: "control",
+  alt: "alt",
+  option: "alt",
+  shift: "shift",
+  meta: "meta",
+  command: "meta",
+  super: "meta",
+  win: "meta",
+  os: "meta",
+  fn: "fn",
+  capslock: "capslock",
+}
+
+/** A lone modifier token names the modifier key itself, not a modifier flag. */
+const LONE_MODIFIER_KEYS: Record<string, string> = {
+  ctrl: "control",
+  control: "control",
+  alt: "alt",
+  opt: "alt",
+  option: "alt",
+  shift: "shift",
+  cmd: "meta",
+  command: "meta",
+  meta: "meta",
+  super: "meta",
+  win: "meta",
+  fn: "fn",
+  capslock: "capslock",
+}
+
+const STANDALONE_MODIFIER_FLAGS: Record<string, "ctrl" | "meta" | "alt" | "shift" | undefined> = {
+  control: "ctrl",
+  meta: "meta",
+  alt: "alt",
+  shift: "shift",
+}
+
+/** The modifier flag a standalone modifier key sets on other key events. */
+export function standaloneModifierFlag(
+  key: string,
+): "ctrl" | "meta" | "alt" | "shift" | undefined {
+  return STANDALONE_MODIFIER_FLAGS[key]
+}
+
 const SPECIAL_KEYS: Record<string, string> = {
   space: " ",
   plus: "+", // '+' is the modifier separator, so it can only be named
@@ -111,6 +170,14 @@ function tokenizeSeq(spec: string): string[][] {
 }
 
 export function parseChord(group: string[], opts: ParseOptions = {}): KeyChord[] {
+  // A group containing a single modifier token is that modifier key itself
+  // ("ctrl" => the Control key, "cmd" => Meta), so standalone modifiers survive
+  // the round-trip through chordToSpec and hand-edited leader specs.
+  if (group.length === 1) {
+    const modifierKey = LONE_MODIFIER_KEYS[group[0]!.toLowerCase()]
+    if (modifierKey) return [canonicalizeChord({ key: modifierKey })]
+  }
+
   // Returns possibly multiple chords when this token is <leader> (expands).
   // <leader> may appear as its own single-token group; if it's mixed with mods
   // (e.g. "cmd+<leader>") we attach the mods to the first leader chord.
@@ -259,6 +326,11 @@ export function isMacPlatform(): boolean {
 
 export function formatChord(c: KeyChord, opts: FormatOptions = {}): string[] {
   const mac = opts.mac ?? isMacPlatform()
+  // A standalone modifier key has no other key after it.
+  if (c.key === "control" && !c.ctrl && !c.meta && !c.alt && !c.shift) return [mac ? "⌃" : "Ctrl"]
+  if (c.key === "meta" && !c.ctrl && !c.meta && !c.alt && !c.shift) return [mac ? "⌘" : "Super"]
+  if (c.key === "alt" && !c.ctrl && !c.meta && !c.alt && !c.shift) return [mac ? "⌥" : "Alt"]
+  if (c.key === "shift" && !c.ctrl && !c.meta && !c.alt && !c.shift) return ["⇧"]
   const parts: string[] = []
   if (c.ctrl) parts.push(mac ? "⌃" : "Ctrl")
   if (c.meta) parts.push(mac ? "⌘" : "Super")
@@ -288,6 +360,8 @@ export function prettyKey(key: string): string {
     case "end": return "End"
     case "pageup": return "PgUp"
     case "pagedown": return "PgDn"
+    case "capslock": return "Caps Lock"
+    case "fn": return "Fn"
     default: {
       // capitalize single letters, leave symbols alone
       if (key.length === 1 && /[a-z]/.test(key)) return key.toUpperCase()
@@ -300,9 +374,7 @@ export function prettyKey(key: string): string {
 // We ignore lone modifier events so they don't start/abort sequence buffers
 // noisily.
 
-const MODIFIER_KEYS = new Set([
-  "control", "alt", "shift", "meta", "command", "fn", "capslock",
-])
+const MODIFIER_KEYS = new Set(Object.keys(MODIFIER_KEY_ALIASES))
 
 export function isStandaloneModifier(e: KeyboardEvent): boolean {
   return MODIFIER_KEYS.has(e.key.toLowerCase())

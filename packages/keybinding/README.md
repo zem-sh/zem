@@ -54,7 +54,7 @@ registry.setOverrides(config.keymap)                   // the whole set, as conf
 
 - **Registry** — `register()`, `unregister()`, `unregisterByPrefix()`, `get()`, `all()`, `scope()`, `peekScope()`, `forgetScope()`, `subscribe()`, `snapshot()`
 - **Overrides** — `setOverride()`, `clearOverride()`, `setOverrides()`
-- **Engine** — `attach()`, `handle()`, `setActiveScopes()`, `pushScope()` / `popScope()`, `setLeader()`, `setFocusedPane()`, `suspend()` / `resume()`, `subscribeBuffer()`, `subscribeActiveScopes()`, `subscribeTransientExit()`, `subscribeUnknownSequence()`, `exitTransientModes()`, `pendingBuffer()`, `nextChords()`, `nextBindings()`
+- **Engine** — `attach()`, `handle()`, `setActiveScopes()`, `pushScope()` / `popScope()`, `setLeader()`, `setSequenceTimeout()`, `setFocusedPane()`, `suspend()` / `resume()`, `subscribeBuffer()`, `subscribeActiveScopes()`, `subscribeTransientExit()`, `subscribeUnknownSequence()`, `exitTransientModes()`, `pendingBuffer()`, `nextChords()`, `nextBindings()`
 - **Chords** — `parseSpec`, `parseChord`, `eventToChord`, `chordEquals`, `seqEquals`, `formatChord`, `formatSeq`, `prettyKey`, `isStandaloneModifier`, `chordToSpec`, `seqToSpec`
 - **Conflicts** — `findSequenceConflicts()`, `describeConflicts()` — what a rebind would collide with, including the prefix clashes the engine resolves by waiting
 - **React** — `useBinding`, `useRegistrySnapshot`, `useActiveScopes`, `usePendingSequence`, `useFocusedPaneSync`

@@ -5,6 +5,9 @@ export const EASE_DRAWER = [0.32, 0.72, 0, 1] as const;
 /** CSS string form of EASE_OUT for inline style transitions. */
 export const EASE_OUT_CSS = "cubic-bezier(0.16, 1, 0.3, 1)";
 
+/** Smooth glide for slider thumbs and fills — critically damped, no overshoot. */
+export const SPRING_GLIDE = { stiffness: 700, damping: 50, mass: 0.5 } as const;
+
 /** Press feedback on buttons and other tappable surfaces. */
 export const SPRING_PRESS = {
   type: "spring",

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import "./zem-loader.css";
 
@@ -31,24 +31,49 @@ const GLYPH_DOT_STYLE: CSSProperties = {
   background: "var(--muted)"
 };
 
+const ACTIVE_DOT_STYLE: CSSProperties = {
+  ...SIDE_DOT_STYLE,
+  background: "var(--foreground)"
+};
+
 interface ZemDotGlyphProps {
   className?: string;
 }
 
 /** Static dot-matrix "Z" in muted tone with black side dots and an inset shadow. */
 export function ZemDotGlyph({ className }: ZemDotGlyphProps) {
+  const [activeDot, setActiveDot] = useState<number | null>(null);
+
   return (
     <div
-      role="img"
+      role="group"
       aria-label="Zem"
       className={`grid shrink-0 select-none ${className ?? ""}`}
       style={{ gridTemplateColumns: `repeat(3, ${DOT_SIZE}px)`, gap: DOT_GAP }}
     >
       {Z_DOTS.map((tone, index) => (
-        <span
+        <button
           key={index}
-          aria-hidden="true"
-          style={tone === "glyph" ? GLYPH_DOT_STYLE : SIDE_DOT_STYLE}
+          type="button"
+          aria-label={`Dot ${index + 1}`}
+          aria-pressed={activeDot === index}
+          onPointerDown={() => setActiveDot(index)}
+          onPointerUp={() => setActiveDot(prev => (prev === index ? null : prev))}
+          onPointerLeave={() => setActiveDot(prev => (prev === index ? null : prev))}
+          onPointerCancel={() => setActiveDot(prev => (prev === index ? null : prev))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') setActiveDot(index)
+          }}
+          onKeyUp={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') setActiveDot(prev => (prev === index ? null : prev))
+          }}
+          onBlur={() => setActiveDot(prev => (prev === index ? null : prev))}
+          className="border-0 p-0 transition-[background-color] duration-100 ease-out"
+          style={
+            activeDot === index
+              ? ACTIVE_DOT_STYLE
+              : tone === "glyph" ? GLYPH_DOT_STYLE : SIDE_DOT_STYLE
+          }
         />
       ))}
     </div>

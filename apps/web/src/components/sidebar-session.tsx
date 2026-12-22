@@ -255,9 +255,9 @@ function showSessionContextMenu(
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)
 }
 
-function showPaneContextMenu(
+export function showPaneContextMenu(
   e: React.MouseEvent,
-  wsIdx: number,
+  sessionId: number,
   paneId: number,
   paneKind: string,
   treeWs: TreeSession | undefined,
@@ -267,7 +267,7 @@ function showPaneContextMenu(
   e.stopPropagation()
 
   const s = useLayoutStore.getState()
-  const session = s.sessions[wsIdx]
+  const session = s.sessions.find(sess => sess.id === sessionId)
   if (!session) return
 
   const allPanes = paneRegistry.getAll()
@@ -336,9 +336,15 @@ function showPaneContextMenu(
     {
       type: 'item' as const, label: 'Duplicate', onClick: () => clonePane(paneId).catch(() => { }),
     },
-    {
-      type: 'item' as const, label: 'Pin to Sidebar', onClick: () => togglePanePinned(paneId, true).catch(() => { }),
-    },
+    (() => {
+      const treePane = treeWs?.tabs.flatMap(t => t.tiles.flatMap(tile => tile.panes)).find(p => p.id === paneId)
+      const isPinned = treePane?.pinned ?? false
+      return {
+        type: 'item' as const,
+        label: isPinned ? 'Unpin from Sidebar' : 'Pin to Sidebar',
+        onClick: () => togglePanePinned(paneId, !isPinned).catch(() => { }),
+      }
+    })(),
     {
       type: 'item' as const, label: 'Save as Preset…', onClick: async () => {
         const focusedTab = treeWs?.tabs.find(t => t.id === treeWs.focusedTabId) ?? treeWs?.tabs[0]
@@ -778,7 +784,7 @@ export function SessionsBody({
         {sessions.length === 0 ? (
           <div className="flex flex-col items-center gap-4 px-4 py-10 text-center">
             <p className="text-xs text-muted-foreground">No sessions yet</p>
-            <Button variant="outline" size="sm" onClick={() => setCreateDialogOpen(true)}>
+            <Button variant="secondary" onClick={() => setCreateDialogOpen(true)}>
               <Icon icon={PlusIcon} size="md" />
               New Session
             </Button>
@@ -817,7 +823,7 @@ export function SessionsBody({
                       }}
                       onPaneContextMenu={(e, wsIdx, paneId, paneKind, tileId) => {
                         const treeWs = sessions[wsIdx]
-                        showPaneContextMenu(e, wsIdx, paneId, paneKind, treeWs, tileId)
+                        showPaneContextMenu(e, treeWs?.id ?? treeSession.id, paneId, paneKind, treeWs, tileId)
                       }}
                       onOpenSettings={(wsId, wsName) => {
                         setSettingsDialog({ open: true, wsId, wsName })

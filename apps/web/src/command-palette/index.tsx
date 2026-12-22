@@ -10,7 +10,8 @@ import {
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { usePaletteRecencyStore } from '@/store/palette-recency-store'
-import { AutocompleteStatus, Kbd, useRestorePaneFocus } from '@zem-sh/ui'
+import { AutocompleteStatus, Icon, Kbd, useRestorePaneFocus } from '@zem-sh/ui'
+import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { AdminDialog } from '@/components/dialog/admin-dialog'
 import { PaneLaunchDialog } from '@/components/dialog/pane-launch-dialog'
 import { SessionSettingsDialog, SessionToolsDialog } from '@/components/dialog'
@@ -40,9 +41,71 @@ import { PaletteHud } from './hud'
 import { useEngineSuspension, useToggleChord } from './keys'
 import { PaletteList, buildPaletteRows } from './list'
 import type { PaletteDeps } from './types'
+import { cn } from '@/lib/utils'
 
 /** Shown while the query is empty, and again when nothing matches. */
-const SCOPE_HINTS = '> actions · @ panes · # sessions · = settings'
+const SCOPE_HINTS = [
+  { prefix: '>', label: 'Actions' },
+  { prefix: '@', label: 'Panes' },
+  { prefix: '#', label: 'Sessions' },
+  { prefix: '=', label: 'Settings' },
+] as const
+
+function ScopeHints({
+  onSelect,
+  className,
+}: {
+  onSelect: (prefix: string) => void
+  className?: string
+}) {
+  return (
+    <div className={cn('flex items-center gap-0.5', className)}>
+      {SCOPE_HINTS.map((hint) => (
+        <button
+          key={hint.prefix}
+          type="button"
+          className="flex h-5 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
+          title={`Search ${hint.label.toLowerCase()}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onSelect(hint.prefix)}
+        >
+          <span className="font-mono text-[10px] text-muted-foreground/60">{hint.prefix}</span>
+          <span>{hint.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function FooterHint({
+  groups,
+  label,
+  className,
+}: {
+  groups: readonly (readonly string[])[]
+  label: string
+  className?: string
+}) {
+  return (
+    <span className={cn('flex shrink-0 items-center gap-1', className)}>
+      <span className="flex items-center gap-2">
+        {groups.map((keys, index) => (
+          <span key={index} className="flex items-center gap-0.5">
+            {keys.map((key) => (
+              <Kbd
+                key={key}
+                className="h-[18px] min-w-[18px] rounded-md px-1 text-[9px] text-muted-foreground"
+              >
+                {key}
+              </Kbd>
+            ))}
+          </span>
+        ))}
+      </span>
+      <span className="text-[10px] text-muted-foreground/80">{label}</span>
+    </span>
+  )
+}
 
 export function CommandPalette() {
   const open = useCommandPaletteStore((s) => s.open)
@@ -211,6 +274,10 @@ function CommandPaletteContent({
   const total = engineGroups?.total ?? shown
   const hidden = engineGroups?.hidden ?? 0
   const trimmedQuery = deferredQuery.trim()
+  const queryText =
+    scopePrefix !== null && trimmedQuery.startsWith(scopePrefix)
+      ? trimmedQuery.slice(scopePrefix.length).trim()
+      : trimmedQuery
 
   // The virtualized list needs the flat row order for the root's `items`.
   const rowModel = useMemo(() => buildPaletteRows(groups), [groups])
@@ -222,7 +289,11 @@ function CommandPaletteContent({
   const togglePin = usePaletteRecencyStore((s) => s.togglePin)
 
   const clearScope = useCallback(() => {
-    setQuery((current) => current.trimStart().slice(1))
+    setQuery((current) => current.trimStart().slice(1).trimStart())
+    inputRef.current?.focus()
+  }, [])
+  const applyScope = useCallback((prefix: string) => {
+    setQuery(`${prefix} `)
     inputRef.current?.focus()
   }, [])
 
@@ -298,50 +369,70 @@ function CommandPaletteContent({
             `relative` is required: the popup paints an absolutely positioned
             backdrop layer over its in-flow children, so an unpositioned row is
             laid out but never visible. */}
-        <div className="relative mb-1.5 flex h-5 shrink-0 items-center justify-between gap-2 overflow-hidden px-3 text-xs text-muted-foreground">
+        <div className="relative flex h-6 shrink-0 items-center justify-between gap-2 overflow-hidden px-3 text-[11px] text-muted-foreground">
           {scope !== null ? (
             <button
               type="button"
-              className="flex h-5 items-center gap-1 rounded bg-accent px-1.5 text-accent-foreground"
+              className="flex h-5 items-center gap-1.5 rounded-md bg-foreground/[0.06] px-1.5 text-foreground transition-colors outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring"
               onMouseDown={(e) => e.preventDefault()}
               onClick={clearScope}
               title="Clear scope"
             >
-              <span className="font-mono">{scopePrefix}</span>
-              <span>{scope}</span>
+              <span className="font-mono text-muted-foreground">{scopePrefix}</span>
+              <span className="capitalize">{scope}</span>
+              <Icon icon={Cancel01Icon} size="xs" className="text-muted-foreground" />
             </button>
           ) : searching ? (
             <span />
           ) : (
-            <span>{SCOPE_HINTS}</span>
+            <div className="flex min-w-0 items-center gap-1">
+              <span className="mr-1 text-[10px] font-medium tracking-wider text-muted-foreground/60 uppercase">
+                Jump to
+              </span>
+              <ScopeHints onSelect={applyScope} />
+            </div>
           )}
           {(searching || hidden > 0) && (
-            <span className="tabular-nums">
-              {shown}/{total}
+            <span className="shrink-0 text-[10px] text-muted-foreground/70 tabular-nums">
+              {hidden > 0 ? `${shown} of ${total}` : `${shown} result${shown === 1 ? '' : 's'}`}
             </span>
           )}
         </div>
-        <CommandPanel className="border-border bg-secondary p-0">
-          <CommandList className="p-0">
+        <CommandPanel>
+          <CommandList>
             {groups.length === 0 ? (
               <CommandEmpty>
-                <div className="flex flex-col items-center gap-1.5 py-8 text-center text-sm text-muted-foreground">
-                  <span>
-                    {trimmedQuery
-                      ? `No matches for “${trimmedQuery}”.`
-                      : 'No commands available.'}
-                  </span>
+                <div className="flex flex-col items-center gap-3 py-10 text-center text-muted-foreground">
+                  <div className="flex size-10 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground/80">
+                    <Icon icon={Search01Icon} size="xl" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-sm text-foreground/80">
+                      {queryText
+                        ? `No matches for “${queryText}”.`
+                        : scope !== null
+                          ? `No ${scope} available.`
+                          : 'No commands available.'}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground/70">
+                      {queryText
+                        ? 'Try a different search or scope.'
+                        : scope !== null
+                          ? `Clear the ${scope} scope to search everything.`
+                          : 'Open a session to see its commands here.'}
+                    </span>
+                  </div>
                   {scope !== null ? (
                     <button
                       type="button"
-                      className="rounded bg-accent px-1.5 py-0.5 text-accent-foreground text-xs"
+                      className="rounded-md bg-foreground/[0.06] px-2 py-1 text-[11px] text-foreground transition-colors outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={clearScope}
                     >
                       Clear the {scope} scope
                     </button>
                   ) : (
-                    <span className="text-xs">{SCOPE_HINTS}</span>
+                    <ScopeHints onSelect={applyScope} />
                   )}
                 </div>
               </CommandEmpty>
@@ -374,18 +465,20 @@ function CommandPaletteContent({
             its own height instead of being clipped away with the panel. */}
         <div
           data-slot="command-footer"
-          className="relative flex shrink-0 items-center justify-between gap-2 border-t border-border bg-secondary px-3 py-2 text-xs text-muted-foreground"
+          className="relative flex shrink-0 items-center justify-between gap-3 border-t border-border bg-secondary px-3 py-2 text-muted-foreground"
         >
           {/* Kept mounted even when empty: screen readers announce changes. */}
-          <AutocompleteStatus className="p-0">
+          <AutocompleteStatus className="sr-only p-0">
             {searching || hidden > 0
               ? `${shown} result${shown === 1 ? '' : 's'}${hidden > 0 ? ` · ${hidden} hidden` : ''}`
               : ''}
           </AutocompleteStatus>
-          <span className="min-w-0 truncate">
-            <Kbd>↑</Kbd> <Kbd>↓</Kbd> navigate · <Kbd>Enter</Kbd> run · <Kbd>Ctrl N</Kbd>/
-            <Kbd>Ctrl P</Kbd> next/previous · <Kbd>Ctrl Shift P</Kbd> pin · <Kbd>Esc</Kbd> close
-          </span>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-4" aria-hidden="true">
+            <FooterHint groups={[['↑', 'Ctrl P'], ['↓', 'Ctrl N']]} label="Navigate" />
+            <FooterHint groups={[['Enter']]} label="Run" />
+            <FooterHint groups={[['Ctrl Shift P']]} label="Pin" className="hidden lg:flex" />
+            <FooterHint groups={[['Esc']]} label="Close" />
+          </div>
         </div>
       </Command>
     </CommandDialogPopup>

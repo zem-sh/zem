@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import {
   createIndex,
@@ -11,6 +11,7 @@ import { LoadingIndicator } from '@/components/loading-indicator'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { TrafficLights } from '@/components/traffic-lights'
 import { cn } from '@/lib/utils'
+import { revealInHorizontalStrip, scrollHorizontalStripOnWheel } from '@/lib/scroll-strip'
 import { Icon, IconProps, Dialog, DialogContent, DialogTitle, Input } from '@zem-sh/ui'
 
 export interface DialogNavItem {
@@ -47,6 +48,7 @@ interface DialogLayoutProps {
   /** Every setting across the dialog's tabs, for the sidebar search. */
   searchItems?: readonly DialogSearchItem[]
   searchPlaceholder?: string
+  className?: string
   children: React.ReactNode
 }
 
@@ -91,10 +93,12 @@ export function DialogLayout({
   loading,
   searchItems,
   searchPlaceholder,
+  className,
   children,
 }: DialogLayoutProps) {
   const isMobile = useIsMobile()
   const contentRef = useRef<HTMLDivElement>(null)
+  const sectionNavRef = useRef<HTMLElement>(null)
   const activeResultRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -234,6 +238,30 @@ export function DialogLayout({
     activeResultRef.current?.scrollIntoView({ block: 'nearest' })
   }, [activeKey])
 
+  // Keep the active section visible in the mobile tab strip, including when it
+  // changes via search, a saved tab, or the dialog reopening.
+  useLayoutEffect(() => {
+    const nav = sectionNavRef.current
+    if (isMobile && !searching) {
+      revealInHorizontalStrip(nav, nav?.querySelector<HTMLElement>('[aria-current="page"]') ?? null)
+    }
+  }, [isMobile, searching, activeTab, navItems.length, open])
+
+  useEffect(() => {
+    const nav = sectionNavRef.current
+    if (!isMobile || nav === null) return
+    const onWheel = (event: WheelEvent) => scrollHorizontalStripOnWheel(nav, event)
+    const observer = new ResizeObserver(() => {
+      revealInHorizontalStrip(nav, nav.querySelector<HTMLElement>('[aria-current="page"]'))
+    })
+    observer.observe(nav)
+    nav.addEventListener('wheel', onWheel, { passive: false })
+    return () => {
+      observer.disconnect()
+      nav.removeEventListener('wheel', onWheel)
+    }
+  }, [isMobile, searching, open])
+
   const scrollContentToTop = () => {
     const root = contentRef.current
     if (root === null) return
@@ -303,6 +331,7 @@ export function DialogLayout({
           isMobile
             ? 'flex-col !top-0 !left-0 !h-[var(--app-vh)] !w-[var(--app-vw)] !max-w-none !translate-x-0 !translate-y-0 !rounded-none'
             : 'flex-row sm:max-w-6xl sm:h-[calc(50vh/var(--app-zoom))]',
+          className,
         )}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -403,6 +432,7 @@ export function DialogLayout({
             </nav>
           ) : (
             <nav
+              ref={sectionNavRef}
               aria-label={`${title} sections`}
               className={cn(
                 'flex min-h-0 gap-1 scrollbar-none',

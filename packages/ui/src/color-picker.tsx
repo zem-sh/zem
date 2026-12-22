@@ -768,7 +768,7 @@ function ColorPickerImpl(props: ColorPickerImplProps) {
 function ColorPickerTrigger(
   props: React.ComponentProps<typeof PopoverTrigger>,
 ) {
-  const { disabled, ...triggerProps } = props;
+  const { disabled, className, ...triggerProps } = props;
 
   const context = useColorPickerContext(TRIGGER_NAME);
 
@@ -779,8 +779,15 @@ function ColorPickerTrigger(
   return (
     <PopoverTrigger
       disabled={isDisabled}
-      render={(props: any) => (
-        <TriggerPrimitive variant={"outline"} data-slot="color-picker-trigger" {...triggerProps} {...props} />
+      render={(renderProps: any) => (
+        <TriggerPrimitive
+          variant={"outline"}
+          size={"lg"}
+          data-slot="color-picker-trigger"
+          {...triggerProps}
+          {...renderProps}
+          className={cn("h-10", className, renderProps.className)}
+        />
       )}
     />
   );
@@ -985,7 +992,7 @@ function ColorPickerHueSlider(
       max={360}
       step={1}
       className={cn(
-        "relative flex w-full touch-none select-none items-center",
+        "relative flex h-10 w-full touch-none select-none items-center",
         className,
       )}
       value={[hsv?.h ?? 0]}
@@ -1032,7 +1039,7 @@ function ColorPickerAlphaSlider(
       step={1}
       disabled={context.disabled}
       className={cn(
-        "relative flex w-full touch-none select-none items-center",
+        "relative flex h-10 w-full touch-none select-none items-center",
         className,
       )}
       value={[Math.round((color?.a ?? 1) * 100)]}
@@ -1115,7 +1122,7 @@ function ColorPickerSwatch(props: DivProps) {
 }
 
 function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
-  const { size: sizeProp, children, disabled, ...buttonProps } = props;
+  const { size: sizeProp, children, disabled, className, ...buttonProps } = props;
 
   const context = useColorPickerContext(EYE_DROPPER_NAME);
   const store = useStoreContext(EYE_DROPPER_NAME);
@@ -1147,7 +1154,7 @@ function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
 
   if (!hasEyeDropper) return null;
 
-  const size = sizeProp ?? (children ? "default" : "icon");
+  const size = sizeProp ?? (children ? "lg" : "icon");
 
   return (
     <Button
@@ -1155,6 +1162,7 @@ function ColorPickerEyeDropper(props: React.ComponentProps<typeof Button>) {
       {...buttonProps}
       variant="outline"
       size={size}
+      className={cn(!sizeProp && !children && "size-10", className)}
       onClick={onEyeDropper}
       disabled={isDisabled}
     >
@@ -1193,7 +1201,7 @@ function ColorPickerFormatSelect(props: ColorPickerFormatSelectProps) {
     >
       <SelectTrigger
         data-slot="color-picker-format-select-trigger"
-        size={size ?? "sm"}
+        size={size ?? "default"}
         className={cn(className)}
       >
         <SelectValue />
@@ -1280,7 +1288,7 @@ function ColorPickerInput(props: ColorPickerInputProps) {
 }
 
 const inputGroupItemVariants = cva(
-  "h-8 [-moz-appearance:textfield] focus-visible:z-10 focus-visible:ring-1 [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none",
+  "h-10 [-moz-appearance:textfield] focus-visible:z-10 focus-visible:ring-1 [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none",
   {
     variants: {
       position: {

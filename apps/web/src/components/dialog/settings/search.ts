@@ -374,6 +374,14 @@ const ITEMS: DialogSearchItem[] = [
     targetId: 'settings-keybindings-leader-hints',
   },
   {
+    id: 'settings-keybindings-sequence-timeout',
+    tab: 'keybindings',
+    title: 'Sequence Timeout',
+    description: 'How long a pending key sequence waits for the next key, or no limit',
+    keywords: ['sequence', 'timeout', 'leader', 'delay', 'no limit', 'chord'],
+    targetId: 'settings-keybindings-sequence-timeout',
+  },
+  {
     id: 'settings-keybindings-export',
     tab: 'keybindings',
     title: 'Export keymap',

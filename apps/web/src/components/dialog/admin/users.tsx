@@ -50,14 +50,14 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
             <PopoverHeader>
               <PopoverTitle>Add User</PopoverTitle>
             </PopoverHeader>
-            <div className="p-2">
+            <div className="p-3">
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
                   e.stopPropagation()
                   form.handleSubmit()
                 }}
-                className="space-y-4"
+                className="space-y-3"
               >
                 <Field orientation="vertical">
                   <FieldLabel>Username</FieldLabel>

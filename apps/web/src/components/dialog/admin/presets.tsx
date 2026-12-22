@@ -163,9 +163,9 @@ export function PresetsPanel() {
       {presets.length === 0 ? (
         <p className="text-xs text-muted-foreground p-2">No presets found.</p>
       ) : (
-        <div className="space-y-1">
+        <div className="divide-y divide-border/60 overflow-hidden rounded-lg bg-muted">
           {presets.map((preset) => (
-            <div key={preset} className="flex items-center justify-between px-2 py-2 hover:bg-accent/50 rounded-lg">
+            <div key={preset} className="flex items-center justify-between px-2 py-2 transition-colors hover:bg-background/30">
               <span className="text-xs font-medium text-foreground">{preset}</span>
               <div className="flex items-center gap-1">
                 <Button

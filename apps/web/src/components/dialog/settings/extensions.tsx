@@ -157,7 +157,7 @@ function ExtensionGroup({ ext, canManage, onUpdate, onUninstall, updating, unins
         {canManage && (canUpdate || ext.canManageAddon) && (
           <div className="ml-auto flex items-center gap-1 shrink-0">
             {canUpdate && (
-              <Button variant="outline" size="sm" disabled={updating} onClick={() => onUpdate(ext)} className="h-7 text-xs">
+              <Button variant="secondary" disabled={updating} onClick={() => onUpdate(ext)}>
                 {updating && <LoadingIndicator size="sm" className="mr-1" />}
                 {updating ? 'Updating...' : 'Update'}
               </Button>
@@ -419,7 +419,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
                         value={installSource}
                         onChange={(e) => setInstallSource(e.target.value)}
                         placeholder="owner/repo"
-                        className="h-7 text-xs"
+                        className="text-xs"
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') handleInstall()
                         }}
@@ -431,10 +431,8 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
                   </div>
                   <PopoverFooter className="border-t border-border p-2.5">
                     <Button
-                      size="sm"
                       disabled={!installSource.trim() || installing}
                       onClick={handleInstall}
-                      className="h-7 text-xs"
                     >
                       {installing && <LoadingIndicator size="sm" className="mr-1" />}
                       {installing ? 'Installing...' : 'Install'}

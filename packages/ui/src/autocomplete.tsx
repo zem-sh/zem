@@ -193,9 +193,13 @@ function AutocompleteValue({ ...props }: AutocompletePrimitive.Value.Props) {
   return <AutocompletePrimitive.Value data-slot="autocomplete-value" {...props} />;
 }
 
-function AutocompleteList({ className, ...props }: AutocompletePrimitive.List.Props) {
+function AutocompleteList({
+  className,
+  viewportClassName,
+  ...props
+}: AutocompletePrimitive.List.Props & { viewportClassName?: string }) {
   return (
-    <ScrollArea className="p-0" viewportClassName="max-h-72">
+    <ScrollArea className="p-0" viewportClassName={cn("max-h-72", viewportClassName)}>
       <AutocompletePrimitive.List
         className={cn("not-empty:scroll-py-2 not-empty:p-2", className)}
         data-slot="autocomplete-list"

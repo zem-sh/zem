@@ -26,15 +26,17 @@ export function PaletteRow({
   return (
     <CommandItem
       value={item.id}
-      className="cursor-pointer gap-2"
+      className="cursor-pointer"
       index={index}
       onMouseDown={(e: MouseEvent) => e.preventDefault()}
       onClick={() => onExecute(item)}
     >
-      <PaletteIconView icon={item.icon} />
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <PaletteIconView icon={item.icon} />
+      </span>
       {item.description ? (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5 text-sm text-foreground">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
             <HighlightedText text={item.title} ranges={ranges?.title} className="truncate" />
             <PaletteTitleTags tags={item.titleTags} />
           </span>
@@ -46,7 +48,7 @@ export function PaletteRow({
           />
         </span>
       ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-foreground">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium text-foreground">
           <HighlightedText text={item.title} ranges={ranges?.title} className="truncate" />
           <PaletteTitleTags tags={item.titleTags} />
         </span>
@@ -57,7 +59,7 @@ export function PaletteRow({
         </span>
       )}
       {item.badge && (
-        <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+        <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-border/60 ring-inset">
           {item.badge}
         </span>
       )}

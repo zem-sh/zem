@@ -30,6 +30,8 @@ export interface ZemConfig {
     leaderKey?: string
     /** Leader-sequence hint overlay: compact, full, or disabled. */
     leaderHintMode?: 'disabled' | 'compact' | 'full'
+    /** Milliseconds a pending key sequence waits for the next key. `0` = no limit. */
+    sequenceTimeoutMs?: number
     /** Scale applied to the whole app UI (1 = 100%). */
     zoom: number
     /** Set once the first-run onboarding has been finished or skipped. */
@@ -105,7 +107,7 @@ export interface ZemConfig {
 }
 
 const defaultConfig: ZemConfig = {
-  general: { theme: 'dark', theme_id: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
+  general: { theme: 'dark', theme_id: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', sequenceTimeoutMs: 750, zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
   layout: {
     padding: 2,
     border_size: 1,

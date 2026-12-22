@@ -151,34 +151,30 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
         </Field>
         <Field>
           <FieldLabel>Working Directory (optional)</FieldLabel>
-          <div ref={inputContainerRef} className="relative">
-            <div className="relative">
-              <Icon
-                icon={Search01Icon}
-                size="md"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                value={searchQuery || selectedPath || ''}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onFocus={handleFocus}
-                placeholder="Type a path or search..."
-                className="pl-8 pr-8"
-              />
-              {(searchQuery || selectedPath) && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('')
-                    setSelectedPath(null)
-                    setSearchResults([])
-                    setShowDropdown(false)
-                  }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <Icon icon={Cancel01Icon} size="md" />
-                </button>
-              )}
-            </div>
+          <div ref={inputContainerRef}>
+            <Input
+              value={searchQuery || selectedPath || ''}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onFocus={handleFocus}
+              placeholder="Type a path or search..."
+              startAddon={<Icon icon={Search01Icon} />}
+              endAddon={
+                (searchQuery || selectedPath) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('')
+                      setSelectedPath(null)
+                      setSearchResults([])
+                      setShowDropdown(false)
+                    }}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <Icon icon={Cancel01Icon} size="md" />
+                  </button>
+                )
+              }
+            />
           </div>
         </Field>
         <DialogFooter>
@@ -190,7 +186,7 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
         <div
           ref={dirDropdownRef}
           style={dropdownStyle}
-          className="bg-popover border border-border rounded-lg shadow-lg h-48 overflow-hidden"
+          className="bg-popover rounded-lg shadow-md ring-1 ring-foreground/10 h-48 overflow-hidden"
           onMouseDown={(e) => e.preventDefault()}
         >
           {isSearching ? (

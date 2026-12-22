@@ -139,8 +139,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, tra
         <ServerLogs />
       ) : tab === 'presets' ? (
         <PresetsPanel />
-        ) : tab === 'actions' ? (
-                <ActionPanel />
+      ) : tab === 'actions' ? (
+        <ActionPanel />
       ) : tab === 'collections' ? (
         <CollectionsPanel addons={addons} />
       ) : (

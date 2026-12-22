@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
@@ -8,6 +8,7 @@ import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
 import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
 import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
+import { revealInHorizontalStrip, scrollHorizontalStripOnWheel } from '@/lib/scroll-strip'
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -73,8 +74,38 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   const [renamingId, setRenamingId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const stripRef = useRef<HTMLDivElement>(null)
   const showConfirm = useDialogStore(s => s.showConfirm)
   const showTextEdit = useDialogStore(s => s.showTextEdit)
+
+  const focusedIndex = tabs.findIndex(tab => tab.id === focusedTabId)
+
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    revealInHorizontalStrip(strip, strip?.querySelector<HTMLElement>('[data-focused-tab]') ?? null)
+  }, [sessionId, focusedTabId, tabs.length, focusedIndex])
+
+  useEffect(() => {
+    const strip = stripRef.current
+    if (!strip) return
+
+    // A vertical mouse wheel scrolls the strip sideways, like a trackpad.
+    // Leave Cmd/Ctrl+wheel to the tiling layout's pane cycling.
+    const onWheel = (event: WheelEvent) => {
+      scrollHorizontalStripOnWheel(strip, event)
+    }
+
+    const observer = new ResizeObserver(() => {
+      revealInHorizontalStrip(strip, strip.querySelector<HTMLElement>('[data-focused-tab]'))
+    })
+    observer.observe(strip)
+    strip.addEventListener('wheel', onWheel, { passive: false })
+
+    return () => {
+      observer.disconnect()
+      strip.removeEventListener('wheel', onWheel)
+    }
+  }, [])
 
   const showBarContextMenu = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -189,7 +220,10 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
           {/* Tabs scroll horizontally instead of forcing the bar wider than the
               viewport. The strip is the drag region on desktop and a swipeable
               row on mobile. */}
-          <div className={cn('min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none', isMobile && 'flex-1 touch-pan-x')}>
+          <div
+            ref={stripRef}
+            className={cn('min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none', isMobile && 'flex-1 touch-pan-x')}
+          >
             <Sortable
               value={tabs}
               getItemValue={(t) => t.id}
@@ -213,7 +247,13 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             >
               <SortableContent className="flex w-max items-center gap-2">
                 {tabs.map(tab => (
-                  <SortableItem key={tab.id} value={tab.id} asHandle className="relative group/tab data-dragging:z-50 data-dragging:opacity-100">
+                  <SortableItem
+                    key={tab.id}
+                    value={tab.id}
+                    asHandle
+                    data-focused-tab={tab.id === focusedTabId ? '' : undefined}
+                    className="relative group/tab data-dragging:z-50 data-dragging:opacity-100"
+                  >
                     {renamingId === tab.id ? (
                       <div
                         className={cn(

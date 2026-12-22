@@ -2,7 +2,7 @@ import type {
   Binding, BindingContext, KeyChord, ResolveResult, Scope, LeaderConfig,
 } from "./types"
 import { KeybindingRegistry, orderedScopes } from "./registry"
-import { eventToChord as normalizeEvent, isStandaloneModifier, chordKey } from "./keystroke"
+import { eventToChord as normalizeEvent, isStandaloneModifier, chordKey, standaloneModifierFlag } from "./keystroke"
 import { resolveLeaderConfig, isLeaderChord } from "./leader"
 
 // ── Engine: single source of truth for dispatching key events ──────────────────
@@ -46,7 +46,7 @@ export class KeybindingEngine {
   /** True when a leader chord carries no ctrl/meta/alt, i.e. plain typing could
    *  itself be the leader. Gates the editable fast path in `handle()`. */
   private leaderHasUnmodifiedChord = false
-  private readonly sequenceTimeoutMs: number
+  private sequenceTimeoutMs: number
   private seqTimer: ReturnType<typeof setTimeout> | null = null
   /** `KeyboardEvent.code` of every keydown the engine consumed and whose keyup
    *  must therefore be withheld from panes as well. */
@@ -172,6 +172,15 @@ export class KeybindingEngine {
     this.syncLeaderFlags()
   }
 
+  /** Change the pending-sequence timeout at runtime. `0` (or less) disables
+   *  the timer, so a sequence stays open until it resolves or is cancelled. */
+  setSequenceTimeout(ms: number) {
+    this.sequenceTimeoutMs = ms
+    if (this.buffer.length === 0) return
+    this.clearSequenceTimeout()
+    this.armSequenceTimeout()
+  }
+
   // ── Attaching ───────────────────────────────────────────────────────────────
   attach(win: Window & typeof globalThis = window): () => void {
     if (this.attached || this.opts.passive) return () => {}
@@ -201,7 +210,10 @@ export class KeybindingEngine {
    */
   handle(e: KeyboardEvent): ResolveResult {
     if (this.isSuspended()) return { status: "none", reason: "disabled" }
-    if (isStandaloneModifier(e)) return { status: "none", reason: "disabled" }
+    // Lone modifier presses are ignored unless that modifier is the leader.
+    if (isStandaloneModifier(e) && !isLeaderChord(normalizeEvent(e), this.leader)) {
+      return { status: "none", reason: "disabled" }
+    }
 
     // ZEM (a sequence is pending) and ZEMX (the sticky scope) own the keyboard:
     // while either is active no key may reach a pane or the terminal, whether
@@ -229,7 +241,13 @@ export class KeybindingEngine {
       return { status: "none", reason: "disabled" }
     }
 
-    const chord: KeyChord = this.chordFromEvent(e)
+    let chord: KeyChord = this.chordFromEvent(e)
+    // A standalone-modifier leader (Cmd, Ctrl, …) is usually held while the
+    // next key is pressed, so the browser tags that event with the leader's
+    // modifier (`<leader> p` arrives as { key: 'p', meta: true }). While the
+    // leader is in the pending buffer, drop that flag so the declared
+    // `[leader, { key: 'p' }]` sequence matches whether it was held or tapped.
+    if (this.buffer.length > 0) chord = this.stripHeldLeaderModifier(chord)
     // ZEMX is modal, so only its own bindings may fire — otherwise an unbound
     // key falls through to the focused pane's `local:<paneId>` bindings (e.g.
     // Explorer deleting the selected file on `d`).
@@ -315,14 +333,17 @@ export class KeybindingEngine {
     // Single-chord attempt. An exact match wins immediately; a strict prefix
     // opens a sequence buffer — this covers both the leader (`<leader> s`) and
     // vim-style multi-key sequences (`gg`) that don't start with the leader.
-    const attempt: KeyChord[] = [chord]
+    // A key held together with a standalone-modifier leader expands to that
+    // leader's sequence, so the leader stays active for as long as it is held.
+    const held = this.heldLeaderSequence(chord)
+    const attempt: KeyChord[] = held ?? [chord]
     const r = this.resolveInScopes(candidateScopes, attempt, e)
     if (r.status === "match") {
       return this.dispatchResult(e, r, chord, modal)
     }
     if (r.status === "ambiguous") {
       // Exact match that also continues: open the buffer and hold the binding.
-      this.buffer.push(chord)
+      this.buffer.push(...attempt)
       this.notifyBuffer()
       return this.dispatchResult(e, r, chord, modal)
     }
@@ -331,7 +352,7 @@ export class KeybindingEngine {
       // vim-style multi-key sequences (`gg`) alike. A partial here always means
       // some binding continues from this chord, so there is nothing to
       // disambiguate: see test/stale-leader-branch.test.ts for the invariant.
-      this.buffer.push(chord)
+      this.buffer.push(...attempt)
       this.notifyBuffer()
       this.armSequenceTimeout()
       this.consume(e)
@@ -405,6 +426,34 @@ export class KeybindingEngine {
   private chordFromEvent(e: KeyboardEvent): KeyChord {
     // Defer to keystroke normalizer living in the same module boundary
     return normalizeEvent(e)
+  }
+
+  /** Expand a chord pressed while a standalone-modifier leader (Cmd, Ctrl, …)
+   *  is held into `[leader, chord-without-flag]`. Returns null for any other
+   *  chord, and for combination leaders like Ctrl+B. */
+  private heldLeaderSequence(chord: KeyChord): KeyChord[] | null {
+    for (const key of this.leader.keys) {
+      if (key.ctrl || key.meta || key.alt || key.shift) continue
+      const flag = standaloneModifierFlag(key.key)
+      if (!flag || !chord[flag]) continue
+      const rest: KeyChord = { ...chord }
+      delete rest[flag]
+      return [key, rest]
+    }
+    return null
+  }
+
+  /** Drop the modifier flag of a held standalone-modifier leader from the
+   *  chord that continues its sequence. A leader that is a combination
+   *  (Ctrl+B) is never a standalone modifier and is left untouched. */
+  private stripHeldLeaderModifier(chord: KeyChord): KeyChord {
+    const first = this.buffer[0]
+    if (!first || first.ctrl || first.meta || first.alt || first.shift) return chord
+    const flag = standaloneModifierFlag(first.key)
+    if (!flag || !chord[flag]) return chord
+    const next: KeyChord = { ...chord }
+    delete next[flag]
+    return next
   }
 
   /** Returns true when the keyboard event target is an element that accepts

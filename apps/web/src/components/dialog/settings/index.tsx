@@ -38,7 +38,7 @@ export function SettingsDialog() {
     return registeredPanes.map(p => ({
       value: `pane-settings:${p.id}`,
       label: p.title,
-      icon: Array.isArray(p.icon) ? p.icon : LayoutGridIcon,
+      icon: p.icon,
       section: 'Pane Settings',
     }))
   }, [registeredPanes])
@@ -108,6 +108,7 @@ export function SettingsDialog() {
       onTabChange={setTab}
       searchItems={searchItems}
       searchPlaceholder="Search settings..."
+      className="sm:h-[calc(70vh/var(--app-zoom))]"
     >
       {renderContent()}
     </DialogLayout>

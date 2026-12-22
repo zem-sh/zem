@@ -27,7 +27,8 @@ import {
  * can react to the key being recorded.
  *
  * `e.key === 'Escape'` cancels (matching the other dialogs' Escape-to-close);
- * lone modifier presses are ignored (isStandaloneModifier).
+ * lone modifier presses are ignored unless the caller allows them (leader
+ * capture does, so Control/Meta/Alt/Shift are recordable).
  *
  * Two recording modes:
  *  - Single chord: a first stroke that is not the leader is recorded as-is and
@@ -86,14 +87,15 @@ export function KeyCaptureDialog() {
       closeRef.current(null)
       return
     }
-    if (isStandaloneModifier(e)) return
+    if (isStandaloneModifier(e) && !keyCapture.allowModifiers) return
     const chord = eventToChord(e)
     const prev = recordedRef.current
 
-    // The first stroke decides the mode. A leader chord opens a multi-chord
+    // Single-chord captures (leader keys) replace on every stroke. Otherwise
+    // the first stroke decides the mode: a leader chord opens a multi-chord
     // sequence; anything else records a single chord (retapping replaces it).
-    const isOpeningSequence = prev.length === 0 && isLeaderChord(chord, leaderCfg)
-    const inSequence = prev.length > 0
+    const isOpeningSequence = !keyCapture.singleChord && prev.length === 0 && isLeaderChord(chord, leaderCfg)
+    const inSequence = !keyCapture.singleChord && prev.length > 0
     const next = isOpeningSequence || inSequence ? [...prev, chord] : [chord]
     setRecorded(next)
     recordedRef.current = next
@@ -111,7 +113,7 @@ export function KeyCaptureDialog() {
     } else {
       clearTimeout_()
     }
-  }, [clearTimeout_, leaderCfg])
+  }, [clearTimeout_, leaderCfg, keyCapture.allowModifiers, keyCapture.singleChord])
 
   useEffect(() => {
     if (!keyCapture.open) return

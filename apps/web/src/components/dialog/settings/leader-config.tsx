@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react'
 import { useLeaderStore } from '@/store/leader-store'
 import { useDialogStore } from '@/store/dialog-store'
 import { useToast } from '@/components/toast-provider'
-import { eventToChord, isStandaloneModifier, formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
+import { formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
 import { Edit03Icon, RotateCcwIcon } from '@hugeicons/core-free-icons'
 import { Button, Icon, Kbd, KbdGroup } from '@zem-sh/ui'
 
@@ -24,6 +24,8 @@ export function LeaderConfig() {
     const recorded = await showKeyCapture({
       label: 'Leader key',
       current: leaderKey,
+      allowModifiers: true,
+      singleChord: true,
     })
     setIsRecording(false)
     if (!recorded) return
@@ -33,17 +35,6 @@ export function LeaderConfig() {
       showToast({
         title: 'Invalid leader',
         description: 'Leader key must be a single chord (e.g., Space, Ctrl+Shift+L)',
-        status: 'error',
-      })
-      return
-    }
-
-    const chord = recorded[0]
-    // Disallow standalone modifiers as leader
-    if (isStandaloneModifier({ key: chord.key, ctrl: chord.ctrl, meta: chord.meta, alt: chord.alt, shift: chord.shift } as any)) {
-      showToast({
-        title: 'Invalid leader',
-        description: 'Leader key cannot be a standalone modifier (Ctrl, Shift, Alt, Meta)',
         status: 'error',
       })
       return
@@ -75,7 +66,7 @@ export function LeaderConfig() {
         <span className="text-[10px] text-muted-foreground">(prefix for multi-chord shortcuts)</span>
       </div>
       <div className="flex items-center gap-1">
-        <div className="bg-background/40 px-1.5 py-0.5 rounded border border-border/40">
+        <div className="bg-muted px-1.5 py-0.5 rounded">
           <KbdGroup>
             {leaderKey.map((chord, i) => (
               <Kbd key={i}>{formatChord(chord).join('')}</Kbd>

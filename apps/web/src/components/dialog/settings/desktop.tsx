@@ -168,7 +168,6 @@ function ServerSection() {
         >
           <Button
             variant="outline"
-            size="sm"
             disabled={detecting}
             onClick={() => setDialogOpen(true)}
           >
@@ -177,7 +176,7 @@ function ServerSection() {
         </DialogRow>
         <DialogSeparator />
         <DialogRow label="Search again" itemId="settings-desktop-server-search-again" description="Re-check this machine for a local Zem server">
-          <Button variant="outline" size="sm" disabled={detecting} onClick={() => void rescan()}>
+          <Button variant="outline" disabled={detecting} onClick={() => void rescan()}>
             {detecting ? 'Searching…' : 'Rescan'}
           </Button>
         </DialogRow>
@@ -210,7 +209,7 @@ function ServerSection() {
 
   return (
     <DialogSection title="SERVER">
-      <DialogRow label="Status" itemId="settings-desktop-server-status" description={statusDescription}>
+      <DialogRow label="Status" itemId="settings-desktop-server-status" description={statusDescription} className="!mb-0">
         <span
           className={cn(
             'size-2 rounded-full',
@@ -226,24 +225,21 @@ function ServerSection() {
       >
         <div className="flex items-center gap-1.5">
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
             disabled={busy || detecting || running}
             onClick={() => run(hostServerStart)}
           >
             Start
           </Button>
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
             disabled={busy || detecting || !running}
             onClick={() => run(hostServerStop)}
           >
             Stop
           </Button>
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
             disabled={busy || detecting || !running}
             onClick={() => run(hostServerRestart)}
           >
@@ -254,17 +250,17 @@ function ServerSection() {
       <DialogSeparator />
       <DialogRow label="Files" itemId="settings-desktop-server-files" description="Open the server's data directory or log file">
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => run(openServerDir)}>
+          <Button variant="secondary" disabled={busy} onClick={() => run(openServerDir)}>
             Data Directory
           </Button>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => run(openServerLog)}>
+          <Button variant="secondary" disabled={busy} onClick={() => run(openServerLog)}>
             Log File
           </Button>
         </div>
       </DialogRow>
       <DialogSeparator />
       <DialogRow label="Search again" itemId="settings-desktop-server-search-again" description="Re-check this machine for a local Zem server">
-        <Button variant="outline" size="sm" disabled={detecting} onClick={() => void rescan()}>
+        <Button variant="secondary" disabled={detecting} onClick={() => void rescan()}>
           {detecting ? 'Searching…' : 'Rescan'}
         </Button>
       </DialogRow>

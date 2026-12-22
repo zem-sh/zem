@@ -122,30 +122,30 @@ export function SidebarServers() {
                     </span>
                   )}
                 </span>
-                <span className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/label:opacity-100 focus-within:opacity-100">
+                <span className="flex items-center gap-1 opacity-0 transition-opacity duration-150 group-hover/label:opacity-100 focus-within:opacity-100">
                   {serverRole === 'admin' && isActive && (
                     <Button
                       variant="ghost"
-                      size="icon-xs"
+                      size="icon"
                       onClick={(e) => { e.stopPropagation(); setAdminDialogServer(server) }}
                       title="Server settings"
                       aria-label="Server settings"
                     >
-                      <Icon icon={Settings01Icon} size="sm" />
+                      <Icon icon={Settings01Icon} size='md' />
                     </Button>
                   )}
                   <Button
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon"
                     onClick={(e) => { e.stopPropagation(); setEditServer(server); setEditServerOpen(true) }}
                     title="Edit connection"
                     aria-label="Edit connection"
                   >
-                    <Icon icon={Edit03Icon} size="sm" />
+                    <Icon icon={Edit03Icon} size='md' />
                   </Button>
                   <Button
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon"
                     onClick={(e) => {
                       e.stopPropagation()
                       disconnect(id)
@@ -153,7 +153,7 @@ export function SidebarServers() {
                     title="Disconnect"
                     aria-label="Disconnect"
                   >
-                    <Icon icon={PowerIcon} size="sm" />
+                    <Icon icon={PowerIcon} size="md" />
                   </Button>
                 </span>
               </span>

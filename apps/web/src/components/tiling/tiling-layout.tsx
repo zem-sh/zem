@@ -22,6 +22,7 @@ import { scrollElementIntoView } from '@/lib/scroll-element-into-view'
 import { MobileTilingLayout } from './mobile-tiling-layout'
 import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
 import { useSidebar } from '@/components/sidebar'
+import { ZemDotGlyph } from '@/components/zem-dot-glyph'
 
 export default function TilingLayout() {
   // Select only what this component reads: unrelated store writes (presence,
@@ -505,6 +506,11 @@ export default function TilingLayout() {
 
   return (
     <div className="relative h-full w-full overflow-clip" ref={containerRef}>
+      {sessions.length === 0 && (
+        <div className="flex h-full w-full items-center justify-center">
+          <ZemDotGlyph />
+        </div>
+      )}
       {sessions.map((w, wsIdx) => (
         <SessionTiling
           key={w.id}

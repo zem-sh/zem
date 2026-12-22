@@ -73,31 +73,32 @@ export function DialogSection({
           flush && 'px-0 pb-2',
         )}
       >
-        {/* Title and actions share a fixed-height row so the title keeps the
-            same baseline whether actions are present or not. The description
-            sits underneath without shifting the title. */}
+        {/* Title/description and actions share a fixed-height row so the header
+            keeps the same baseline whether actions are present or not. */}
         <div
           className={cn(
             'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5',
             !flush && 'min-h-10',
           )}
         >
-          <h2 className="min-w-0 flex-1 text-muted-foreground text-sm leading-5 font-medium">
-            {title}
-          </h2>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-muted-foreground text-sm leading-5 font-medium">
+              {title}
+            </h2>
+            {description && (
+              <p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{description}</p>
+            )}
+          </div>
           {actions && (
             <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
               {actions}
             </div>
           )}
         </div>
-        {description && (
-          <p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{description}</p>
-        )}
       </div>
       <div
         className={cn(
-          'bg-card p-2 rounded-xl space-y-3',
+          'bg-card p-2 rounded-xl',
           fullHeight && 'flex-1 flex flex-col overflow-hidden min-h-0',
           flush && 'p-0',
           className,
@@ -121,16 +122,18 @@ export function DialogRow({
   description,
   htmlFor,
   itemId,
+  className,
   children,
 }: {
   label: string
   description?: string
   htmlFor?: string
   itemId?: string
+  className?: string
   children: React.ReactNode
 }) {
   return (
-    <div data-dialog-item={itemId} className="flex items-center justify-between gap-3 p-1 rounded-lg">
+    <div data-dialog-item={itemId} className={cn('flex items-center justify-between gap-3 p-1 rounded-lg', className)}>
       <div className="min-w-0 flex-1">
         {htmlFor ? (
           <label htmlFor={htmlFor} className="block text-sm leading-5">{label}</label>
@@ -186,7 +189,7 @@ export function ColorPickerField({
   const displayValue = resolveColorValue(value, themeVar)
   return (
     <ColorPicker value={displayValue} onValueChange={onChange} defaultFormat="hex">
-      <ColorPickerTrigger className="h-8 w-45 justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
+      <ColorPickerTrigger className="w-45 justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
         <span className="flex items-center gap-2">
           <ColorPickerSwatch className="size-4" />
           {value || 'default'}

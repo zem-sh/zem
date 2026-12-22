@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { DialogSection } from '../shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { apiFetch, apiPost } from '@/lib/api-client'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/toast-provider'
@@ -89,32 +89,32 @@ export function DatabasePanel() {
         </>
       }
     >
-      <div className="space-y-4">
+      <div className="space-y-2">
         {info && (
-          <div className="space-y-1">
-            <div className="flex items-center justify-between px-2 py-1.5">
-              <span className="text-xs text-muted-foreground">Path</span>
-              <span className="text-xs font-mono text-foreground truncate max-w-[200px]">{info.path}</span>
-            </div>
-            <div className="flex items-center justify-between px-2 py-1.5">
-              <span className="text-xs text-muted-foreground">Size</span>
-              <span className="text-xs font-mono text-foreground">{info.size_mb.toFixed(2)} MB</span>
-            </div>
-            <div className="flex items-center justify-between px-2 py-1.5">
-              <span className="text-xs text-muted-foreground">Migration Version</span>
-              <span className="text-xs font-mono text-foreground">{info.migration_version}</span>
-            </div>
+          <div>
+            {[
+              { label: 'Path', value: info.path, itemId: 'admin-database-path' },
+              { label: 'Size', value: `${info.size_mb.toFixed(2)} MB`, itemId: 'admin-database-size' },
+              { label: 'Migration Version', value: String(info.migration_version), itemId: 'admin-database-migration' },
+            ].map((item, index) => (
+              <div key={item.label}>
+                {index > 0 && <DialogSeparator />}
+                <DialogRow label={item.label} itemId={item.itemId}>
+                  <span className="max-w-[200px] truncate font-mono text-xs text-foreground">{item.value}</span>
+                </DialogRow>
+              </div>
+            ))}
           </div>
         )}
 
         {info?.tables && info.tables.length > 0 && (
-          <div>
-            <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Tables</h3>
-            <div className="space-y-1">
+          <div data-dialog-item="admin-database-tables">
+            <h3 className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Tables</h3>
+            <div className="space-y-0.5 rounded-lg bg-muted p-1">
               {info.tables.map((table) => (
-                <div key={table.name} className="flex items-center justify-between px-2 py-1.5">
+                <div key={table.name} className="flex items-center justify-between rounded-md px-2 py-1.5">
                   <span className="text-xs text-foreground">{table.name}</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">{table.rows.toLocaleString()} rows</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">{table.rows.toLocaleString()} rows</span>
                 </div>
               ))}
             </div>

@@ -179,18 +179,14 @@ export function ServerLogs() {
         <>
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => setPaused(!paused)}
-            className="h-7 text-xs"
           >
             {paused ? <Icon icon={PlayIcon} size="sm" className="mr-1" /> : <Icon icon={PauseIcon} size="sm" className="mr-1" />}
             {paused ? 'Resume' : 'Pause'}
           </Button>
           <Button
             variant="ghost"
-            size="sm"
             onClick={() => setLogs([])}
-            className="h-7 text-xs"
           >
             <Icon icon={TrashIcon} size="sm" className="mr-1" />
             Clear
@@ -198,18 +194,14 @@ export function ServerLogs() {
         </>
       }
     >
-      <div className="flex items-center shrink-0">
-        <div className="relative flex-1">
-          <Icon
-            icon={Search01Icon}
-            size="md"
-            className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
+      <div className="mb-2 flex items-center gap-2 shrink-0">
+        <div className="flex-1">
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder="Search logs..."
-            className="pl-7 h-8 text-xs py-0"
+            startAddon={<Icon icon={Search01Icon} />}
+            className="text-xs"
           />
         </div>
         <div className="flex items-center gap-1">
@@ -217,23 +209,23 @@ export function ServerLogs() {
             <button
               key={level}
               onClick={() => toggleLevel(level)}
-              className={`h-8 px-2 text-[10px] rounded-md border transition-colors cursor-pointer ${levelFilter.size === 0 || levelFilter.has(level)
-                ? 'bg-muted border-border text-foreground'
-                : 'bg-transparent border-transparent text-muted-foreground'
+              className={`rounded-md px-2 py-1 text-[10px] transition-colors cursor-pointer ${levelFilter.size === 0 || levelFilter.has(level)
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
               {level}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-1 ml-2">
+        <div className="flex items-center gap-1">
           {distinctSources.map(source => (
             <button
               key={source}
               onClick={() => toggleSource(source)}
-              className={`h-8 px-2 text-[10px] rounded-md border transition-colors cursor-pointer ${sourceFilter.size === 0 || sourceFilter.has(source)
-                ? 'bg-muted border-border text-foreground'
-                : 'bg-transparent border-transparent text-muted-foreground'
+              className={`rounded-md px-2 py-1 text-[10px] transition-colors cursor-pointer ${sourceFilter.size === 0 || sourceFilter.has(source)
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
               {source}
@@ -300,7 +292,7 @@ export function ServerLogs() {
         {paused && <span className="text-yellow-800 dark:text-yellow-400">· Paused</span>}
         <span className="ml-auto">
           <Select value={currentLevel} onValueChange={handleLevelChange} disabled={changingLevel}>
-            <SelectTrigger className="w-24 h-6 text-[10px]">
+            <SelectTrigger className="w-28">
               {changingLevel ? (
                 <LoadingIndicator size="sm" />
               ) : (

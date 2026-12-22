@@ -62,6 +62,15 @@ export function GeneralSettings() {
             <DialogSeparator />
             <DialogRow label="Sound" itemId="settings-general-notification-sound-select" description="Sound played for new notifications">
               <div className="flex items-center gap-2">
+
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Preview notification sound"
+                  onClick={() => playNotificationSound(notificationSoundId)}
+                >
+                  <Icon icon={VolumeHighIcon} />
+                </Button>
                 <Select
                   value={notificationSoundId}
                   onValueChange={value => {
@@ -82,14 +91,6 @@ export function GeneralSettings() {
                     </SelectGroup>
                   </SelectContent>
                 </Select>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="Preview notification sound"
-                  onClick={() => playNotificationSound(notificationSoundId)}
-                >
-                  <Icon icon={VolumeHighIcon} />
-                </Button>
               </div>
             </DialogRow>
           </>
@@ -109,7 +110,7 @@ export function GeneralSettings() {
           <>
             <DialogSeparator />
             <DialogRow label="Notification permission" itemId="settings-general-notification-permission" description={notificationPermission === 'denied' ? 'Permission is blocked. Allow notifications for Zem in system settings.' : notificationPermission === 'unsupported' ? 'This host does not support native notifications.' : 'Allow Zem to show native notifications when it is in the background.'}>
-              {notificationPermission !== 'denied' && notificationPermission !== 'unsupported' && <Button variant="outline" size="sm" onClick={() => void enableSystemNotifications()}>Enable</Button>}
+              {notificationPermission !== 'denied' && notificationPermission !== 'unsupported' && <Button variant="outline" onClick={() => void enableSystemNotifications()}>Enable</Button>}
             </DialogRow>
           </>
         )}
@@ -117,7 +118,7 @@ export function GeneralSettings() {
           <>
             <DialogSeparator />
             <DialogRow label="Test notification" itemId="settings-general-test-notification" description="Send a test alert through the native notification center">
-              <Button variant="outline" size="sm" onClick={() => void sendHostNotification({ title: 'Zem notifications are working', body: 'Native notifications are enabled.' })}>Send test</Button>
+              <Button variant="outline" onClick={() => void sendHostNotification({ title: 'Zem notifications are working', body: 'Native notifications are enabled.' })}>Send test</Button>
             </DialogRow>
           </>
         )}

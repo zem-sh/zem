@@ -187,7 +187,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
               <button
                 type="button"
                 onClick={() => copy(remote.serve_url!, 'url')}
-                className="mt-1.5 flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 font-mono text-[11px] hover:bg-accent"
+                className="mt-1.5 flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 font-mono text-[11px] transition-colors hover:bg-muted/70"
               >
                 <span className="truncate">{remote.serve_url}</span>
                 {copied === 'url' ? (
@@ -211,7 +211,7 @@ export function AccessPanel({ transport }: AccessPanelProps) {
       {/* ── A code that was just minted ───────────────────────────────────── */}
       {newCode && (
         <div className="px-3 pb-4">
-          <div className="rounded-lg border border-green-500/30 bg-green-500/10 p-3">
+          <div className="rounded-lg bg-green-500/10 p-3">
             <div className="text-[11px] font-medium text-green-800 dark:text-green-400">
               Pairing code — shown once
             </div>

@@ -368,3 +368,21 @@ test('cancelling with escape clears the timer', async () => {
   await wait(50)
   assert.equal(h.unknown.length, 0)
 })
+
+test('setSequenceTimeout(0) removes the limit for an in-flight sequence', async () => {
+  const h = harness({ sequenceTimeoutMs: 20 })
+  h.engine.setSequenceTimeout(0)
+  h.press(leaderKey())
+  await wait(50)
+  assert.equal(h.engine.pendingBuffer().length, 1, 'sequence stays open')
+})
+
+test('setSequenceTimeout applies a limit to an in-flight sequence', async () => {
+  const h = harness({ sequenceTimeoutMs: 0 })
+  h.press(leaderKey())
+  await wait(30)
+  assert.equal(h.engine.pendingBuffer().length, 1)
+  h.engine.setSequenceTimeout(20)
+  await wait(50)
+  assert.deepEqual(h.engine.pendingBuffer(), [])
+})

@@ -11,17 +11,18 @@
 //   • an explicit `index` on every item, since DOM order no longer implies it;
 //   • the highlighted row scrolled into view, because Enter clicks it.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { RangeMap } from '@zem-sh/command-search'
 import { CommandCollection, CommandGroup, CommandGroupLabel } from '@/components/command'
+import { cn } from '@/lib/utils'
 import type { EngineGroup } from './engine'
 import { PaletteRow } from './row'
 import type { PaletteItem } from './types'
 
 /** Rough heights, replaced by real measurements as rows mount. */
-const HEADER_ESTIMATE = 28
-const ROW_ESTIMATE = 40
+const HEADER_ESTIMATE = 32
+const ROW_ESTIMATE = 42
 const OVERSCAN = 6
 
 export interface PaletteRowEntry {
@@ -52,11 +53,16 @@ export function buildPaletteRows(groups: readonly EngineGroup[]): PaletteRowMode
   return { rows, itemIds }
 }
 
-function GroupLabel({ group }: { group: EngineGroup }) {
+function GroupLabel({ group, first = false }: { group: EngineGroup; first?: boolean }) {
   return (
-    <CommandGroupLabel className="flex items-center justify-between gap-2">
-      <span>{group.label}</span>
-      <span className="tabular-nums">
+    <CommandGroupLabel
+      className={cn(
+        'flex items-center justify-between gap-2 px-2.5 pb-1.5 text-[10px] text-muted-foreground/80',
+        first ? 'pt-1' : 'pt-2.5',
+      )}
+    >
+      <span className="font-medium tracking-wider uppercase">{group.label}</span>
+      <span className="text-[10px] tracking-normal text-muted-foreground/60 tabular-nums">
         {group.total}
         {group.hidden > 0 ? ` · +${group.hidden} more` : ''}
       </span>
@@ -91,9 +97,9 @@ export function PaletteList({
   if (!virtualized) {
     return (
       <>
-        {groups.map((group) => (
+        {groups.map((group, groupIndex) => (
           <CommandGroup items={group.items} key={group.id}>
-            <GroupLabel group={group} />
+            <GroupLabel group={group} first={groupIndex === 0} />
             <CommandCollection>
               {(item: PaletteItem) => (
                 <PaletteRow
@@ -138,12 +144,30 @@ function VirtualRows({
     setScrollElement(viewport instanceof HTMLElement ? viewport : null)
   }, [])
 
+  // Keep the callbacks stable so the virtualizer does not invalidate its
+  // measurement cache on every render (e.g. while scrolling).
+  const rowsRef = useRef(model.rows)
+  rowsRef.current = model.rows
+  const getScrollElement = useCallback(() => scrollElement, [scrollElement])
+  // Key by row identity, not index: a group header and an item can trade
+  // positions between queries, and a cached item height must not be reused
+  // for a header (or vice versa).
+  const getItemKey = useCallback((index: number) => rowsRef.current[index]?.key ?? index, [])
+  const estimateSize = useCallback(
+    (index: number) => (rowsRef.current[index]?.kind === 'header' ? HEADER_ESTIMATE : ROW_ESTIMATE),
+    [],
+  )
+
   const virtualizer = useVirtualizer({
     count: model.rows.length,
-    getScrollElement: () => scrollElement,
-    estimateSize: (index) =>
-      model.rows[index]?.kind === 'header' ? HEADER_ESTIMATE : ROW_ESTIMATE,
+    getScrollElement,
+    getItemKey,
+    estimateSize,
     overscan: OVERSCAN,
+    // The list has its own padding inside the scroll viewport; keep the active
+    // row clear of the viewport edges when it is scrolled into view.
+    scrollPaddingStart: 4,
+    scrollPaddingEnd: 12,
   })
 
   // Base UI leaves the scroller to a virtualized list: a new query starts at the
@@ -152,14 +176,29 @@ function VirtualRows({
     virtualizer.scrollToOffset(0)
   }, [virtualizer, query])
 
-  // Enter clicks the highlighted row, so it has to be mounted.
+  // Enter clicks the highlighted row, so it has to be mounted. Only follow a
+  // change in the highlight itself: re-renders while the user scrolls must not
+  // yank the list back to an unchanged (possibly off-screen) highlight.
+  const lastHighlightedRef = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (highlightedId === undefined) return
-    const index = model.rows.findIndex(
-      (row) => row.kind === 'item' && row.item?.id === highlightedId,
-    )
-    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' })
-  }, [virtualizer, model, highlightedId])
+    if (highlightedId === undefined) {
+      lastHighlightedRef.current = undefined
+      return
+    }
+    if (lastHighlightedRef.current === highlightedId) return
+    lastHighlightedRef.current = highlightedId
+    const reveal = () => {
+      const index = rowsRef.current.findIndex(
+        (row) => row.kind === 'item' && row.item?.id === highlightedId,
+      )
+      if (index >= 0) virtualizer.scrollToIndex(index, { align: 'auto' })
+    }
+    reveal()
+    // Newly mounted rows measure to their real height after the first scroll;
+    // one more pass keeps the row fully inside the viewport after that shift.
+    const raf = requestAnimationFrame(reveal)
+    return () => cancelAnimationFrame(raf)
+  }, [virtualizer, highlightedId])
 
   const virtualRows = virtualizer.getVirtualItems()
 
@@ -201,7 +240,7 @@ function VirtualRows({
                 style={{ transform: `translateY(${virtualRow.start}px)` }}
               >
                 {row.kind === 'header' ? (
-                  <GroupLabel group={row.group} />
+                  <GroupLabel group={row.group} first={virtualRow.index === 0} />
                 ) : (
                   <PaletteRow
                     item={row.item!}

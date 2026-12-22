@@ -1,48 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Cancel01Icon, CheckIcon, MinusIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CheckIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
 import { DialogRow, DialogSection, DialogSeparator } from '../shared'
 import { panePresetsSectionId } from './search'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { Button, ButtonGroup, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
-
-function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
-  return (
-    <ButtonGroup className="w-45">
-      <Button
-        variant="outline"
-        size="lg"
-        aria-label="Decrease"
-        disabled={field.disabled}
-        onClick={() => onChange(Math.max(field.min, value - 1))}
-      >
-        <Icon icon={MinusIcon} />
-      </Button>
-      <Input
-        type="number"
-        min={field.min}
-        max={field.max}
-        step={1}
-        value={value}
-        disabled={field.disabled}
-        onChange={(e) => {
-          const v = Number(e.target.value)
-          if (Number.isFinite(v)) onChange(Math.max(field.min, Math.min(field.max, Math.round(v))))
-        }}
-        className="text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-      />
-      <Button
-        variant="outline"
-        size="lg"
-        aria-label="Increase"
-        disabled={field.disabled}
-        onClick={() => onChange(Math.min(field.max, value + 1))}
-      >
-        <Icon icon={PlusIcon} />
-      </Button>
-    </ButtonGroup>
-  )
-}
+import { Button, Icon, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function FieldControl({ field, value, onChange }: { field: PaneLaunchField; value: unknown; onChange: (v: unknown) => void }) {
   switch (field.type) {
@@ -66,7 +28,15 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
         <Switch checked={Boolean(value)} onCheckedChange={(v) => onChange(v)} disabled={field.disabled} />
       )
     case 'number':
-      return <NumberStepper field={field} value={Number(value ?? field.value)} onChange={onChange} />
+      return (
+        <NumberInput
+          value={Number(value ?? field.value)}
+          min={field.min}
+          max={field.max}
+          disabled={field.disabled}
+          onChange={onChange}
+        />
+      )
     case 'text':
       return (
         <Input
@@ -129,12 +99,12 @@ function CustomParamEditor({ rows, onChange }: { rows: ParamRow[]; onChange: (ro
             className="flex-1"
           />
           <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400 shrink-0" onClick={() => removeRow(index)}>
-            <Icon icon={Cancel01Icon} size={13} />
+            <Icon icon={Cancel01Icon} size="md" />
           </Button>
         </div>
       ))}
-      <Button variant="outline" size="sm" onClick={addRow} className="w-full">
-        <Icon icon={PlusIcon} className="mr-1" size={13} />
+      <Button variant="outline" onClick={addRow} className="w-full">
+        <Icon icon={PlusIcon} className="mr-1" size="md" />
         Add parameter
       </Button>
     </div>
@@ -165,7 +135,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
     if (!showCreate) return
     const init: Record<string, unknown> = {}
     for (const field of fields) {
-      init[field.key] = field.value
+      if ('value' in field) init[field.key] = field.value
     }
     setValues(init)
     setCustomParams([])
@@ -197,7 +167,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
   const collectParams = () => {
     const params: Record<string, unknown> = {}
     for (const field of fields) {
-      params[field.key] = values[field.key] ?? field.value
+      params[field.key] = values[field.key] ?? ('value' in field ? field.value : undefined)
     }
     for (const row of customParams) {
       const key = row.key.trim()
@@ -225,7 +195,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
     setName(preset.name)
     const init: Record<string, unknown> = { ...preset.params }
     for (const field of fields) {
-      if (init[field.key] === undefined) init[field.key] = field.value
+      if (init[field.key] === undefined && 'value' in field) init[field.key] = field.value
     }
     setValues(init)
     const schemaKeys = new Set(fields.map(f => f.key))
@@ -244,7 +214,7 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
       description="Saved launch parameters for this pane"
       actions={
         <Button variant="ghost" onClick={() => setShowCreate(v => !v)}>
-          {showCreate ? <Icon icon={Cancel01Icon} size={13} /> : <Icon icon={PlusIcon} size={13} />}
+          {showCreate ? <Icon icon={Cancel01Icon} size="md" /> : <Icon icon={PlusIcon} size="md" />}
           Create preset
         </Button>
       }
@@ -266,10 +236,10 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <Button variant="ghost" size="icon-sm" onClick={() => handleEdit(preset)}>
-                    <Icon icon={Edit03Icon} size={13} />
+                    <Icon icon={Edit03Icon} size="md" />
                   </Button>
                   <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-red-700 dark:hover:text-red-400" onClick={() => removePreset(preset.id)}>
-                    <Icon icon={TrashIcon} size={13} />
+                    <Icon icon={TrashIcon} size="md" />
                   </Button>
                 </div>
               </div>
@@ -301,11 +271,11 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
                 )}
                 <CustomParamEditor rows={customParams} onChange={setCustomParams} />
                 <div className="flex justify-end gap-2 pt-1">
-                  <Button variant="outline" size="sm" onClick={() => setShowCreate(false)}>
+                  <Button variant="outline" onClick={() => setShowCreate(false)}>
                     Cancel
                   </Button>
-                  <Button size="sm" onClick={handleSave} disabled={!name.trim()}>
-                    <Icon icon={CheckIcon} className="mr-1" size={13} />
+                  <Button onClick={handleSave} disabled={!name.trim()}>
+                    <Icon icon={CheckIcon} className="mr-1" size="md" />
                     {editingId ? 'Save changes' : 'Save preset'}
                   </Button>
                 </div>

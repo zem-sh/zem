@@ -185,7 +185,7 @@ export function AppearanceSettings() {
         title="THEMES"
         itemId="settings-appearance-themes"
         actions={
-          <Button variant="ghost" size="sm" onClick={importThemes} className="h-7 gap-1.5 px-2 text-[11px]">
+          <Button variant="ghost" onClick={importThemes} className="gap-1.5">
             <Icon icon={Upload01Icon} size="md" /> Import
           </Button>
         }

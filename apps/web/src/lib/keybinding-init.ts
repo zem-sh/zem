@@ -47,6 +47,7 @@ export function getKeybindingEngine() {
     const initialLeader = storedLeader.length > 0 ? storedLeader : LEADER
     engine = new KeybindingEngine(registry, {
       leader: { keys: initialLeader },
+      sequenceTimeoutMs: useSettingsStore.getState().sequenceTimeoutMs,
     })
     // Update LEADER to match stored value
     if (storedLeader.length > 0) {
@@ -843,6 +844,15 @@ export function initializeKeybindings() {
     }
   })
 
+  // Keep the engine's sequence timeout in sync with the setting.
+  let lastSequenceTimeout = useSettingsStore.getState().sequenceTimeoutMs
+  engine.setSequenceTimeout(lastSequenceTimeout)
+  const unsubscribeSequenceTimeout = useSettingsStore.subscribe((state) => {
+    if (state.sequenceTimeoutMs === lastSequenceTimeout) return
+    lastSequenceTimeout = state.sequenceTimeoutMs
+    engine.setSequenceTimeout(state.sequenceTimeoutMs)
+  })
+
   const detach = engine.attach()
 
   return {
@@ -851,6 +861,7 @@ export function initializeKeybindings() {
       unsubscribeKeymap()
       unsubscribePanes()
       unsubscribeLeader()
+      unsubscribeSequenceTimeout()
       detach()
     },
   }

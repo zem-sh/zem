@@ -1,45 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MinusIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
+import { TrashIcon } from '@hugeicons/core-free-icons'
 import { paneRegistry, type PaneLaunchField } from '@zem-sh/pane'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { DialogRow, DialogSeparator } from './shared'
-import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
-
-function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
-  return (
-    <div className="flex items-center w-45 h-8 border border-input rounded-lg overflow-hidden bg-transparent">
-      <button
-        type="button"
-        disabled={field.disabled}
-        onClick={() => onChange(Math.max(field.min, value - 1))}
-        className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <Icon icon={MinusIcon} size={14} />
-      </button>
-      <Input
-        type="number"
-        min={field.min}
-        max={field.max}
-        step={1}
-        value={value}
-        disabled={field.disabled}
-        onChange={(e) => {
-          const v = Number(e.target.value)
-          if (Number.isFinite(v)) onChange(Math.max(field.min, Math.min(field.max, Math.round(v))))
-        }}
-        className="flex-1 h-full text-center border-0 rounded-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [&:focus-visible]:ring-0"
-      />
-      <button
-        type="button"
-        disabled={field.disabled}
-        onClick={() => onChange(Math.min(field.max, value + 1))}
-        className="flex items-center justify-center size-7 text-muted-foreground hover:bg-accent cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <Icon icon={PlusIcon} size={14} />
-      </button>
-    </div>
-  )
-}
+import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, Icon, Input, NumberInput, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function FieldControl({ field, value, onChange }: { field: PaneLaunchField; value: unknown; onChange: (v: unknown) => void }) {
   switch (field.type) {
@@ -63,7 +27,15 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
         <Switch checked={Boolean(value)} onCheckedChange={(v) => onChange(v)} disabled={field.disabled} />
       )
     case 'number':
-      return <NumberStepper field={field} value={Number(value ?? field.value)} onChange={onChange} />
+      return (
+        <NumberInput
+          value={Number(value ?? field.value)}
+          min={field.min}
+          max={field.max}
+          disabled={field.disabled}
+          onChange={onChange}
+        />
+      )
     case 'text':
       return (
         <Input
@@ -71,7 +43,7 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
           placeholder={field.placeholder}
           disabled={field.disabled}
           onChange={(e) => onChange(e.target.value)}
-          className="w-45 h-8 text-xs bg-transparent"
+          className="w-45"
         />
       )
     case 'action':
@@ -105,7 +77,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
     if (!open) return
     const init: Record<string, unknown> = {}
     for (const field of fields) {
-      init[field.key] = field.value
+      if ('value' in field) init[field.key] = field.value
     }
     setValues(init)
     setPresetName('')
@@ -135,7 +107,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
   const collectParams = () => {
     const params: Record<string, unknown> = {}
     for (const field of fields) {
-      params[field.key] = values[field.key] ?? field.value
+      params[field.key] = values[field.key] ?? ('value' in field ? field.value : undefined)
     }
     return params
   }
@@ -195,14 +167,14 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
 
             {kindPresets.length > 0 && (
               <div>
-                <h2 className="text-xs font-semibold p-2">Presets</h2>
-                <div className="space-y-1 px-2">
+                <h2 className="px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Presets</h2>
+                <div className="divide-y divide-border/60 overflow-hidden rounded-lg bg-muted">
                   {kindPresets.map(preset => (
-                    <div key={preset.id} className="flex items-center gap-2 py-1">
+                    <div key={preset.id} className="flex items-center gap-2 px-2 py-1">
                       <button
                         type="button"
                         onClick={() => loadPreset(preset)}
-                        className="flex-1 text-left text-xs px-2 py-1.5 rounded hover:bg-accent transition-colors"
+                        className="flex-1 rounded px-1 py-1 text-left text-xs transition-colors hover:bg-background/30"
                       >
                         {preset.name}
                       </button>
@@ -211,7 +183,7 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                         onClick={() => removePreset(preset.id)}
                         className="p-1 text-muted-foreground hover:text-red-700 dark:hover:text-red-400"
                       >
-                        <Icon icon={TrashIcon} size={12} />
+                        <Icon icon={TrashIcon} size="sm" />
                       </button>
                     </div>
                   ))}
@@ -224,10 +196,10 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
                 value={presetName}
                 onChange={(e) => setPresetName(e.target.value)}
                 placeholder="Save current values as preset…"
-                className="h-8 text-xs flex-1"
+                className="flex-1"
                 onKeyDown={(e) => { if (e.key === 'Enter') handleSavePreset() }}
               />
-              <Button variant="outline" size="sm" onClick={handleSavePreset} disabled={!presetName.trim()}>
+              <Button variant="outline" onClick={handleSavePreset} disabled={!presetName.trim()}>
                 Save
               </Button>
             </div>
