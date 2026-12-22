@@ -64,27 +64,32 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
             continue;
         }
         let mut seen = std::collections::HashSet::new();
-        let mut items: Vec<(String, String)> = Vec::new();
+        let mut items: Vec<(String, String, bool)> = Vec::new();
         for c in &entry.manifest.collection {
             if seen.insert(c.id.clone()) {
-                items.push((c.id.clone(), c.name.clone()));
+                items.push((c.id.clone(), c.name.clone(), c.default_enabled));
             }
         }
         for pane in &entry.manifest.pane {
             if let Some(ref id) = pane.collection {
                 if seen.insert(id.clone()) {
-                    items.push((id.clone(), id.clone()));
+                    items.push((id.clone(), id.clone(), true));
                 }
             }
         }
-        for (source_id, name) in items {
+        for (source_id, name, default_enabled) in items {
             let display_name = if name.trim().is_empty() {
                 source_id.as_str()
             } else {
                 name.as_str()
             };
             ctx.db
-                .upsert_addon_collection(&entry.manifest.id, &source_id, display_name)
+                .upsert_addon_collection(
+                    &entry.manifest.id,
+                    &source_id,
+                    display_name,
+                    default_enabled,
+                )
                 .await?;
         }
     }

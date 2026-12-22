@@ -49,7 +49,7 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
   const { rebind, reset } = useRebind(binding)
 
   return (
-    <div className="flex items-center justify-between py-1.5 hover:bg-muted/30 rounded-lg transition-colors group">
+    <div data-dialog-item={`settings-keybinding:${binding.id}`} className="flex items-center justify-between py-1.5 hover:bg-muted/30 rounded-lg transition-colors group">
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
         <Button variant="ghost" size="icon-sm" onClick={rebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
@@ -166,7 +166,7 @@ export function KeybindingsSettings() {
   }, [])
 
   const actions = (
-    <div className="flex items-center gap-2">
+    <>
       <Button variant="ghost" size="sm" onClick={exportKeymap} className="gap-1.5 text-[11px]">
         <Icon icon={Download01Icon} size="md" /> Export
       </Button>
@@ -176,7 +176,7 @@ export function KeybindingsSettings() {
       <Button variant="ghost" size="sm" onClick={handleResetAll} disabled={!hasOverrides} className="gap-1.5 text-[11px]">
         <Icon icon={Undo02Icon} size="md" /> Reset all
       </Button>
-      <div className="w-40">
+      <div className="w-40" data-dialog-item="settings-keybindings-filter">
         <Input
           ref={filterRef}
           value={search}
@@ -187,14 +187,15 @@ export function KeybindingsSettings() {
           className="h-7 text-[11px] md:text-[11px]"
         />
       </div>
-    </div>
+    </>
   )
 
   return (
-    <DialogSection title="KEYBINDINGS" firstSection actions={actions} className="p-1">
-      <div className="mb-3 px-1">
+    <DialogSection title="KEYBINDINGS" itemId="settings-keybindings" firstSection actions={actions}>
+      <div className="px-1">
         <DialogRow
           label="Keybinding Preset"
+          itemId="settings-keybindings-preset"
           description={profile === 'custom'
             ? 'Custom bindings are saved automatically as you edit.'
             : 'Choose a style; editing any shortcut switches to Custom.'}
@@ -214,11 +215,11 @@ export function KeybindingsSettings() {
           </Select>
         </DialogRow>
         <DialogSeparator />
-        <div className="pt-2">
+        <div className="pt-2" data-dialog-item="settings-keybindings-leader">
           <LeaderConfig />
         </div>
         <DialogSeparator />
-        <DialogRow label="Leader Hints" description="How keybinding sequences are shown after the leader key">
+        <DialogRow label="Leader Hints" itemId="settings-keybindings-leader-hints" description="How keybinding sequences are shown after the leader key">
           <Select value={leaderHintMode} onValueChange={(value) => useSettingsStore.getState().setLeaderHintMode(value as typeof leaderHintMode)}>
             <SelectTrigger className="w-45">
               <SelectValue />

@@ -100,6 +100,13 @@ pub struct AddonCollection {
     pub id: String,
     #[serde(default)]
     pub name: String,
+    /// Initial enabled state when first registered. User toggles persist.
+    #[serde(default = "default_collection_enabled")]
+    pub default_enabled: bool,
+}
+
+fn default_collection_enabled() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Deserialize)]

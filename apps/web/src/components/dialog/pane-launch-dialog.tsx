@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MinusIcon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import { paneRegistry, type PaneLaunchField } from '@zem-sh/pane'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
-import { DialogSeparator } from './shared'
+import { DialogRow, DialogSeparator } from './shared'
 import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
 function NumberStepper({ field, value, onChange }: { field: Extract<PaneLaunchField, { type: 'number' }>; value: number; onChange: (v: number) => void }) {
@@ -79,20 +79,6 @@ function FieldControl({ field, value, onChange }: { field: PaneLaunchField; valu
     case 'info':
       return <span className="text-xs text-muted-foreground">{field.value}</span>
   }
-}
-
-function SettingsItemRow({ field, value, onChange }: { field: PaneLaunchField; value: unknown; onChange: (v: unknown) => void }) {
-  return (
-    <div className="flex p-2 justify-between items-center">
-      <div>
-        <h2 className="text-xs font-semibold">{field.label}</h2>
-        {field.description && (
-          <span className="text-xs text-muted-foreground">{field.description}</span>
-        )}
-      </div>
-      <FieldControl field={field} value={value} onChange={onChange} />
-    </div>
-  )
 }
 
 interface PaneLaunchDialogProps {
@@ -191,11 +177,16 @@ export function PaneLaunchDialog({ open, onOpenChange, kind }: PaneLaunchDialogP
           <div className="space-y-2">
             {fields.map((field, index) => (
               <div key={field.key}>
-                <SettingsItemRow
-                  field={effectiveField(field)}
-                  value={values[field.key]}
-                  onChange={(v) => setField(field.key, v)}
-                />
+                <DialogRow
+                  label={field.label}
+                  description={'description' in field ? field.description : undefined}
+                >
+                  <FieldControl
+                    field={effectiveField(field)}
+                    value={values[field.key]}
+                    onChange={(v) => setField(field.key, v)}
+                  />
+                </DialogRow>
                 {index < fields.length - 1 && <DialogSeparator />}
               </div>
             ))}

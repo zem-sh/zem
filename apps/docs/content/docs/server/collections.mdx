@@ -31,7 +31,9 @@ PUT    /api/collection/{id}/rules      # set membership rules
 
 A collection's `managed_by` is either `user` or `addon`. Addon-managed collections cannot be
 renamed, re-configured or deleted. `enabled` is a client-visible flag only: the list endpoint
-returns every collection with its flag, and membership rules ignore it.
+returns every collection with its flag, and membership rules ignore it. An addon's
+`[[collection]] default_enabled` controls the initial value when the collection is first
+registered; later user toggles are preserved.
 
 ## Rules
 

@@ -93,7 +93,8 @@ cp target/release/addon ~/.zem/addon/hello/
 | `action(Action)` | Declare a global action (command palette / status bar) |
 | `event(Event)` | Handle a host event (`cwd_changed`, `log_level_changed`, …) |
 | `config(ConfigField)` | Expose a setting to the user |
-| `collection(id, name)` | Register a pane collection |
+| `collection(id, name)` | Register a pane collection (enabled by default) |
+| `collection_with_default_enabled(id, name, bool)` | Register a pane collection with an initial enabled state |
 | `on_startup(f)` | Run once when the addon starts |
 
 ## Panes

@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { cn } from "@/lib/utils";
+import "./zem-loader.css";
 
 /**
  * 3×3 dot layout, row-major. The seven "glyph" dots form the Z; the two "side"
@@ -50,5 +52,54 @@ export function ZemDotGlyph({ className }: ZemDotGlyphProps) {
         />
       ))}
     </div>
+  );
+}
+
+const LOADER_DURATION_MS = 800;
+
+interface ZemLoaderProps {
+  /** Total width and height of the 3×3 grid, in pixels. */
+  size?: number;
+  className?: string;
+  label?: string;
+}
+
+/**
+ * Animated version of the Z mark, matching the boot loader painted in
+ * index.html: a pulse travels across the seven glyph dots and the two side
+ * dots stay faint.
+ */
+export function ZemLoader({ size = 24, className, label = "Loading" }: ZemLoaderProps) {
+  const dotSize = size / 4;
+  const gap = size / 8;
+  return (
+    <span
+      role="status"
+      aria-label={label}
+      className={cn("inline-grid shrink-0 select-none", className)}
+      style={{ gridTemplateColumns: `repeat(3, ${dotSize}px)`, gap }}
+    >
+      {Z_DOTS.map((tone, index) => {
+        const row = Math.floor(index / 3);
+        const col = index % 3;
+        const delay = ((row + col) * 0.1 - 1) * (LOADER_DURATION_MS / 1000);
+        return (
+          <span
+            key={index}
+            aria-hidden="true"
+            className={tone === "glyph" ? "zem-loader-glyph" : undefined}
+            style={{
+              display: "block",
+              width: dotSize,
+              height: dotSize,
+              borderRadius: "9999px",
+              background: "currentColor",
+              opacity: tone === "side" ? 0.1 : undefined,
+              animationDelay: tone === "glyph" ? `${delay}s` : undefined,
+            }}
+          />
+        );
+      })}
+    </span>
   );
 }

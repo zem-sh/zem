@@ -107,7 +107,7 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
   }
 
   if (loading) {
-    return <DialogSection title="COLLECTIONS" firstSection loading><div /></DialogSection>
+    return <DialogSection title="COLLECTIONS" itemId="admin-collections" firstSection loading><div /></DialogSection>
   }
 
   const userCollections = collections.filter(c => c.managed_by === 'user')
@@ -115,8 +115,8 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
 
   return (
     <DialogSection
-      className="mb-2"
       title="COLLECTIONS"
+      itemId="admin-collections"
       firstSection
       description="Collections group panes and auto-assign them with rules."
       actions={

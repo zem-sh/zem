@@ -21,6 +21,7 @@
  * shared paneRegistry. The app never imports a pane package directly.
  */
 import { paneRegistry } from '@zem-sh/pane'
+import { bootMark, bootSpan } from './boot-log'
 import { CORE_EXTENSION_ID, CORE_PANE_IDS } from './core-extension'
 import { extensionEntryUrl } from './extensions-bridge'
 import type { PaneTunnelApi } from './pane-tunnel'

@@ -290,6 +290,9 @@ type = "server_stopped"
 [[event]]
 type = "settings_changed"
 
+[[event]]
+type = "pane_created"
+
 [[action]]
 id = "server_time"
 executable = true

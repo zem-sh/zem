@@ -11,6 +11,7 @@ use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
+use super::pane_serve::PaneServe;
 
 use crate::types::Tab;
 
@@ -168,6 +169,7 @@ pub async fn update_tab(
 )]
 pub async fn delete_tab(
     Extension(ctx): Extension<Arc<AppContext>>,
+    Extension(serve): Extension<Arc<PaneServe>>,
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<StatusCode> {
@@ -181,6 +183,9 @@ pub async fn delete_tab(
         .into_iter()
         .map(|pane| pane.id)
         .collect();
+    for pane_id in &pane_ids {
+        serve.close(*pane_id).await;
+    }
     ctx.db.delete_tab(id).await?;
 
     for pane_id in pane_ids {

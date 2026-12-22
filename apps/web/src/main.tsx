@@ -1,8 +1,8 @@
+import { bootMark, bootSpan } from './lib/boot-log'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { PaneConfirmOptions } from '@zem-sh/pane'
 import './index.css'
-import './components/dotmatrix-loader.css'
 
 import { RootLayout } from './routes/__root'
 import { AppProviders } from './components/app-providers'
@@ -23,11 +23,16 @@ import { syncConnectionsFromHost } from './store/connection-store'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
+// Every import above has been fetched, parsed and evaluated by now, so this mark
+// is what the module graph cost.
+bootMark('main: module evaluated')
+
 // 1. Wire config-dependent sync, then initialize config (which pushes persisted
 //    values into the pane + app stores).
 const rootElement = document.getElementById('root')!
 
 if (!(window as any).__zemReactRoot) {
+  const endScaffolding = bootSpan('main: app scaffolding')
   // Guard against pane CSS leaking into host-app global styles before any pane
   // stylesheets are injected (must run before registerPanes).
   installPaneCssGuard()
@@ -45,6 +50,7 @@ if (!(window as any).__zemReactRoot) {
 
   const root = createRoot(rootElement)
     ; (window as any).__zemReactRoot = root
+  endScaffolding()
 
   // Global bridge so panes (separate packages) can toggle select mode
   // without importing the app store directly.
@@ -110,6 +116,7 @@ if (!(window as any).__zemReactRoot) {
   // Wire config sync/fallbacks BEFORE initConfig so the persisted config is
   // pushed back into pane + app stores once config finishes loading.
   setupConfigSync()
+  bootMark('main: bridges and config sync wired')
 
   // One same-origin request says whether this page is served by `zem-web` and
   // whether this browser is on its machine. Everything host-backed reads that
@@ -123,6 +130,7 @@ if (!(window as any).__zemReactRoot) {
     // server URL/UUID first, then bootstraps pane descriptors through its
     // onServerReady callback. This avoids calling /api/addon with empty auth
     // headers before React has initialized the connection state.
+    bootMark('main: rendering the shell')
     root.render(
       <StrictMode>
         <LoadingOverlay />
@@ -133,5 +141,6 @@ if (!(window as any).__zemReactRoot) {
         </AppProviders>
       </StrictMode>,
     )
+    requestAnimationFrame(() => bootMark('main: first frame after render'))
   })
 }

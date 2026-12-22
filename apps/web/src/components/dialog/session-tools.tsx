@@ -4,6 +4,7 @@ import { useLayoutStore } from '@/store/layout-store'
 import { tasksApi, envApi, type TaskMeta, type EnvVar } from '@/lib/api'
 import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
+import { DialogSection } from './shared'
 import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from '@zem-sh/ui'
 
 interface SessionToolsDialogProps {
@@ -23,8 +24,8 @@ export function SessionToolsDialog({ open, onOpenChange, tab: initialTab = 'task
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-full h-[calc(var(--app-vh)_-_1rem)] max-sm:-translate-y-1/2 sm:max-w-150 sm:h-[calc(60vh/var(--app-zoom))] overflow-hidden flex flex-col p-0 gap-0 bg-background">
         <DialogTitle className="sr-only">Session Tools</DialogTitle>
-        <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden p-2">
-          <div className="flex items-center justify-between shrink-0">
+        <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex shrink-0 items-center justify-between px-3 pt-3">
             <TabsList>
               <TabsTrigger value="tasks" className="gap-1.5">
                 <Icon icon={PlayIcon} size="md" />
@@ -90,15 +91,17 @@ function TasksTab() {
     }
   }
 
-  if (loading) {
-    return <div className="p-4 text-center text-muted-foreground">Loading tasks...</div>
-  }
-
   return (
-    <div className="space-y-3 p-2">
+    <DialogSection
+      title="TASKS"
+      firstSection
+      loading={loading}
+      description="Tasks defined for this session."
+    >
       {tasks.length === 0 ? (
-        <div className="text-center text-muted-foreground py-8">
-          No tasks defined for this session.
+        <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+          <p className="text-sm font-medium">No tasks defined</p>
+          <p className="text-xs text-muted-foreground">Tasks let you run Bash scripts in this session.</p>
         </div>
       ) : (
         <div className="space-y-1">
@@ -131,7 +134,7 @@ function TasksTab() {
           <pre className="whitespace-pre-wrap max-h-32 overflow-auto">{result.output}</pre>
         </div>
       )}
-    </div>
+    </DialogSection>
   )
 }
 
@@ -189,60 +192,64 @@ function EnvVarsTab() {
     }
   }
 
-  if (loading) {
-    return <div className="p-4 text-center text-muted-foreground">Loading env vars...</div>
-  }
-
   return (
-    <div className="space-y-3 p-2">
-      <div className="flex justify-end">
-        <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5">
-          <Icon icon={PlusIcon} size="md" /> Add Variable
-        </Button>
-      </div>
-      {vars.length === 0 ? (
-        <div className="text-center text-muted-foreground py-8">
-          No environment variables defined.
-        </div>
-      ) : (
-        <div className="bg-card border border-border rounded-xl overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[150px]">Key</TableHead>
-                <TableHead>Value</TableHead>
-                <TableHead className="w-[120px]">Environment</TableHead>
-                <TableHead className="w-[100px]">Updated</TableHead>
-                <TableHead className="w-[50px]"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {vars.map((v, i) => (
-                <TableRow key={i}>
-                  <TableCell className="font-mono text-xs">{v.key}</TableCell>
-                  <TableCell className="font-mono text-xs text-muted-foreground">{v.value}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{v.environment}</TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updated_at)}</TableCell>
-                  <TableCell>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger>
-                        <Button variant="ghost" size="icon" className="size-6">
-                          <Icon icon={MoreHorizontalIcon} size="sm" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => removeVar(v)} className="text-destructive">
-                          Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+    <>
+      <DialogSection
+        title="ENVIRONMENT VARIABLES"
+        firstSection
+        loading={loading}
+        description="Values available to this session."
+        actions={
+          <Button variant="ghost" size="sm" onClick={() => setDialogOpen(true)} className="gap-1.5">
+            <Icon icon={PlusIcon} size="md" /> Add Variable
+          </Button>
+        }
+      >
+        {vars.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+            <p className="text-sm font-medium">No variables yet</p>
+            <p className="text-xs text-muted-foreground">Add a variable to make it available to this session.</p>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[150px]">Key</TableHead>
+                  <TableHead>Value</TableHead>
+                  <TableHead className="w-[120px]">Environment</TableHead>
+                  <TableHead className="w-[100px]">Updated</TableHead>
+                  <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+              </TableHeader>
+              <TableBody>
+                {vars.map((v, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="font-mono text-xs">{v.key}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{v.value}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{v.environment}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updated_at)}</TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger>
+                          <Button variant="ghost" size="icon" className="size-6">
+                            <Icon icon={MoreHorizontalIcon} size="sm" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => removeVar(v)} className="text-destructive">
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </DialogSection>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent showCloseButton={false} className="sm:max-w-md">
@@ -307,6 +314,6 @@ function EnvVarsTab() {
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

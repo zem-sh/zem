@@ -12,6 +12,7 @@ import { ServerInfoPanel } from './server-info'
 import { DatabasePanel } from './database'
 import { ActionPanel } from './action'
 import { CollectionsPanel } from './collections'
+import { ADMIN_SEARCH_ITEMS, buildAdminAddonSearchItems, buildAdminUserSearchItems } from './search'
 
 interface AdminDialogProps {
   open: boolean
@@ -55,6 +56,14 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, tra
   }, [open])
 
   const adminNav: DialogNavItem[] = useMemo(() => STATIC_NAV, [])
+  const searchItems = useMemo(
+    () => [
+      ...ADMIN_SEARCH_ITEMS,
+      ...buildAdminUserSearchItems(users),
+      ...buildAdminAddonSearchItems(addons),
+    ],
+    [users, addons],
+  )
 
   const loadData = async () => {
     setLoading(true)
@@ -110,6 +119,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, tra
       activeTab={tab}
       onTabChange={setTab}
       loading={loading || addonsPending}
+      searchItems={searchItems}
+      searchPlaceholder="Search server settings..."
     >
       {tab === 'access' ? (
         <AccessPanel transport={transport} />

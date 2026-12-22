@@ -172,17 +172,18 @@ export function AppearanceSettings() {
   }
 
   return (
-    <div className="space-y-2">
+    <>
       <DialogSection title="APPEARANCE" firstSection>
         <ZoomRow />
       </DialogSection>
 
-      <DialogSection title="COLOR SCHEME">
+      <DialogSection title="COLOR SCHEME" itemId="settings-appearance-color-scheme">
         <AppearanceModeCards />
       </DialogSection>
 
       <DialogSection
         title="THEMES"
+        itemId="settings-appearance-themes"
         actions={
           <Button variant="ghost" size="sm" onClick={importThemes} className="h-7 gap-1.5 px-2 text-[11px]">
             <Icon icon={Upload01Icon} size="md" /> Import
@@ -205,7 +206,7 @@ export function AppearanceSettings() {
           )}
         />
       </DialogSection>
-    </div>
+    </>
   )
 }
 
@@ -213,7 +214,7 @@ export function AppearanceSettings() {
 export function ZoomRow() {
   const zoom = useZoom()
   return (
-    <DialogRow label="Zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
+    <DialogRow label="Zoom" itemId="settings-appearance-zoom" description="Scale the whole interface, including terminal text (50% – 200%)">
       <div className="flex items-center gap-1">
         <Button
           variant="outline"
@@ -286,6 +287,7 @@ export function ThemeCssRow() {
   return (
     <DialogRow
       label="Theme Extra CSS"
+      itemId="settings-appearance-theme-extra-css"
       description="Themes may ship a CSS block that overrides the app's own styles. Turn this off if a theme breaks the interface."
     >
       <Switch checked={themeCssEnabled} onCheckedChange={setThemeCssEnabled} />

@@ -9,8 +9,8 @@
 //!
 //! The browser talks to this server only:
 //!
-//! * `--dev-proxy <url>` forwards the app and the pane bundles to a dev server
-//!   (Vite) instead of serving the built app;
+//! * `--dev-proxy <url>` forwards the app to a dev server (Vite) instead of
+//!   serving the built app — pane bundles are served from disk either way;
 //! * `--api-proxy <url>` forwards the server's API and sockets (`/api`, `/ws`,
 //!   `/api-docs`) to a running `zem` instead of to the server this host is
 //!   connected to.
@@ -47,9 +47,10 @@ struct Args {
     web_root: Option<PathBuf>,
 
     /// Forward everything this host does not own to a dev server instead of
-    /// serving the built app — e.g. `http://127.0.0.1:1420` for Vite. The dev
-    /// server also has to serve the pane bundles: it transforms them so a pane
-    /// shares the app's React.
+    /// serving the built app — e.g. `http://127.0.0.1:1420` for Vite. Pane
+    /// bundles are not forwarded: they are built artifacts, and the app
+    /// resolves the shared runtime through the import map in its HTML, so a
+    /// pane served raw here shares the app's React.
     #[arg(long, value_name = "URL", conflicts_with = "web_root")]
     dev_proxy: Option<String>,
 
@@ -72,7 +73,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
     if let Some(base) = &args.dev_proxy {
-        eprintln!("zem-web: forwarding the app and the pane bundles to {base}");
+        eprintln!("zem-web: forwarding the app to {base} — pane bundles are served from disk");
     }
     if let Some(base) = &args.api_proxy {
         eprintln!("zem-web: forwarding /api, /ws and /api-docs to {base}");

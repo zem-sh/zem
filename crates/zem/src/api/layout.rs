@@ -16,6 +16,7 @@ use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, internal_error, not_found, Result};
 use super::middleware::AuthUser;
+use super::pane_serve::PaneServe;
 
 use crate::layout::tiling;
 use crate::layout::{
@@ -152,7 +153,12 @@ async fn emit_addon_events(
             .fire_app_event(
                 "pane_created",
                 &serde_json::json!({
-                    "pane_id": pid, "tab_id": tab_id, "kind": crate::types::pane_name(&pane.kind), "name": pane.name, }),
+                    "pane_id": pid,
+                    "tab_id": tab_id,
+                    "kind": crate::types::pane_name(&pane.kind),
+                    "name": pane.name,
+                    "cwd": pane.cwd,
+                }),
             )
             .await;
     }
@@ -493,9 +499,14 @@ pub async fn split_pane(
 /// and additionally verifies addon ownership of the pane kind.
 pub(crate) async fn close_pane_engine(
     ctx: &AppContext,
+    pane_serve: &PaneServe,
     pane_id: i32,
     reason: &str,
 ) -> Result<LayoutSnapshot> {
+    // A deleted pane must not keep a public listener or its addon subscription
+    // alive. This is also safe when the row was already removed concurrently.
+    pane_serve.close(pane_id).await;
+
     let pane = ctx
         .db
         .get_pane(pane_id)
@@ -582,6 +593,7 @@ pub(crate) async fn close_pane_engine(
 )]
 pub async fn close_pane(
     Extension(ctx): Extension<Arc<AppContext>>,
+    Extension(serve): Extension<Arc<PaneServe>>,
     Path((_tab_id, pane_id)): Path<(i32, i32)>,
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
@@ -594,7 +606,7 @@ pub async fn close_pane(
         .ok_or_else(|| not_found("pane not found"))?;
     require_tab_access(&auth, Permission::Write).await?;
 
-    let snapshot = close_pane_engine(&ctx, pane_id, "user").await?;
+    let snapshot = close_pane_engine(&ctx, &serve, pane_id, "user").await?;
     Ok(Json(ApiResponse { data: snapshot }))
 }
 

@@ -2,6 +2,7 @@ import { useRef, useSyncExternalStore } from 'react'
 import { MinusIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchSchema, PaneSettingsField, PaneSettingsSchema } from '@zem-sh/pane'
 import { DialogRow, DialogSection, DialogSeparator } from '../shared'
+import { paneSettingsFieldId, paneSettingsSectionId } from './search'
 import { PanePresetsSection } from './pane-presets'
 import { cn } from '@/lib/utils'
 import { Button, ButtonGroup, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
@@ -92,9 +93,9 @@ function FieldControl({ field }: { field: PaneSettingsField }) {
   }
 }
 
-function SettingsItemRow({ field }: { field: PaneSettingsField }) {
+function SettingsItemRow({ field, itemId }: { field: PaneSettingsField; itemId: string }) {
   return (
-    <DialogRow label={field.label} description={'description' in field ? field.description : undefined}>
+    <DialogRow label={field.label} itemId={itemId} description={'description' in field ? field.description : undefined}>
       <FieldControl field={field} />
     </DialogRow>
   )
@@ -106,15 +107,15 @@ export function PaneSettingsView({ schema, kind, launchSchema }: { schema?: Pane
   useSyncExternalStore(schema?.subscribe ?? noopSubscribe, schema?.getSnapshot ?? noopSnapshot)
 
   return (
-    <div className="space-y-4">
+    <>
       <PanePresetsSection kind={kind} launchSchema={launchSchema} />
-      <DialogSection title="SETTINGS" className="p-1">
+      <DialogSection title="SETTINGS" itemId={paneSettingsSectionId(kind)}>
         {!schema || schema.groups.length === 0 ? (
           <div className="flex items-center justify-center py-10 text-center">
             <p className="text-xs text-muted-foreground">No settings available for this pane.</p>
           </div>
         ) : (
-          schema.groups.map(group => (
+          schema.groups.map((group, groupIndex) => (
             <div key={group.title} >
               <div className="flex items-center gap-1.5 p-4">
                 <span className="text-sm font-medium text-muted-foreground/80">{group.title}</span>
@@ -122,7 +123,7 @@ export function PaneSettingsView({ schema, kind, launchSchema }: { schema?: Pane
               <div className="bg-background p-2 rounded-lg">
                 {group.fields.map((field, index) => (
                   <div key={field.key}>
-                    <SettingsItemRow field={field} />
+                    <SettingsItemRow field={field} itemId={paneSettingsFieldId(kind, groupIndex, field.key)} />
                     {index < group.fields.length - 1 && <DialogSeparator />}
                   </div>
                 ))}
@@ -131,6 +132,6 @@ export function PaneSettingsView({ schema, kind, launchSchema }: { schema?: Pane
           ))
         )}
       </DialogSection>
-    </div>
+    </>
   )
 }

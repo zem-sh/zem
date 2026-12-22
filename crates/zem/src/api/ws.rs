@@ -230,7 +230,7 @@ async fn create_addon_session(
 /// Create the pane's addon session unless one is already alive. The check and
 /// the create run under one lock: two attaches to the same pane would otherwise
 /// both see "no session" and start two PTYs on it.
-async fn ensure_addon_session(
+pub(crate) async fn ensure_addon_session(
     ctx: &AppContext,
     pane_id: i32,
     tab_id: i32,
@@ -256,6 +256,37 @@ async fn ensure_addon_session(
     )
     .await?;
     Ok(true)
+}
+
+/// Start the addon session for a pane without requiring a WebSocket client.
+/// HTTP origin servers use the same lifecycle as terminal streams: the addon
+/// creates its serve session in `on_create`, and only then can it subscribe to
+/// output or accept framed input.
+pub(crate) async fn ensure_pane_session(ctx: &AppContext, pane_id: i32) -> Result<bool, String> {
+    let pane = ctx
+        .db
+        .get_pane(pane_id)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("pane {pane_id} not found"))?;
+    let tab = ctx
+        .db
+        .get_tab(pane.tab_id)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("tab {} not found", pane.tab_id))?;
+    let cwd = super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await;
+    ensure_addon_session(
+        ctx,
+        pane_id,
+        tab.id,
+        tab.session_id,
+        &pane.kind,
+        cwd.as_deref(),
+        &pane.extra.to_string(),
+        &serde_json::json!({}),
+    )
+    .await
 }
 
 async fn handle_pane_stream(
@@ -380,7 +411,7 @@ async fn handle_pane_stream(
         // The addon has no session for this pane after all (it was destroyed,
         // or the addon process restarted): drop the stale record, start one
         // and subscribe again.
-        Err(e) if !created => {
+        Err(e) if !created && e.code != zem_addon_protocol::ERR_PERMISSION_DENIED => {
             tracing::info!(
                 "pane {} attach: no addon session ({}), creating one",
                 pane_id,

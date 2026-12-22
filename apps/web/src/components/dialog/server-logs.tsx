@@ -172,6 +172,7 @@ export function ServerLogs() {
   return (
     <DialogSection
       title="LOGS"
+      itemId="admin-logs"
       firstSection
       fullHeight
       actions={

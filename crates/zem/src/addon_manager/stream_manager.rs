@@ -5,10 +5,20 @@ use tokio::sync::{mpsc, Mutex};
 
 use crate::PaneOutputEvent;
 
+/// The protocol consumer attached to a pane stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamKind {
+    /// A terminal/WebSocket client.
+    Pane,
+    /// The server-owned HTTP origin listener.
+    Serve,
+}
+
 /// A single attached client's stream and last-reported grid size.
 pub(crate) struct StreamEntry {
     #[allow(dead_code)]
     pub tx: mpsc::Sender<PaneOutputEvent>,
+    pub kind: StreamKind,
     pub cols: u16,
     pub rows: u16,
     pub width_px: u16,
@@ -44,16 +54,28 @@ impl PaneStreamManager {
         }
     }
 
-    /// Register a new attached client for a pane. Never rejects — multiple
-    /// clients may attach to the same pane simultaneously. Returns a unique
-    /// stream id that must be used for later `unregister`/`record_resize`.
+    /// Register a regular pane client. Multiple WebSocket clients may attach
+    /// to the same pane simultaneously.
     pub async fn register(&self, pane_id: i32, tx: mpsc::Sender<PaneOutputEvent>) -> u64 {
+        self.register_with_kind(pane_id, tx, StreamKind::Pane)
+            .await
+    }
+
+    /// Register a stream with its protocol kind. The kind is what lets the
+    /// server and WebSocket attach paths enforce incompatible ownership.
+    pub async fn register_with_kind(
+        &self,
+        pane_id: i32,
+        tx: mpsc::Sender<PaneOutputEvent>,
+        kind: StreamKind,
+    ) -> u64 {
         let stream_id = self.next_stream_id.fetch_add(1, Ordering::Relaxed);
         let mut streams = self.active_streams.lock().await;
         streams.entry(pane_id).or_default().insert(
             stream_id,
             StreamEntry {
                 tx,
+                kind,
                 cols: 0,
                 rows: 0,
                 width_px: 0,
@@ -236,6 +258,24 @@ impl PaneStreamManager {
             .unwrap_or(false)
     }
 
+    pub async fn has_serve_stream(&self, pane_id: i32) -> bool {
+        let streams = self.active_streams.lock().await;
+        streams.get(&pane_id).is_some_and(|clients| {
+            clients
+                .values()
+                .any(|entry| entry.kind == StreamKind::Serve)
+        })
+    }
+
+    pub async fn has_pane_stream(&self, pane_id: i32) -> bool {
+        let streams = self.active_streams.lock().await;
+        streams.get(&pane_id).is_some_and(|clients| {
+            clients
+                .values()
+                .any(|entry| entry.kind == StreamKind::Pane)
+        })
+    }
+
     pub async fn active_count(&self) -> usize {
         let streams = self.active_streams.lock().await;
         streams.values().filter(|m| !m.is_empty()).count()
@@ -276,6 +316,22 @@ mod tests {
         let (tx, rx) = mpsc::channel(1);
         let id = mgr.register(pane_id, tx).await;
         (id, rx)
+    }
+
+    #[tokio::test]
+    async fn serve_and_pane_stream_kinds_are_distinct() {
+        let mgr = PaneStreamManager::new();
+        let (serve_tx, _serve_rx) = mpsc::channel(1);
+        mgr.register_with_kind(1, serve_tx, StreamKind::Serve)
+            .await;
+        assert!(mgr.has_serve_stream(1).await);
+        assert!(!mgr.has_pane_stream(1).await);
+
+        let (pane_tx, _pane_rx) = mpsc::channel(1);
+        mgr.register_with_kind(2, pane_tx, StreamKind::Pane)
+            .await;
+        assert!(mgr.has_pane_stream(2).await);
+        assert!(!mgr.has_serve_stream(2).await);
     }
 
     /// A client whose reported pixel extent disagrees with its own grid must not

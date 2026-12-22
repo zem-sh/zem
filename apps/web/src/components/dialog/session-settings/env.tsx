@@ -117,6 +117,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
     <>
       <DialogSection
         title="ENVIRONMENT VARIABLES"
+        itemId="session-variables"
         firstSection
         description="Values available to this session."
         loading={loading}
@@ -145,7 +146,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
         ) : visibleVars.map(variable => {
           const idx = vars.indexOf(variable)
           return (
-          <div key={`${variable.environment}:${variable.key}`} className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+          <div key={`${variable.environment}:${variable.key}`} data-dialog-item={`session-variable:${variable.environment}:${variable.key}`} className="grid grid-cols-[minmax(150px,1fr)_minmax(120px,1.2fr)_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
             <span className="truncate font-mono text-xs">{variable.key}</span>
             <span className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-muted-foreground">
               <span className="truncate">{!variable.value ? <span className="italic">Empty</span> : revealed.has(`${variable.environment}:${variable.key}`) ? variable.value : '••••••••••••'}</span>

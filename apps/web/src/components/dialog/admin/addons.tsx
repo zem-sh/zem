@@ -130,8 +130,8 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
   return (
     <DialogSection
       title="ADDONS"
+      itemId="admin-addons"
       firstSection
-      className="bg-transparent border-none p-0"
       actions={
         <>
           <Button
@@ -349,6 +349,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
 
   return (
     <>
+      <div data-dialog-item={`admin-addon:${addon.id}`}>
       <Accordion
         open={expanded}
         onOpenChange={onToggle}
@@ -479,6 +480,7 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
           )}
         </div>
       </Accordion>
+      </div>
 
       <Dialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
         <DialogContent showCloseButton={false} className="sm:max-w-md">

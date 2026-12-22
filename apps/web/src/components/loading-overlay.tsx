@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 import { useSettingsStore } from '@/store/settings-store'
 import { useConnectionStore } from '@/store/connection-store'
-import { DotmSquare17 } from '@/components/dotm-square-17'
+import { ZemLoader } from '@/components/zem-dot-glyph'
 
-const FADE_MS = 400
+const FADE_MS = 120
 
 export function LoadingOverlay() {
   const visible = useSettingsStore((s) => s.loaderVisible)
@@ -39,7 +39,7 @@ export function LoadingOverlay() {
   if (reconnecting) {
     return (
       <div className='fixed inset-0 bg-background flex flex-col justify-center items-center z-50 gap-5'>
-        <DotmSquare17 size={28} dotSize={4} color="#fbbf24" />
+        <ZemLoader size={28} className="text-amber-400" />
         <div className="flex flex-col items-center gap-1.5 mt-4 text-center">
           <span className="text-sm font-medium text-foreground">
             Connection Lost

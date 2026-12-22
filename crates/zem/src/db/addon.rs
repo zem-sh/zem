@@ -178,6 +178,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn upsert_addon_collection_uses_default_enabled_only_on_insert() {
+        let db = test_db().await;
+
+        db.upsert_addon_collection("sh.zem.base", "Explorer", "Explorer", false)
+            .await
+            .unwrap();
+        let col = db.get_collection("sh.zem.base:Explorer").await.unwrap().unwrap();
+        assert!(!col.enabled);
+
+        // A user toggling it on must survive later manifest syncs.
+        db.update_collection("sh.zem.base:Explorer", None, Some(true))
+            .await
+            .unwrap();
+        db.upsert_addon_collection("sh.zem.base", "Explorer", "Explorer", false)
+            .await
+            .unwrap();
+        let col = db.get_collection("sh.zem.base:Explorer").await.unwrap().unwrap();
+        assert!(col.enabled);
+    }
+
+    #[tokio::test]
     async fn uninstall_removes_addon_managed_collections() {
         let db = test_db().await;
         let (tab_id, _session_id) = seed_tab(&db).await;
@@ -186,10 +207,10 @@ mod tests {
 
         // Addon-managed collections (one declared via [[collection]], one via
         // a pane default) plus a user collection that must survive.
-        db.upsert_addon_collection("com.example.demo", "Demo", "Demo Collection")
+        db.upsert_addon_collection("com.example.demo", "Demo", "Demo Collection", true)
             .await
             .unwrap();
-        db.upsert_addon_collection("com.example.demo", "agent", "Agents")
+        db.upsert_addon_collection("com.example.demo", "agent", "Agents", true)
             .await
             .unwrap();
         let user_col = db.create_user_collection("My Stuff").await.unwrap();
@@ -255,10 +276,10 @@ mod tests {
 
         db.install_addon(&sample_entry("com.example.alpha")).await.unwrap();
         db.install_addon(&sample_entry("com.example.beta")).await.unwrap();
-        db.upsert_addon_collection("com.example.alpha", "Shared", "Alpha Shared")
+        db.upsert_addon_collection("com.example.alpha", "Shared", "Alpha Shared", true)
             .await
             .unwrap();
-        db.upsert_addon_collection("com.example.beta", "Shared", "Beta Shared")
+        db.upsert_addon_collection("com.example.beta", "Shared", "Beta Shared", true)
             .await
             .unwrap();
 
@@ -296,10 +317,10 @@ mod tests {
         // directly from the addons dir, bypassing uninstall).
         db.install_addon(&sample_entry("com.example.gone")).await.unwrap();
         db.install_addon(&sample_entry("com.example.here")).await.unwrap();
-        db.upsert_addon_collection("com.example.gone", "Gone", "Gone Col")
+        db.upsert_addon_collection("com.example.gone", "Gone", "Gone Col", true)
             .await
             .unwrap();
-        db.upsert_addon_collection("com.example.here", "Here", "Here Col")
+        db.upsert_addon_collection("com.example.here", "Here", "Here Col", true)
             .await
             .unwrap();
         let user_col = db.create_user_collection("My Stuff").await.unwrap();

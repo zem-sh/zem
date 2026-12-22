@@ -12,6 +12,7 @@ use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
+use super::pane_serve::PaneServe;
 
 use crate::types::Session;
 
@@ -221,6 +222,7 @@ pub async fn update_session(
 )]
 pub async fn delete_session(
     Extension(ctx): Extension<Arc<AppContext>>,
+    Extension(serve): Extension<Arc<PaneServe>>,
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<StatusCode> {
@@ -234,6 +236,9 @@ pub async fn delete_session(
         .into_iter()
         .map(|pane| pane.id)
         .collect();
+    for pane_id in &pane_ids {
+        serve.close(*pane_id).await;
+    }
     ctx.db.delete_session(id).await?;
 
     for pane_id in pane_ids {

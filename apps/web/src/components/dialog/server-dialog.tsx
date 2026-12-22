@@ -8,7 +8,7 @@ import {
   removeServerConnection,
 } from '@/store/connection-store'
 import { isHostOwned } from '@/lib/connections-bridge'
-import { setBaseUrl, setCurrentUserUuid, registerServerCredentials, setDefaultServerId } from '@/lib/api-client'
+import { setBaseUrl, setCurrentUserUuid, registerServerCredentials, setDefaultServerId, apiBaseUrl } from '@/lib/api-client'
 import { useToast } from '@/components/toast-provider'
 import {
   Dialog,
@@ -279,7 +279,8 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
         } else {
           // Register before adding so the first requests after this point —
           // including the pane catalog load — carry the right credential.
-          setBaseUrl(address)
+          const base = apiBaseUrl(address)
+          setBaseUrl(base)
           const serverId = addServer({
             name: values.name,
             address,
@@ -289,7 +290,7 @@ export function ServerDialog({ open, onOpenChange, server, onServerAdded }: Serv
             isLocal: local,
             transport: check.transport,
           })
-          registerServerCredentials(serverId, address, { token: local ? undefined : token })
+          registerServerCredentials(serverId, base, { token: local ? undefined : token })
           setDefaultServerId(serverId)
           setCurrentUserUuid('')
           setActiveServer(serverId)

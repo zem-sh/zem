@@ -25,16 +25,16 @@ export function GeneralSettings() {
   const statusBarMode = useSettingsStore(s => s.statusBarMode)
 
   return (
-    <div className="space-y-2">
+    <>
       <DialogSection title="BARS" firstSection>
-        <DialogRow label="Floating Tab Bar" description="Reveal the tab bar on hover instead of keeping it docked">
+        <DialogRow label="Floating Tab Bar" itemId="settings-general-tab-bar" description="Reveal the tab bar on hover instead of keeping it docked">
           <Switch
             checked={tabBarMode === 'floating'}
             onCheckedChange={v => useSettingsStore.getState().setTabBarMode(v ? 'floating' : 'normal')}
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Floating Status Bar" description="Reveal the status bar on hover instead of keeping it docked">
+        <DialogRow label="Floating Status Bar" itemId="settings-general-status-bar" description="Reveal the status bar on hover instead of keeping it docked">
           <Switch
             checked={statusBarMode === 'floating'}
             onCheckedChange={v => useSettingsStore.getState().setStatusBarMode(v ? 'floating' : 'normal')}
@@ -43,11 +43,11 @@ export function GeneralSettings() {
       </DialogSection>
 
       <DialogSection title="NOTIFICATIONS">
-        <DialogRow label="In app notifications" description="Show notification toasts while Zem is open">
+        <DialogRow label="In app notifications" itemId="settings-general-in-app-notifications" description="Show notification toasts while Zem is open">
           <Switch checked={inAppNotifications} onCheckedChange={value => { setInAppNotifications(value); updateConfig('general', 'inAppNotifications', value) }} />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Notification sound" description="Play a sound when a new notification arrives">
+        <DialogRow label="Notification sound" itemId="settings-general-notification-sound" description="Play a sound when a new notification arrives">
           <Switch
             checked={notificationSound}
             onCheckedChange={value => {
@@ -60,7 +60,7 @@ export function GeneralSettings() {
         {notificationSound && (
           <>
             <DialogSeparator />
-            <DialogRow label="Sound" description="Sound played for new notifications">
+            <DialogRow label="Sound" itemId="settings-general-notification-sound-select" description="Sound played for new notifications">
               <div className="flex items-center gap-2">
                 <Select
                   value={notificationSoundId}
@@ -95,7 +95,7 @@ export function GeneralSettings() {
           </>
         )}
         <DialogSeparator />
-        <DialogRow label={isTauri() ? 'System notifications' : 'Browser notifications'} description={isTauri() ? 'Show alerts in the macOS notification center while Zem is in the background' : 'Show browser alerts while Zem is in the background'}>
+        <DialogRow label={isTauri() ? 'System notifications' : 'Browser notifications'} itemId="settings-general-system-notifications" description={isTauri() ? 'Show alerts in the macOS notification center while Zem is in the background' : 'Show browser alerts while Zem is in the background'}>
           <div className="flex items-center gap-2">
             {notificationPermission === 'granted' ? <span className="text-[11px] text-muted-foreground">Allowed</span> : null}
             <Switch checked={systemNotifications} onCheckedChange={value => {
@@ -108,7 +108,7 @@ export function GeneralSettings() {
         {notificationPermission !== 'granted' && systemNotifications && (
           <>
             <DialogSeparator />
-            <DialogRow label="Notification permission" description={notificationPermission === 'denied' ? 'Permission is blocked. Allow notifications for Zem in system settings.' : notificationPermission === 'unsupported' ? 'This host does not support native notifications.' : 'Allow Zem to show native notifications when it is in the background.'}>
+            <DialogRow label="Notification permission" itemId="settings-general-notification-permission" description={notificationPermission === 'denied' ? 'Permission is blocked. Allow notifications for Zem in system settings.' : notificationPermission === 'unsupported' ? 'This host does not support native notifications.' : 'Allow Zem to show native notifications when it is in the background.'}>
               {notificationPermission !== 'denied' && notificationPermission !== 'unsupported' && <Button variant="outline" size="sm" onClick={() => void enableSystemNotifications()}>Enable</Button>}
             </DialogRow>
           </>
@@ -116,12 +116,12 @@ export function GeneralSettings() {
         {notificationPermission === 'granted' && systemNotifications && (
           <>
             <DialogSeparator />
-            <DialogRow label="Test notification" description="Send a test alert through the native notification center">
+            <DialogRow label="Test notification" itemId="settings-general-test-notification" description="Send a test alert through the native notification center">
               <Button variant="outline" size="sm" onClick={() => void sendHostNotification({ title: 'Zem notifications are working', body: 'Native notifications are enabled.' })}>Send test</Button>
             </DialogRow>
           </>
         )}
       </DialogSection>
-    </div>
+    </>
   )
 }

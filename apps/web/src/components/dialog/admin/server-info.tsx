@@ -7,7 +7,7 @@ import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/
 import { cn } from '@/lib/utils'
 import { useRef, useEffect, useCallback } from 'react'
 import { Icon, Input, Button } from '@zem-sh/ui'
-import { DotmSquare17 } from '@/components/dotm-square-17'
+import { LoadingIndicator } from '@/components/loading-indicator'
 
 interface ServerInfo {
   version: string
@@ -166,8 +166,8 @@ export function ServerInfoPanel() {
   const hasBaseDirectoryChanges = selectedPath !== (info?.base_directory || '')
 
   return (
-    <div className="space-y-4">
-      <DialogSection title="SERVER INFO" firstSection loading={isLoading}>
+    <>
+      <DialogSection title="SERVER INFO" itemId="admin-server-info" firstSection loading={isLoading}>
         {!info ? null : (
           <div className="space-y-1">
             {[
@@ -178,7 +178,7 @@ export function ServerInfoPanel() {
               { label: 'Address', value: info.address },
               { label: 'Data Directory', value: info.data_dir },
             ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between px-2 py-1.5">
+              <div key={item.label} data-dialog-item={`admin-info-${item.label.toLowerCase().replace(/\s+/g, '-')}`} className="flex items-center justify-between px-2 py-1.5">
                 <span className="text-xs text-muted-foreground">{item.label}</span>
                 <span className="text-xs font-mono text-foreground">{item.value}</span>
               </div>
@@ -189,6 +189,7 @@ export function ServerInfoPanel() {
 
       <DialogSection
         title="BASE DIRECTORY"
+        itemId="admin-base-directory"
         description="Restrict server file operations to a specific directory. Admin users can bypass this restriction."
         actions={
           <Button
@@ -251,7 +252,7 @@ export function ServerInfoPanel() {
               <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-lg shadow-lg h-48">
                 {isSearching ? (
                   <div className="flex items-center justify-center h-full">
-                    <DotmSquare17 size={24} dotSize={2.5} speed={3} />
+                    <LoadingIndicator size="md" />
                   </div>
                 ) : searchResults.length === 0 ? (
                   <div className="flex items-center justify-center h-full text-xs text-muted-foreground">
@@ -306,6 +307,6 @@ export function ServerInfoPanel() {
           </div>
         </div>
       </DialogSection>
-    </div>
+    </>
   )
 }

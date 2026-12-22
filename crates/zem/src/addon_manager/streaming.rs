@@ -5,7 +5,7 @@ use zem_addon_protocol::AddonError;
 
 use crate::PaneOutputEvent;
 
-use super::AddonManager;
+use super::{stream_manager::StreamKind, AddonManager};
 
 impl AddonManager {
     pub async fn on_create(
@@ -75,11 +75,13 @@ impl AddonManager {
             Ok(e) => e,
             Err(e) => {
                 tracing::warn!("on_destroy: {}: {}", pane_id, e);
+                self.end_pane_session(pane, pane_id).await;
+                self.stream_manager().unregister_all(pane_id).await;
                 return Err(AddonError::internal(e.to_string()));
             }
         };
         let short_key = entry.manifest.short_key().to_string();
-        if let Err(e) = self
+        let result = self
             .client_request(
                 &short_key,
                 "on_destroy",
@@ -89,14 +91,15 @@ impl AddonManager {
                     "reason": reason,
                 }),
             )
-            .await
-        {
-            tracing::warn!("on_destroy failed for pane {}: {}", pane_id, e);
-            self.end_pane_session(pane, pane_id).await;
-            return Err(e);
-        }
+            .await;
+        // Teardown must release the stream owner even when the addon is
+        // gone; otherwise a deleted pane can block every later origin open.
         self.end_pane_session(pane, pane_id).await;
         self.stream_manager().unregister_all(pane_id).await;
+        if let Err(error) = result {
+            tracing::warn!("on_destroy failed for pane {}: {}", pane_id, error);
+            return Err(error);
+        }
         Ok(())
     }
 
@@ -164,6 +167,30 @@ impl AddonManager {
         pane: &str,
         pane_id: i32,
     ) -> Result<(mpsc::Receiver<PaneOutputEvent>, u64), AddonError> {
+        self.init_stream_with_kind(pane, pane_id, StreamKind::Pane)
+            .await
+    }
+
+    /// Subscribe with an explicit protocol kind. The attach lock makes the
+    /// ownership check and registration one operation: a server origin cannot
+    /// race a WebSocket client into consuming the same serve frames.
+    pub async fn init_stream_with_kind(
+        &self,
+        pane: &str,
+        pane_id: i32,
+        kind: StreamKind,
+    ) -> Result<(mpsc::Receiver<PaneOutputEvent>, u64), AddonError> {
+        let _attach = self.stream_attach_lock.lock().await;
+        if kind == StreamKind::Serve && self.stream_manager().has_stream(pane_id).await {
+            return Err(AddonError::permission_denied(format!(
+                "pane {pane_id} already has a pane-stream client"
+            )));
+        }
+        if kind == StreamKind::Pane && self.stream_manager().has_serve_stream(pane_id).await {
+            return Err(AddonError::permission_denied(format!(
+                "pane {pane_id} already has a server origin; close it before attaching"
+            )));
+        }
         let entry = self
             .entry_for_pane(pane)
             .map_err(|e| AddonError::internal(e.to_string()))?;
@@ -185,7 +212,10 @@ impl AddonManager {
         })?;
 
         let (tx, output_rx) = mpsc::channel(256);
-        let stream_id = self.stream_manager().register(pane_id, tx.clone()).await;
+        let stream_id = self
+            .stream_manager()
+            .register_with_kind(pane_id, tx.clone(), kind)
+            .await;
 
         let stream_mgr = self.stream_manager().clone();
         let client_resize = client.clone();
@@ -244,7 +274,10 @@ impl AddonManager {
         let short_key = entry.manifest.short_key().to_string();
 
         use base64::Engine;
-        self.client_request(
+        // Keystrokes go on the addon's input connection: on the shared one they
+        // queue behind whatever query is in flight, which is what made typing
+        // lag behind a busy pane.
+        self.input_request(
             &short_key,
             "write_input",
             serde_json::json!({

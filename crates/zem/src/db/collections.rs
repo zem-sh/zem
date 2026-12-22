@@ -161,11 +161,14 @@ impl super::Database {
     }
 
     /// Upsert an addon-managed collection row (auto-registered from a manifest).
+    /// `default_enabled` only applies when the row is first inserted; existing
+    /// rows keep whatever enabled state the user last chose.
     pub async fn upsert_addon_collection(
         &self,
         addon_id: &str,
         source_id: &str,
         name: &str,
+        default_enabled: bool,
     ) -> Result<()> {
         let id = format!("{}:{}", addon_id, source_id);
         let name = if name.trim().is_empty() {
@@ -174,14 +177,15 @@ impl super::Database {
             name
         };
         sqlx::query(
-            "INSERT INTO collections (id, name, managed_by, addon_id, source_id)
-             VALUES (?1, ?2, 'addon', ?3, ?4)
+            "INSERT INTO collections (id, name, managed_by, addon_id, source_id, enabled)
+             VALUES (?1, ?2, 'addon', ?3, ?4, ?5)
              ON CONFLICT(id) DO UPDATE SET name = excluded.name, addon_id = excluded.addon_id, source_id = excluded.source_id",
         )
         .bind(&id)
         .bind(name)
         .bind(addon_id)
         .bind(source_id)
+        .bind(default_enabled)
         .execute(&self.pool)
         .await?;
         Ok(())

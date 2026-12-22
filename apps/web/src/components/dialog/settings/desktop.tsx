@@ -66,9 +66,9 @@ export function DesktopSettings() {
   const ready = state !== null
 
   return (
-    <div className="space-y-2">
+    <>
       <DialogSection title="DESKTOP APP" firstSection>
-        <DialogRow label="Launch at Login" description="Start Zem automatically when you sign in">
+        <DialogRow label="Launch at Login" itemId="settings-desktop-launch-at-login" description="Start Zem automatically when you sign in">
           <Switch
             checked={state?.autostart ?? false}
             disabled={!ready || busy}
@@ -76,7 +76,7 @@ export function DesktopSettings() {
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Show Traffic Lights" description="Show the macOS close, minimize and full-screen buttons">
+        <DialogRow label="Show Traffic Lights" itemId="settings-desktop-traffic-lights" description="Show the macOS close, minimize and full-screen buttons">
           <Switch
             checked={state?.traffic_lights_visible ?? true}
             disabled={!ready || busy}
@@ -86,6 +86,7 @@ export function DesktopSettings() {
         <DialogSeparator />
         <DialogRow
           label="Show Tray Icon"
+          itemId="settings-desktop-tray-icon"
           description="Hide the menu bar / system tray icon. Closing the window then quits instead of hiding."
         >
           <Switch
@@ -98,7 +99,7 @@ export function DesktopSettings() {
       </DialogSection>
 
       <ServerSection />
-    </div>
+    </>
   )
 }
 
@@ -158,6 +159,7 @@ function ServerSection() {
       <DialogSection title="SERVER">
         <DialogRow
           label={detection === null ? 'Checking for a local server…' : 'No local Zem server'}
+          itemId="settings-desktop-server-status"
           description={
             detection === null
               ? undefined
@@ -174,7 +176,7 @@ function ServerSection() {
           </Button>
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Search again" description="Re-check this machine for a local Zem server">
+        <DialogRow label="Search again" itemId="settings-desktop-server-search-again" description="Re-check this machine for a local Zem server">
           <Button variant="outline" size="sm" disabled={detecting} onClick={() => void rescan()}>
             {detecting ? 'Searching…' : 'Rescan'}
           </Button>
@@ -182,6 +184,7 @@ function ServerSection() {
         <DialogSeparator />
         <DialogRow
           label="Install a Zem server"
+          itemId="settings-desktop-server-install"
           description="Zem does not install one for you — download a build, put it on your PATH, then run zem server start"
         >
           <a
@@ -207,7 +210,7 @@ function ServerSection() {
 
   return (
     <DialogSection title="SERVER">
-      <DialogRow label="Status" description={statusDescription}>
+      <DialogRow label="Status" itemId="settings-desktop-server-status" description={statusDescription}>
         <span
           className={cn(
             'size-2 rounded-full',
@@ -218,6 +221,7 @@ function ServerSection() {
       <DialogSeparator />
       <DialogRow
         label="Process"
+        itemId="settings-desktop-server-process"
         description={running ? 'Stop or restart the server on this machine' : 'Start the installed Zem server'}
       >
         <div className="flex items-center gap-1.5">
@@ -248,7 +252,7 @@ function ServerSection() {
         </div>
       </DialogRow>
       <DialogSeparator />
-      <DialogRow label="Files" description="Open the server's data directory or log file">
+      <DialogRow label="Files" itemId="settings-desktop-server-files" description="Open the server's data directory or log file">
         <div className="flex items-center gap-1.5">
           <Button variant="outline" size="sm" disabled={busy} onClick={() => run(openServerDir)}>
             Data Directory
@@ -259,7 +263,7 @@ function ServerSection() {
         </div>
       </DialogRow>
       <DialogSeparator />
-      <DialogRow label="Search again" description="Re-check this machine for a local Zem server">
+      <DialogRow label="Search again" itemId="settings-desktop-server-search-again" description="Re-check this machine for a local Zem server">
         <Button variant="outline" size="sm" disabled={detecting} onClick={() => void rescan()}>
           {detecting ? 'Searching…' : 'Rescan'}
         </Button>

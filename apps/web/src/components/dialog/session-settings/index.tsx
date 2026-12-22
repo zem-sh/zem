@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { Layers01Icon, Settings01Icon, Task01Icon, VariableIcon } from '@hugeicons/core-free-icons'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
+import { DialogSection } from '../shared'
 import { TasksTab } from './tasks'
 import { EnvVarsTab } from './env'
 import { EnvironmentsTab } from './environments'
@@ -11,6 +12,12 @@ import { invalidateQueries } from '@/lib/queries'
 import { sessionApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
 import type { TaskSchedule } from '@/lib/api/types'
+import {
+  SESSION_SETTINGS_SEARCH_ITEMS,
+  buildSessionEnvironmentSearchItems,
+  buildSessionTaskSearchItems,
+  buildSessionVariableSearchItems,
+} from './search'
 
 interface TaskDef {
   name: string
@@ -60,6 +67,16 @@ export function SessionSettingsDialog({
   const [sessionResolvedCwd, setSessionResolvedCwd] = useState<string | null>(null)
   const [sessionColor, setSessionColor] = useState<string | null>(null)
   const currentSession = useLayoutStore(s => s.sessions.find(w => w.id === sessionId))
+
+  const searchItems = useMemo(
+    () => [
+      ...SESSION_SETTINGS_SEARCH_ITEMS,
+      ...buildSessionTaskSearchItems(tasks),
+      ...buildSessionEnvironmentSearchItems(environments),
+      ...buildSessionVariableSearchItems(envVars),
+    ],
+    [tasks, environments, envVars],
+  )
 
   useEffect(() => {
     if (open && sessionId) {
@@ -267,6 +284,8 @@ export function SessionSettingsDialog({
       navItems={settingsNav}
       activeTab={tab}
       onTabChange={setTab}
+      searchItems={searchItems}
+      searchPlaceholder="Search session settings..."
     >
       {tab === 'general' && (
         <>
@@ -307,7 +326,14 @@ export function SessionSettingsDialog({
             environments={environments.map(env => env.name)}
           />
         ) : (
-          <p className="text-xs text-muted-foreground p-2">Create an environment first.</p>
+          <DialogSection
+            title="ENVIRONMENT VARIABLES"
+            itemId="session-variables"
+            firstSection
+            description="Values available to this session."
+          >
+            <p className="px-2 py-2 text-xs text-muted-foreground">Create an environment first.</p>
+          </DialogSection>
         )
       )}
     </DialogLayout>

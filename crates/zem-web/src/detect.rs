@@ -15,6 +15,7 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde::{Serialize, Serializer};
@@ -165,20 +166,52 @@ pub fn read_server_info(data_dir: &Path) -> Option<ServerInfo> {
     Some(ServerInfo { host, port })
 }
 
-/// Ask `http://<host>:<port>/api/info` whether this is a zem server.
+/// Build a probe client.
 ///
-/// No `Origin` header is sent, which is what a loopback caller is allowed to do
-/// without a credential; `/api/info` is public and carries no user data.
-pub fn probe(host: &str, port: u16, timeout: Duration) -> ProbeOutcome {
-    let Ok(client) = reqwest::blocking::Client::builder()
+/// Idle connections are deliberately not pooled: a server that restarted must
+/// never be answered from a socket it no longer owns, and this probe's whole
+/// job is to notice that.
+fn build_probe_client(timeout: Duration) -> Option<reqwest::blocking::Client> {
+    reqwest::blocking::Client::builder()
         .timeout(timeout)
         // This machine's server is reached directly: a proxy configured on this
         // machine has nothing to do with it, and its exception list does not
         // reliably keep loopback out.
         .no_proxy()
+        .pool_max_idle_per_host(0)
         .build()
-    else {
-        return ProbeOutcome::Unreachable;
+        .ok()
+}
+
+/// The client every probe with the default timeout shares.
+///
+/// Building a `reqwest::blocking::Client` starts a runtime and a thread, which
+/// costs more than the loopback request it makes — and a page's boot waits on
+/// this before it renders anything.
+fn default_probe_client() -> Option<&'static reqwest::blocking::Client> {
+    static CLIENT: OnceLock<Option<reqwest::blocking::Client>> = OnceLock::new();
+    CLIENT
+        .get_or_init(|| build_probe_client(DEFAULT_TIMEOUT))
+        .as_ref()
+}
+
+/// Ask `http://<host>:<port>/api/info` whether this is a zem server.
+///
+/// No `Origin` header is sent, which is what a loopback caller is allowed to do
+/// without a credential; `/api/info` is public and carries no user data.
+pub fn probe(host: &str, port: u16, timeout: Duration) -> ProbeOutcome {
+    let owned;
+    let client = if timeout == DEFAULT_TIMEOUT {
+        match default_probe_client() {
+            Some(client) => client,
+            None => return ProbeOutcome::Unreachable,
+        }
+    } else {
+        owned = build_probe_client(timeout);
+        match owned.as_ref() {
+            Some(client) => client,
+            None => return ProbeOutcome::Unreachable,
+        }
     };
     let Ok(response) = client.get(format!("http://{host}:{port}/api/info")).send() else {
         return ProbeOutcome::Unreachable;
@@ -222,12 +255,25 @@ pub fn resolve_binary(options: &DetectOptions) -> Option<PathBuf> {
         .find(|candidate| is_executable_file(candidate))
 }
 
+/// Probe each port in order and report the first that answers as a zem server.
+fn probe_running(
+    options: &DetectOptions,
+    host: &str,
+    ports: &[u16],
+) -> Option<(u16, Option<String>)> {
+    for &port in ports {
+        if let ProbeOutcome::Zem { version } = probe(host, port, options.timeout) {
+            return Some((port, version));
+        }
+    }
+    None
+}
+
 /// Detect what is available locally.
 ///
 /// The hint's port is tried first, then the default port, so a stale
 /// `server.info` cannot hide a server that is listening where it should be.
 pub fn detect(options: &DetectOptions) -> LocalServer {
-    let binary_path = resolve_binary(options);
     let hint = read_server_info(&options.data_dir);
     let host = probe_host(hint.as_ref(), &options.host);
 
@@ -237,16 +283,23 @@ pub fn detect(options: &DetectOptions) -> LocalServer {
         ports.push(options.port);
     }
 
-    for port in ports {
-        if let ProbeOutcome::Zem { version } = probe(&host, port, options.timeout) {
-            return LocalServer {
-                state: State::Running,
-                version,
-                host: Some(host),
-                port: Some(port),
-                binary_path,
-            };
-        }
+    // The binary lookup walks `PATH` with a stat per entry and the probe is a
+    // loopback round trip; neither waits on the other, so they run together
+    // rather than one after the other.
+    let (binary_path, running) = std::thread::scope(|scope| {
+        let binary = scope.spawn(|| resolve_binary(options));
+        let running = probe_running(options, &host, &ports);
+        (binary.join().unwrap_or(None), running)
+    });
+
+    if let Some((port, version)) = running {
+        return LocalServer {
+            state: State::Running,
+            version,
+            host: Some(host),
+            port: Some(port),
+            binary_path,
+        };
     }
 
     match binary_path {

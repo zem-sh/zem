@@ -299,6 +299,10 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         data_dir: data_dir.to_path_buf(),
     });
 
+    // The REST API and the internal addon service share the same origin
+    // registry, so every pane-close path can tear down its listeners.
+    let pane_serve = Arc::new(api::pane_serve::PaneServe::new(ctx.clone()));
+
     tokio::spawn(crate::task_scheduler::run(ctx.clone()));
 
     // Learn whether this server is already published on the tailnet. If it is,
@@ -332,6 +336,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         log_tx.clone(),
         log_buffer.clone(),
         ctx.clone(),
+        pane_serve.clone(),
     );
     let addon_db_handle = {
         let internal_socket = internal_socket.to_string_lossy().to_string();
@@ -377,7 +382,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
     let addr = format!("{}:{}", host, port);
     tracing::info!("Starting zem-server on {}", addr);
 
-    let serve_result = api::serve(ctx.clone(), &addr).await;
+    let serve_result = api::serve(ctx.clone(), &addr, pane_serve).await;
 
     // ── Cleanup (always run, even if serve errored) ────────────────────
 

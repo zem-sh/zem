@@ -14,6 +14,7 @@ pub(crate) mod log_layer;
 pub mod middleware;
 mod notification;
 mod pane;
+pub(crate) mod pane_serve;
 mod preset;
 mod session;
 mod tab;
@@ -69,6 +70,8 @@ pub use trust::{AccessPolicy, Transport};
         tab::set_focused_pane,
         pane::list_panes,
         pane::get_pane,
+        pane::serve_origin,
+        pane::close_serve_origin,
         pane::update_pane,
         pane::delete_pane,
         pane::clone_pane,
@@ -167,9 +170,10 @@ pub use trust::{AccessPolicy, Transport};
 )]
 struct ApiDoc;
 
-pub async fn serve(
+pub(crate) async fn serve(
     ctx: Arc<AppContext>,
     addr: &str,
+    pane_serve: Arc<pane_serve::PaneServe>,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let addr: SocketAddr = addr.parse()?;
     // The context is shared with the addon DB service (see start.rs) so addon
@@ -199,6 +203,7 @@ pub async fn serve(
         .layer(axum_middleware::from_fn(middleware::auth_middleware))
         .layer(Extension(token_registry))
         .layer(Extension(ctx.clone()))
+        .layer(Extension(pane_serve.clone()))
         .layer(SetResponseHeaderLayer::overriding(
             header::STRICT_TRANSPORT_SECURITY,
             HeaderValue::from_static("max-age=31536000; includeSubDomains"),
@@ -246,6 +251,7 @@ pub async fn serve(
             tracing::info!("Shutting down (SIGTERM)...");
         }
     }
+    pane_serve.close_all().await;
     Ok(())
 }
 
@@ -292,6 +298,7 @@ mod tests {
             "/api/admin/database/cleanup",
             "/api/auth/ws-token",
             "/api/pane/{id}/collections",
+            "/api/pane/{id}/serve-origin",
             "/api/task/{name}/output",
             "/api/preset",
             "/api/notification/read-all",

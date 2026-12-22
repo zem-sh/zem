@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { Icon, Input, Button } from '@zem-sh/ui'
-import { DotmSquare17 } from '@/components/dotm-square-17'
+import { LoadingIndicator } from '@/components/loading-indicator'
 
 interface DirHit {
   name: string
@@ -183,6 +183,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
   return (
     <DialogSection
       title="DIRECTORY"
+      itemId="session-directory"
       description="New panes start here; otherwise Zem uses the last terminal directory."
       actions={
         <>
@@ -197,6 +198,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
     >
       <DialogRow
         label="Current"
+        itemId="session-directory-current"
         description="The directory new panes start in"
       >
         <span className="text-xs font-mono text-foreground truncate max-w-[300px]">
@@ -204,7 +206,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
         </span>
       </DialogRow>
 
-      <div className="p-2  bg-background rounded-2xl">
+      <div className="p-2  bg-background rounded-2xl" data-dialog-item="session-directory-search">
         <span className="text-[10px] uppercase text-muted-foreground">Search or type a path</span>
         <div ref={inputContainerRef}>
           <Input
@@ -236,7 +238,7 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
         >
           {isSearching ? (
             <div className="flex items-center justify-center h-full">
-              <DotmSquare17 size={24} dotSize={2.5} speed={3} />
+              <LoadingIndicator size="md" />
             </div>
           ) : searchResults.length === 0 ? (
             <div className="flex items-center justify-center h-full text-xs text-muted-foreground">

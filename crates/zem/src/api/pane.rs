@@ -1,5 +1,5 @@
 use axum::extract::{Extension, Path, Query};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -10,8 +10,9 @@ use super::api_types::{ApiResponse, ListResponse, UpdatePaneBody, UpdatePaneColl
 use super::collection::CollectionResolver;
 use super::context::AppContext;
 use super::guard::{check_access, Permission};
-use super::helpers::{not_found, Result};
+use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
+use super::pane_serve::{OriginInfo, PaneServe};
 
 use crate::types::{manual_icon_after_temp_change, Pane, PaneMeta, PaneStatus};
 
@@ -21,6 +22,10 @@ pub fn router() -> Router<()> {
         .route("/{id}", get(get_pane).put(update_pane).delete(delete_pane))
         .route("/{id}/extra", get(get_pane_extra))
         .route("/{id}/status", get(get_pane_status))
+        .route(
+            "/{id}/serve-origin",
+            post(serve_origin).delete(close_serve_origin),
+        )
         .route("/{id}/clone", post(clone_pane))
         .route(
             "/{id}/collections",
@@ -99,6 +104,42 @@ pub async fn get_pane_status(
     Ok(Json(ApiResponse {
         data: pane.status.to_string(),
     }))
+}
+
+/// Open a server-owned HTTP origin for the exact addon that owns `id`.
+#[utoipa::path(post, path = "/api/pane/{id}/serve-origin", tag = "panes",
+    responses((status = 200, body = ApiResponse<OriginInfo>), (status = 400), (status = 404))
+)]
+pub async fn serve_origin(
+    Extension(serve): Extension<Arc<PaneServe>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+    headers: HeaderMap,
+) -> Result<Json<ApiResponse<OriginInfo>>> {
+    check_access(&auth, &Permission::Write)?;
+    let public = serve.public_context(&headers).await;
+    let info = serve.open(id, public).await.map_err(|error| {
+        if error.contains("not found") {
+            not_found(error)
+        } else {
+            bad_request(error)
+        }
+    })?;
+    Ok(Json(ApiResponse { data: info }))
+}
+
+/// Close the server-owned origins for a pane.
+#[utoipa::path(delete, path = "/api/pane/{id}/serve-origin", tag = "panes",
+    responses((status = 204), (status = 404))
+)]
+pub async fn close_serve_origin(
+    Extension(serve): Extension<Arc<PaneServe>>,
+    Path(id): Path<i32>,
+    auth: AuthUser,
+) -> Result<StatusCode> {
+    check_access(&auth, &Permission::Write)?;
+    serve.close(id).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(get, path = "/api/pane/{id}", tag = "panes",
@@ -234,6 +275,7 @@ pub async fn update_pane(
 )]
 pub async fn delete_pane(
     Extension(ctx): Extension<Arc<AppContext>>,
+    Extension(serve): Extension<Arc<PaneServe>>,
     Path(id): Path<i32>,
     auth: AuthUser,
 ) -> Result<StatusCode> {
@@ -248,7 +290,7 @@ pub async fn delete_pane(
     // Close through the layout engine: it collapses the column, picks the
     // focus successor and broadcasts the new snapshot. Deleting the row here
     // would leave the tab's layout stale for every other client.
-    super::layout::close_pane_engine(&ctx, id, "user").await?;
+    super::layout::close_pane_engine(&ctx, &serve, id, "user").await?;
 
     // The engine fires the addon-side `pane_deleted`; clients still need the
     // broadcast to refresh their pane queries.

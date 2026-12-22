@@ -48,6 +48,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
     <>
       <DialogSection
         title="ENVIRONMENTS"
+        itemId="session-environments"
         firstSection
         description="Manage where your session variables are available."
         loading={loading}
@@ -65,7 +66,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
           </div>
         ) : environments.map(env => {
           const active = env.id === activeEnvironmentId
-          return <div key={env.id} className="grid grid-cols-[minmax(140px,1fr)_100px_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+          return <div key={env.id} data-dialog-item={`session-environment:${env.name}`} className="grid grid-cols-[minmax(140px,1fr)_100px_120px_36px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
             <span className="truncate font-mono text-xs">{env.name}</span>
             <span className={`flex items-center gap-1.5 text-xs ${active ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>{active && <Icon
                                                                                                                                                               icon={CheckIcon}

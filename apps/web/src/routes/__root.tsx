@@ -17,7 +17,8 @@ import { initializeKeybindings } from '@/lib/keybinding-init';
 import { needsOnboarding } from '@/lib/config';
 import { setupTitleSync } from '@/lib/tab-title';
 import { useZenModeStore } from '@/store/zen-mode-store';
-import { useConnectionStore } from '@/store/connection-store';
+import { useConnectionStore, syncConnectionsFromHost } from '@/store/connection-store';
+import { probeHost, isHostProbeSettled, isHostLocal } from '@/lib/host';
 import { useSettingsStore } from '@/store/settings-store';
 import { Button, Icon } from '@zem-sh/ui';
 import { PlusIcon, Settings01Icon } from '@hugeicons/core-free-icons';
@@ -122,6 +123,33 @@ function NoServerConnected() {
   const [serversMenuOpen, setServersMenuOpen] = useState(false)
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
+  // Disconnecting on purpose is a choice; this screen must not undo it.
+  const hostDisconnectedId = useConnectionStore(s => s.hostDisconnectedId)
+
+  // This screen also stands in for "the host could not be asked" — a probe that
+  // failed while the page was reloading, or a server that came up after the app
+  // did. Nothing else re-reads the host from here: the sidebar polls, but it is
+  // only mounted once a server is connected. So ask again, backing off to a
+  // slow poll, until something answers. A page that no host serves — or one
+  // this machine cannot read the host surface of — answers that once and stops.
+  useEffect(() => {
+    if (hostDisconnectedId !== null) return
+    let cancelled = false
+    let timer: number | undefined
+    let round = 0
+    const tick = async () => {
+      await probeHost({ force: true })
+      await syncConnectionsFromHost()
+      if (cancelled) return
+      if (isHostProbeSettled() && !isHostLocal()) return
+      timer = window.setTimeout(tick, Math.min(30_000, 3_000 * 2 ** round++))
+    }
+    void tick()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [hostDisconnectedId])
 
   return (
     <div className="relative flex h-full items-center justify-center bg-background px-6">

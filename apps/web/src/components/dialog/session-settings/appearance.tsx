@@ -132,6 +132,7 @@ export function AppearanceTab({ sessionId, currentColor, onColorChange }: Appear
     >
       <DialogRow
         label="Color"
+        itemId="session-general-color"
         description="Pick a background color, keep the default surface, or make it transparent"
       >
         <div className="flex items-center gap-2">

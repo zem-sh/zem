@@ -69,7 +69,7 @@ export function PaneSettings() {
     inactiveBorderColor !== '' || paneBackgroundColor !== '' || overrides['--pane'] !== undefined
 
   return (
-    <div className="space-y-2">
+    <>
       <DialogSection
         title="LAYOUT"
         firstSection
@@ -84,14 +84,14 @@ export function PaneSettings() {
           </Button>
         ) : undefined}
       >
-        <DialogRow label="Layout Animations" description="Animate pane resize, split, and move transitions">
+        <DialogRow label="Layout Animations" itemId="settings-layout-animations" description="Animate pane resize, split, and move transitions">
           <Switch
             checked={layoutAnimations}
             onCheckedChange={v => useSettingsStore.getState().setLayoutAnimations(v)}
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Default Pane Width" description="Width for new panes (0.1 – 1.0)">
+        <DialogRow label="Default Pane Width" itemId="settings-layout-default-pane-width" description="Width for new panes (0.1 – 1.0)">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               showValue
@@ -105,7 +105,7 @@ export function PaneSettings() {
           </div>
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Minimum Pane Width" description="Narrowest a pane can be resized to (drag handle and width keys)">
+        <DialogRow label="Minimum Pane Width" itemId="settings-layout-min-pane-width" description="Narrowest a pane can be resized to (drag handle and width keys)">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               showValue
@@ -119,7 +119,7 @@ export function PaneSettings() {
           </div>
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Rotate Width Presets" description="Column widths the rotate-width binding cycles through (comma separated, 0.05 – 1.0)">
+        <DialogRow label="Rotate Width Presets" itemId="settings-layout-rotate-width-presets" description="Column widths the rotate-width binding cycles through (comma separated, 0.05 – 1.0)">
           <div className="w-45">
             <Input
               value={presetsValue}
@@ -145,7 +145,7 @@ export function PaneSettings() {
           </div>
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Single Pane Full Width" description="Stretch a tab's only pane over the full width; adding a pane restores the column widths">
+        <DialogRow label="Single Pane Full Width" itemId="settings-layout-single-pane-full-width" description="Stretch a tab's only pane over the full width; adding a pane restores the column widths">
           <Switch
             checked={singlePaneFullWidth}
             onCheckedChange={v => useSettingsStore.getState().setSinglePaneFullWidth(v)}
@@ -154,14 +154,14 @@ export function PaneSettings() {
       </DialogSection>
 
       <DialogSection title="PANE">
-        <DialogRow label="Show Pane Headers" description="Display header bar on each pane">
+        <DialogRow label="Show Pane Headers" itemId="settings-layout-show-pane-headers" description="Display header bar on each pane">
           <Switch
             checked={showPaneHeaders}
             onCheckedChange={v => useSettingsStore.getState().setShowPaneHeaders(v)}
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Border Size" description="Pane border width">
+        <DialogRow label="Border Size" itemId="settings-layout-border-size" description="Pane border width">
           <Select value={String(borderSize)} onValueChange={v => useSettingsStore.getState().setBorderSize(Number(v))}>
             <SelectTrigger className="w-45">
               <SelectValue>{borderSizeLabels[String(borderSize)]}</SelectValue>
@@ -177,7 +177,7 @@ export function PaneSettings() {
           </Select>
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Active Border Color" description="Border color of focused pane">
+        <DialogRow label="Active Border Color" itemId="settings-layout-active-border-color" description="Border color of focused pane">
           <ColorPickerField
             value={activeBorderColor || getCssVar('--border')}
             onChange={v => useSettingsStore.getState().setActiveBorderColor(v)}
@@ -185,7 +185,7 @@ export function PaneSettings() {
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Inactive Border Color" description="Border color of unfocused panes">
+        <DialogRow label="Inactive Border Color" itemId="settings-layout-inactive-border-color" description="Border color of unfocused panes">
           <ColorPickerField
             value={inactiveBorderColor || getCssVar('--border')}
             onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)}
@@ -193,7 +193,7 @@ export function PaneSettings() {
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Pane Background Override" description="Override the theme's pane color for every pane">
+        <DialogRow label="Pane Background Override" itemId="settings-layout-pane-background-override" description="Override the theme's pane color for every pane">
           <ColorPickerField
             value={overrides['--pane'] ?? ''}
             onChange={v => useThemeStore.getState().setOverride('--pane', v)}
@@ -201,7 +201,7 @@ export function PaneSettings() {
           />
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Active Pane Opacity" description="Opacity of the focused pane">
+        <DialogRow label="Active Pane Opacity" itemId="settings-layout-active-pane-opacity" description="Opacity of the focused pane">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               showValue
@@ -215,7 +215,7 @@ export function PaneSettings() {
           </div>
         </DialogRow>
         <DialogSeparator />
-        <DialogRow label="Inactive Pane Opacity" description="Opacity of unfocused panes">
+        <DialogRow label="Inactive Pane Opacity" itemId="settings-layout-inactive-pane-opacity" description="Opacity of unfocused panes">
           <div className="flex items-center gap-3 w-45">
             <RangeSlider
               showValue
@@ -229,6 +229,6 @@ export function PaneSettings() {
           </div>
         </DialogRow>
       </DialogSection>
-    </div>
+    </>
   )
 }

@@ -15,7 +15,7 @@ import {
   Field,
   FieldLabel,
 } from '@zem-sh/ui'
-import { DotmSquare17 } from '@/components/dotm-square-17'
+import { LoadingIndicator } from '@/components/loading-indicator'
 
 interface DirHit {
   name: string
@@ -195,7 +195,7 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
         >
           {isSearching ? (
             <div className="flex items-center justify-center h-full">
-              <DotmSquare17 size={24} dotSize={2.5} speed={3} />
+              <LoadingIndicator size="md" />
             </div>
           ) : searchResults.length === 0 ? (
             <div className="flex items-center justify-center h-full text-xs text-muted-foreground">

@@ -37,8 +37,8 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
 
   return (
     <DialogSection
-      className="mb-2"
       title="USERS"
+      itemId="admin-users"
       firstSection
       actions={
         <Popover open={open} onOpenChange={setOpen}>
@@ -131,7 +131,7 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
             <span className="w-10" />
           </div>
           {users.map((user, i) => (
-            <div key={user.uuid}>
+            <div key={user.uuid} data-dialog-item={`admin-user:${user.uuid}`}>
               {i > 0 && <DialogSeparator />}
               <div className="flex items-center px-2 py-2">
                 <span className="w-32 text-xs font-medium truncate">

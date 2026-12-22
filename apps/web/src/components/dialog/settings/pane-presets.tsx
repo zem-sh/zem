@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Cancel01Icon, CheckIcon, MinusIcon, Edit03Icon, PlusIcon, TrashIcon } from '@hugeicons/core-free-icons'
 import type { PaneLaunchField, PaneLaunchSchema } from '@zem-sh/pane'
 import { DialogRow, DialogSection, DialogSeparator } from '../shared'
+import { panePresetsSectionId } from './search'
 import { useLaunchPresetStore, type LaunchPreset } from '@/store/launch-preset-store'
 import { Button, ButtonGroup, Icon, Input, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue, Switch } from '@zem-sh/ui'
 
@@ -238,9 +239,9 @@ export function PanePresetsSection({ kind, launchSchema }: PanePresetsSectionPro
   return (
     <DialogSection
       title="PRESETS"
+      itemId={panePresetsSectionId(kind)}
       firstSection
       description="Saved launch parameters for this pane"
-      className="p-1"
       actions={
         <Button variant="ghost" onClick={() => setShowCreate(v => !v)}>
           {showCreate ? <Icon icon={Cancel01Icon} size={13} /> : <Icon icon={PlusIcon} size={13} />}

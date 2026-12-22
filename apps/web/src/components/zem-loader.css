@@ -1,0 +1,39 @@
+/*
+ * Matches the boot loader in index.html: one pulse travels across the seven
+ * glyph dots (the delay grows with row + column), while the two side dots sit
+ * faint. Sampling the sine at 12.5% steps keeps the loop smooth without 40
+ * hard-coded keyframes.
+ */
+@keyframes zem-loader-pulse {
+  0%,
+  50%,
+  100% {
+    opacity: 0.725;
+  }
+  12.5%,
+  37.5% {
+    opacity: 0.9195;
+  }
+  25% {
+    opacity: 1;
+  }
+  62.5%,
+  87.5% {
+    opacity: 0.5305;
+  }
+  75% {
+    opacity: 0.45;
+  }
+}
+
+.zem-loader-glyph {
+  animation: zem-loader-pulse 800ms linear infinite;
+  will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zem-loader-glyph {
+    animation: none;
+    opacity: 1;
+  }
+}

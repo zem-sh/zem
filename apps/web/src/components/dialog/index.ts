@@ -1,4 +1,4 @@
-export { DialogLayout, type DialogNavItem } from './dialog-layout'
+export { DialogLayout, type DialogNavItem, type DialogSearchItem } from './dialog-layout'
 export { DialogSection, DialogRow, DialogSeparator, ColorPickerField } from './shared'
 export { SettingsDialog } from './settings'
 export { SessionSettingsDialog } from './session-settings'

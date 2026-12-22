@@ -101,6 +101,9 @@ impl OperationKind {
 pub struct AddonCollection {
     pub id: String,
     pub name: String,
+    /// Whether the collection starts enabled the first time the host
+    /// registers it. A user's later toggle is preserved across restarts.
+    pub default_enabled: bool,
 }
 
 impl AddonCollection {
@@ -108,7 +111,13 @@ impl AddonCollection {
         Self {
             id: id.to_string(),
             name: name.to_string(),
+            default_enabled: true,
         }
+    }
+
+    pub fn default_enabled(mut self, enabled: bool) -> Self {
+        self.default_enabled = enabled;
+        self
     }
 }
 
@@ -650,6 +659,20 @@ impl Addon {
     /// the server under `<addon_id>:<id>` but does NOT default panes into it.
     pub fn collection(mut self, id: &str, name: &str) -> Self {
         self.collections.push(AddonCollection::new(id, name));
+        self
+    }
+
+    /// Declare an addon-managed collection with an explicit initial enabled
+    /// state. The host only uses this default when first registering the
+    /// collection; a user's later toggle wins.
+    pub fn collection_with_default_enabled(
+        mut self,
+        id: &str,
+        name: &str,
+        default_enabled: bool,
+    ) -> Self {
+        self.collections
+            .push(AddonCollection::new(id, name).default_enabled(default_enabled));
         self
     }
     pub fn event(mut self, event: Event) -> Self {

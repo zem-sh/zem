@@ -32,9 +32,16 @@ interface DialogSectionProps {
   firstSection?: boolean
   /** Drop the section's own padding, for a caller that already pads its container. */
   flush?: boolean
+  /** Target id for the dialog sidebar search. */
+  itemId?: string
 }
 
-/** Consistent titled card section for every dialog family. */
+/**
+ * Consistent titled card section for every dialog family.
+ *
+ * The section owns the vertical rhythm between sections (`pb-4`). Dialog tabs
+ * should render sections directly — do not add `space-y-*` around them.
+ */
 export function DialogSection({
   title,
   description,
@@ -45,22 +52,53 @@ export function DialogSection({
   fullHeight,
   firstSection = false,
   flush = false,
+  itemId,
 }: DialogSectionProps) {
   return (
-    <section className={cn('px-3', fullHeight && 'flex flex-col h-full pb-3', flush && 'px-0')}>
-      <div className={cn('flex items-start justify-between p-2 overflow-hidden', firstSection && 'mr-5', flush && 'p-0')}>
-        <div className="min-w-0">
-          <h2 className="text-muted-foreground text-[11px] py-1.5">{title}</h2>
-          {description && (
-            <p className="text-[10px] text-muted-foreground -mt-0.5">{description}</p>
+    <section
+      data-dialog-item={itemId}
+      className={cn(
+        'px-3',
+        fullHeight ? 'flex h-full min-h-0 flex-col pb-3' : 'pb-4',
+        flush && 'px-0 pb-0 pt-0',
+      )}
+    >
+      <div
+        className={cn(
+          'px-2 pb-2',
+          // The dialog close button is a 40px square inset 4px from the top
+          // and right edges. Match its top inset and right clearance so the
+          // first header row's actions share its horizontal center line.
+          firstSection && !flush && 'pr-9 pt-1',
+          flush && 'px-0 pb-2',
+        )}
+      >
+        {/* Title and actions share a fixed-height row so the title keeps the
+            same baseline whether actions are present or not. The description
+            sits underneath without shifting the title. */}
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5',
+            !flush && 'min-h-10',
+          )}
+        >
+          <h2 className="min-w-0 flex-1 text-muted-foreground text-sm leading-5 font-medium">
+            {title}
+          </h2>
+          {actions && (
+            <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+              {actions}
+            </div>
           )}
         </div>
-        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        {description && (
+          <p className="mt-0.5 text-[10px] leading-snug text-muted-foreground">{description}</p>
+        )}
       </div>
       <div
         className={cn(
           'bg-card p-2 rounded-xl space-y-3',
-          fullHeight ? 'flex-1 flex flex-col overflow-hidden min-h-0' : 'mb-6',
+          fullHeight && 'flex-1 flex flex-col overflow-hidden min-h-0',
           flush && 'p-0',
           className,
         )}
@@ -82,20 +120,28 @@ export function DialogRow({
   label,
   description,
   htmlFor,
+  itemId,
   children,
 }: {
   label: string
   description?: string
   htmlFor?: string
+  itemId?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="flex p-1 justify-between items-center gap-3">
-      <div className="min-w-0">
-        {htmlFor ? <label htmlFor={htmlFor} className="text-sm">{label}</label> : <h3 className="text-sm">{label}</h3>}
-        {description && <span className="text-xs text-muted-foreground">{description}</span>}
+    <div data-dialog-item={itemId} className="flex items-center justify-between gap-3 p-1 rounded-lg">
+      <div className="min-w-0 flex-1">
+        {htmlFor ? (
+          <label htmlFor={htmlFor} className="block text-sm leading-5">{label}</label>
+        ) : (
+          <h3 className="text-sm leading-5">{label}</h3>
+        )}
+        {description && (
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{description}</span>
+        )}
       </div>
-      {children}
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
   )
 }

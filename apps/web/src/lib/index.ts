@@ -51,6 +51,3 @@ export { Slot } from './slot'
 // ─── Ease ─────────────────────────────────────────────────────────────────────
 export * from './ease'
 
-// ─── Dotmatrix ────────────────────────────────────────────────────────────────
-export * from './dotmatrix-core'
-export * from './dotmatrix-hooks'

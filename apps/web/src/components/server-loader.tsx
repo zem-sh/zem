@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { bootMark, bootSpan } from '@/lib/boot-log'
 import { useConnectionStore, loadFocus, loadFocusIntoStore, setupAutoSave } from '@/store/connection-store'
 import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId, authHeaders, apiBaseUrl } from '@/lib/api-client'
 import { useSettingsStore } from '@/store/settings-store'
@@ -72,6 +73,18 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
   const activeServer = useConnectionStore(s => s.getActiveServer())
   const { showToast, dismissToast } = useToast()
 
+  /**
+   * Reveal the app. The overlay starts fading in the same commit that renders
+   * the shell, so the fade runs while that first render keeps the main thread
+   * busy — waiting for the render to finish and only then starting a fade put
+   * the overlay's whole tail after the work it is meant to cover.
+   */
+  const reveal = useCallback(() => {
+    bootMark('server-loader: reveal — overlay starts fading')
+    useSettingsStore.getState().hideLoader()
+    setReady(true)
+  }, [])
+
   // One connect-failure toast at a time. Switching servers, or a retry that
   // finally succeeds, must not leave the previous explanation on screen, and the
   // toast stack appends by id rather than replacing — so the old one is cleared
@@ -79,6 +92,7 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
   const failureToastId = useRef<string | null>(null)
   const reportFailure = useCallback(
     (failure: ConnectFailure) => {
+      bootMark('server-loader: connect failed', `${failure.reason} — ${failure.detail}`)
       if (failureToastId.current) dismissToast(failureToastId.current)
       failureToastId.current = showToast({
         title: `Cannot connect to ${failure.address}`,
@@ -103,8 +117,9 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
     }
     void (async () => {
       const selectedServer = useConnectionStore.getState().getActiveServer()
+      bootMark('server-loader: connect', selectedServer?.address ?? 'no server selected')
       if (!selectedServer) {
-        if (!cancelled) setReady(true)
+        if (!cancelled) reveal()
         return
       }
 
@@ -119,42 +134,64 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       // Check the server and ask who we are in one round trip. There is no
       // configured identity: a local server answers as the owner, a tailnet or
       // token connection answers as whatever was approved for it.
-      let res: Response
-      try {
+      // One retry before calling the server unreachable: a host that is busy
+      // restarting an addon, or a socket the page's own reload reset, answers
+      // the second time. Reporting "is the server running?" for that would send
+      // the user looking for a server that is up.
+      const fetchWhoami = async (): Promise<Response> => {
         const controller = new AbortController()
         const timeout = setTimeout(() => controller.abort(), 5000)
-        res = await fetch(`${apiBaseUrl(selectedServer.address)}/api/auth/whoami`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            ...authHeaders(selectedServer.id),
-          },
-          signal: controller.signal,
-        })
-        clearTimeout(timeout)
-      } catch (e) {
-        if (!cancelled) {
-          const aborted = (e as Error)?.name === 'AbortError'
-          reportFailure({
-            reason: 'unreachable',
-            address: selectedServer.address,
-            // A rejected `fetch` is ambiguous: a browser reports a blocked
-            // cross-origin request the same way it reports a dead socket, so
-            // say both rather than sending the user to look for a stopped
-            // server when the real answer is an origin the server rejects.
-            detail: aborted
-              ? 'Timed out — no answer within 5s. Is the server running?'
-              : 'No response. Either the server is not running on this port, or it refused this page as a cross-origin request and the browser hid the reason.',
+        try {
+          return await fetch(`${apiBaseUrl(selectedServer.address)}/api/auth/whoami`, {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              ...authHeaders(selectedServer.id),
+            },
+            signal: controller.signal,
           })
-          setReady(true)
+        } finally {
+          clearTimeout(timeout)
         }
-        return
+      }
+
+      let res: Response
+      try {
+        const endWhoami = bootSpan('server-loader: whoami')
+        res = await fetchWhoami()
+        endWhoami(`status ${res.status}`)
+      } catch {
+        bootMark('server-loader: whoami got no answer — retrying in 400ms')
+        await new Promise<void>((resolve) => setTimeout(resolve, 400))
+        if (cancelled) return
+        try {
+          const endRetry = bootSpan('server-loader: whoami (retry)')
+          res = await fetchWhoami()
+          endRetry(`status ${res.status}`)
+        } catch (e) {
+          if (!cancelled) {
+            const aborted = (e as Error)?.name === 'AbortError'
+            reportFailure({
+              reason: 'unreachable',
+              address: selectedServer.address,
+              // A rejected `fetch` is ambiguous: a browser reports a blocked
+              // cross-origin request the same way it reports a dead socket, so
+              // say both rather than sending the user to look for a stopped
+              // server when the real answer is an origin the server rejects.
+              detail: aborted
+                ? 'Timed out — no answer within 5s. Is the server running?'
+                : 'No response. Either the server is not running on this port, or it refused this page as a cross-origin request and the browser hid the reason.',
+            })
+            reveal()
+          }
+          return
+        }
       }
 
       if (!res.ok) {
         if (!cancelled) {
           reportFailure(describeFailure(res.status, selectedServer.address))
-          setReady(true)
+          reveal()
         }
         return
       }
@@ -195,19 +232,27 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         transport: typeof whoami?.transport === 'string' ? whoami.transport : undefined,
       })
       useConnectionStore.getState().setConnected(selectedServer.id, true)
+      bootMark('server-loader: connected', `uuid ${uuid || 'none'}, transport ${typeof whoami?.transport === 'string' ? whoami.transport : 'unknown'}`)
 
       if (onServerReady) {
         // The pane bootstrap fetches the catalog and imports every extension
-        // bundle. Render the shell only after it finishes, so the first frame
-        // the loader reveals already has its panes available.
-        try {
-          const panesReady = await onServerReady(selectedServer)
-          if (!cancelled && !panesReady) {
-            console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
+        // bundle. It runs in the background: `registerPanes` marks the registry
+        // as loading before its first await, so a pane rendered before its
+        // descriptor arrives shows a loading state, and the shell is not held
+        // behind the overlay for a bundle that can be megabytes.
+        void (async () => {
+          const endPanes = bootSpan('server-loader: pane bootstrap (background)')
+          try {
+            const panesReady = await onServerReady(selectedServer)
+            endPanes(panesReady ? 'panes ready' : 'catalog unavailable')
+            if (!cancelled && !panesReady) {
+              console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
+            }
+          } catch (error) {
+            endPanes('failed')
+            console.warn('[pane] pane bootstrap failed:', error)
           }
-        } catch (error) {
-          console.warn('[pane] pane bootstrap failed:', error)
-        }
+        })()
       }
 
       if (cancelled) return
@@ -222,14 +267,14 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
 
       if (!cancelled) {
         cleanup = setupAutoSave()
-        setReady(true)
+        reveal()
       }
     })()
     return () => {
       cancelled = true
       cleanup?.()
     }
-  }, [activeServerId, activeServer?.address, activeServer?.token, onServerReady, reportFailure, dismissToast])
+  }, [activeServerId, activeServer?.address, activeServer?.token, onServerReady, reportFailure, dismissToast, reveal])
 
   // Clean up credentials when the focused server is removed or replaced.
   useEffect(() => {
@@ -244,21 +289,6 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       }
     }
   }, [activeServerId])
-
-  useEffect(() => {
-    if (!ready) return
-    const startTime = performance.now()
-    const minDisplay = 500
-    let timer: number | undefined
-    const frame = requestAnimationFrame(() => {
-      const remaining = Math.max(0, minDisplay - (performance.now() - startTime))
-      timer = window.setTimeout(() => useSettingsStore.getState().hideLoader(), remaining)
-    })
-    return () => {
-      cancelAnimationFrame(frame)
-      if (timer !== undefined) clearTimeout(timer)
-    }
-  }, [ready])
 
   if (!ready) return null
 

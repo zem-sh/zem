@@ -301,6 +301,10 @@ export function useEventsWatcher(serverId?: string) {
               useConnectionStore.getState().setReconnecting(false, 0)
             }
             retryCount = 0
+            // A (re)connected server may have changed collections while the
+            // socket was down (e.g. a server restart or manifest sync). Refetch
+            // so the sidebar does not keep stale enabled states.
+            window.dispatchEvent(new CustomEvent('collections_changed', { detail: {} }))
           },
           () => {
             if (isFocusedServer) useConnectionStore.getState().setWsConnected(false)

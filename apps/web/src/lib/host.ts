@@ -17,6 +17,8 @@
  * `fetch` that is safe to make while the app boots.
  */
 
+import { bootMark } from './boot-log'
+
 /** What the host surface allows this peer to do. */
 export type HostAccess = 'local' | 'remote' | 'none'
 
@@ -28,7 +30,16 @@ export interface HostProbe {
 
 const DETECT_PATH = '/host/detect'
 
+/** How long to wait before asking again when nothing answered at all. */
+const RETRY_DELAYS = [150, 400]
+
 let cached: HostProbe | null = null
+/**
+ * The last attempt got no answer: refused, aborted mid-flight, or a 5xx from a
+ * host that is up but busy. That says nothing about what served this page, so
+ * it is never cached — the next probe runs again instead of inheriting it.
+ */
+let unanswered = false
 let inflight: Promise<HostProbe> | null = null
 
 /** Access as of the last probe, or null before it. */
@@ -55,11 +66,11 @@ export function isHostLocal(): boolean {
 }
 
 /**
- * Probe the host, reusing the first answer unless `force` is set. Concurrent
- * callers share one request.
+ * Probe the host, reusing the last answer unless `force` is set or that answer
+ * was never confirmed. Concurrent callers share one request.
  */
 export function probeHost(options: { force?: boolean } = {}): Promise<HostProbe> {
-  if (cached && !options.force) return Promise.resolve(cached)
+  if (cached && !options.force && !unanswered) return Promise.resolve(cached)
   if (!inflight) {
     inflight = run().finally(() => {
       inflight = null
@@ -68,27 +79,59 @@ export function probeHost(options: { force?: boolean } = {}): Promise<HostProbe>
   return inflight
 }
 
-async function run(): Promise<HostProbe> {
-  let result: HostProbe
+/**
+ * Whether the last probe actually reached something. False while every attempt
+ * has failed, which is the one state in which "no host" must not be believed.
+ */
+export function isHostProbeSettled(): boolean {
+  return cached !== null && !unanswered
+}
+
+/** One attempt: the answer, and whether it settles what served this page. */
+async function attempt(): Promise<{ probe: HostProbe; settled: boolean }> {
+  let response: Response
   try {
-    const response = await fetch(DETECT_PATH, { cache: 'no-store' })
-    if (response.status === 403) {
-      result = { access: 'remote', payload: null }
-    } else if (!response.ok) {
-      result = { access: 'none', payload: null }
-    } else {
-      // A static host answers an unknown path with the app's own HTML, so a
-      // body that is not a detection result means "not zem-web" too.
-      const payload = await response.json().catch(() => null)
-      result = isDetectionPayload(payload)
-        ? { access: 'local', payload }
-        : { access: 'none', payload: null }
-    }
+    response = await fetch(DETECT_PATH, { cache: 'no-store' })
   } catch {
-    result = { access: 'none', payload: null }
+    // Nothing answered — an aborted request while the page reloads, a refused
+    // socket, a host that is restarting. Not evidence of anything.
+    return { probe: { access: 'none', payload: null }, settled: false }
   }
-  cached = result
-  return result
+  if (response.status === 403) {
+    return { probe: { access: 'remote', payload: null }, settled: true }
+  }
+  if (!response.ok) {
+    // A host that is up but overloaded answers 5xx; a host that is restarting
+    // answers nothing. Neither means "this page has no host".
+    return { probe: { access: 'none', payload: null }, settled: false }
+  }
+  // A static host answers an unknown path with the app's own HTML, so a body
+  // that is not a detection result means "not zem-web" — an answer, and final.
+  const payload = await response.json().catch(() => null)
+  return isDetectionPayload(payload)
+    ? { probe: { access: 'local', payload }, settled: true }
+    : { probe: { access: 'none', payload: null }, settled: true }
+}
+
+async function run(): Promise<HostProbe> {
+  for (let index = 0; ; index++) {
+    const { probe, settled } = await attempt()
+    bootMark(`host: probe attempt ${index + 1}`, `access=${probe.access} settled=${settled}`)
+    if (settled) {
+      cached = probe
+      unanswered = false
+      return probe
+    }
+    const delay = RETRY_DELAYS[index]
+    if (delay === undefined) break
+    await new Promise<void>((resolve) => setTimeout(resolve, delay))
+  }
+  // Nothing answered, even after retrying. A definitive answer from earlier
+  // still stands — this page did come from a host — and stays in force until a
+  // probe confirms or replaces it. With no earlier answer the page boots as if
+  // no host served it, and the next probe is free to correct that.
+  unanswered = true
+  return cached ?? { access: 'none', payload: null }
 }
 
 function isDetectionPayload(value: unknown): boolean {

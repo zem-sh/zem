@@ -16,6 +16,7 @@ use zem_addon_protocol::framing::write_message;
 use zem_addon_protocol::JsonMessage;
 
 use super::notification::broadcast_notifications_removed;
+use super::pane_serve::PaneServe;
 
 pub struct AddonDbServiceImpl {
     pub db: std::sync::Arc<Database>,
@@ -28,6 +29,7 @@ pub struct AddonDbServiceImpl {
     /// RPC so addon-initiated pane closes run through the same engine as the
     /// HTTP layout API.
     pub ctx: std::sync::Arc<AppContext>,
+    pub pane_serve: Arc<PaneServe>,
 }
 
 impl AddonDbServiceImpl {
@@ -39,6 +41,7 @@ impl AddonDbServiceImpl {
         log_tx: tokio::sync::broadcast::Sender<LogRecord>,
         log_buffer: LogBuffer,
         ctx: std::sync::Arc<AppContext>,
+        pane_serve: Arc<PaneServe>,
     ) -> Self {
         Self {
             db,
@@ -48,6 +51,7 @@ impl AddonDbServiceImpl {
             log_tx,
             log_buffer,
             ctx,
+            pane_serve,
         }
     }
 }
@@ -69,6 +73,7 @@ pub async fn serve_addon_db(
         let log_tx = service.log_tx.clone();
         let log_buffer = service.log_buffer.clone();
         let ctx = service.ctx.clone();
+        let pane_serve = service.pane_serve.clone();
         let throttle = last_broadcast.clone();
 
         tokio::spawn(async move {
@@ -98,6 +103,7 @@ pub async fn serve_addon_db(
                             &log_tx,
                             &log_buffer,
                             &ctx,
+                            &pane_serve,
                             msg,
                         )
                         .await;
@@ -123,6 +129,7 @@ async fn handle_request(
     log_tx: &tokio::sync::broadcast::Sender<LogRecord>,
     log_buffer: &LogBuffer,
     ctx: &std::sync::Arc<AppContext>,
+    pane_serve: &Arc<PaneServe>,
     msg: JsonMessage,
 ) -> JsonMessage {
     let method = match &msg.method {
@@ -160,7 +167,7 @@ async fn handle_request(
             "addon_protocol_version": zem_addon_protocol::ADDON_PROTOCOL_VERSION,
             "capabilities": crate::addon_manager::manifest::HOST_CAPABILITIES,
         })),
-        "close_pane" => handle_close_pane(ctx, &params).await,
+        "close_pane" => handle_close_pane(ctx, pane_serve, &params).await,
         "update_action" => {
             handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
         }
@@ -528,9 +535,14 @@ async fn handle_set_pane_collection(
     let collection_id = format!("{}:{}", entry.manifest.id, source_id);
     // Collection rows are normally synchronized when the collections endpoint
     // is read, but addon state can be saved before that happens on startup.
-    db.upsert_addon_collection(&entry.manifest.id, source_id, &collection.name)
-        .await
-        .map_err(|e| e.to_string())?;
+    db.upsert_addon_collection(
+        &entry.manifest.id,
+        source_id,
+        &collection.name,
+        collection.default_enabled,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     db.set_pane_collection_membership(pane_id, &collection_id, enabled)
         .await
         .map_err(|e| e.to_string())?;
@@ -756,6 +768,7 @@ async fn handle_set_addon_data(
 /// gone (a concurrent user close won the race).
 async fn handle_close_pane(
     ctx: &std::sync::Arc<AppContext>,
+    pane_serve: &PaneServe,
     params: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let addon_id = params
@@ -790,7 +803,7 @@ async fn handle_close_pane(
         ));
     }
 
-    crate::api::layout::close_pane_engine(ctx, pane_id, "shell-exit")
+    crate::api::layout::close_pane_engine(ctx, pane_serve, pane_id, "shell-exit")
         .await
         .map_err(|e| e.error.to_string())?;
     Ok(serde_json::Value::Null)

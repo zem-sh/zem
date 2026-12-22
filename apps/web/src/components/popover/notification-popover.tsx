@@ -8,7 +8,7 @@ import { resolvePaneIcon } from '@/lib/pane-icons'
 import { getCurrentUserUuid } from '@/lib/api-client'
 import { useLayoutStore } from '@/store/layout-store'
 import { Button, Icon, Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@zem-sh/ui'
-import { DotmSquare17 } from '@/components/dotm-square-17'
+import { LoadingIndicator } from '@/components/loading-indicator'
 
 const levelIcon: Record<string, string> = {
   info: 'nerd:info-circle',
@@ -155,7 +155,7 @@ export function NotificationPopover() {
         <ScrollFade className="flex-1 overflow-y-auto space-y-1.5 p-1.5">
           {isLoading ? (
             <div className="flex h-full items-center justify-center">
-              <DotmSquare17 size={24} dotSize={4} />
+              <LoadingIndicator size="md" />
             </div>
           ) : notifications.length === 0 ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">

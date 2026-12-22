@@ -308,11 +308,14 @@ pub fn router(state: Arc<ServeState>) -> Router {
         .route("/api-docs/{*path}", any(api_proxy_route));
 
     app = if state.dev_proxy.is_some() {
-        // Pane bundles are forwarded too, and they have to be: the dev server
-        // transforms them so a pane shares the app's React. Served raw from
-        // disk here, a pane would resolve a second React through the import
-        // map and every hook in it would throw.
-        app.fallback(dev_proxy_route)
+        // Pane bundles come from disk here even in dev. They are built
+        // artifacts, and the app resolves the shared runtime through the import
+        // map in its own HTML, so a pane served raw resolves the very same
+        // `/vendor/*` modules the app does — one React, one paneRegistry.
+        // Forwarding them to the dev server instead made every pane open an
+        // on-demand transform of the bundle plus its dependency graph.
+        app.route("/host/extensions/{*path}", get(extension_bundle))
+            .fallback(dev_proxy_route)
     } else {
         app.route("/host/extensions/{*path}", get(extension_bundle))
             .fallback(spa_route)
@@ -453,19 +456,77 @@ async fn guard(request: Request, next: Next) -> Response {
     // served, a loopback page, or something that is not a browser. The API is
     // proxied as a loopback peer, so this is also what stops a foreign page
     // from driving the local server through this host.
-    if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
-        let origin = header_string(&request, header::ORIGIN);
-        let host = header_string(&request, header::HOST);
-        if !mutating_origin_allowed(origin.as_deref(), host.as_deref()) {
-            return text(StatusCode::FORBIDDEN, "Origin not allowed");
+    let origin = header_string(&request, header::ORIGIN);
+    let host = header_string(&request, header::HOST);
+    let origin_allowed = origin
+        .as_deref()
+        .is_some_and(|raw| mutating_origin_allowed(Some(raw), host.as_deref()));
+
+    // A browser sends a preflight before anything that is not a simple request,
+    // and it never sends the request itself unless the answer allows it. So the
+    // preflight is judged by the same rule as the request it precedes — an
+    // origin this host would accept must not be turned away here, or every call
+    // carrying a `Content-Type` or an `Authorization` header fails before it is
+    // sent.
+    if method == Method::OPTIONS {
+        if let Some(raw) = origin.as_deref() {
+            if !origin_allowed {
+                return text(StatusCode::FORBIDDEN, "Origin not allowed");
+            }
+            let requested = header_string(&request, header::ACCESS_CONTROL_REQUEST_HEADERS);
+            let mut response = preflight(requested.as_deref());
+            allow_origin(&mut response, raw);
+            return response;
         }
     }
 
+    if !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS)
+        && !mutating_origin_allowed(origin.as_deref(), host.as_deref())
+    {
+        return text(StatusCode::FORBIDDEN, "Origin not allowed");
+    }
+
     let mut response = next.run(request).await;
+    if let Some(raw) = origin.as_deref() {
+        if origin_allowed {
+            allow_origin(&mut response, raw);
+        }
+    }
     response
         .headers_mut()
         .insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     response
+}
+
+/// The answer to a browser's preflight. It grants nothing on its own: the
+/// request that follows is judged by [`guard`] like any other.
+fn preflight(requested_headers: Option<&str>) -> Response {
+    let mut response = Response::new(axum::body::Body::empty());
+    *response.status_mut() = StatusCode::NO_CONTENT;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS"),
+    );
+    let allowed = requested_headers
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("content-type, authorization");
+    if let Ok(value) = HeaderValue::from_str(allowed) {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, value);
+    }
+    headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+    response
+}
+
+/// Name the origin a response is for, so the browser accepts it. Only an origin
+/// this host already allows gets here.
+fn allow_origin(response: &mut Response, origin: &str) {
+    let headers = response.headers_mut();
+    if let Ok(value) = HeaderValue::from_str(origin) {
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, value);
+    }
+    headers.append(header::VARY, HeaderValue::from_static("Origin"));
 }
 
 fn header_string(request: &Request, name: header::HeaderName) -> Option<String> {
@@ -1152,9 +1213,10 @@ fn is_hop_by_hop(name: &header::HeaderName) -> bool {
 
 /// Forward everything this host does not own to the dev server.
 ///
-/// The host surface stays closed: the only thing forwarded under `/host/` is a
-/// pane bundle (see [`router`]). Nothing is cached, rewritten or inspected on
-/// the way through — the point is that the browser sees one origin.
+/// The host surface stays closed, and so do the pane bundles: they are served
+/// from disk by their own route (see [`router`]). Nothing is cached, rewritten
+/// or inspected on the way through — the point is that the browser sees one
+/// origin.
 async fn dev_proxy_route(State(state): State<Arc<ServeState>>, request: Request) -> Response {
     let Some(proxy) = state.dev_proxy.as_ref() else {
         return text(StatusCode::NOT_FOUND, "Not found");
@@ -2352,6 +2414,79 @@ mod tests {
     }
 
     #[test]
+    fn a_preflight_from_an_origin_this_host_allows_is_answered() {
+        let dir = scratch_dir("preflight");
+        let port = serve(state_in(&dir));
+
+        for origin in [format!("http://127.0.0.1:{port}"), "http://127.0.0.1:1420".to_string()] {
+            // Nothing is connected, so the request this precedes would answer
+            // 503 — the preflight still has to let the browser send it.
+            let response = request(
+                port,
+                "OPTIONS",
+                "/api/client/focus",
+                &[
+                    ("Origin", origin.as_str()),
+                    ("Access-Control-Request-Method", "PUT"),
+                    ("Access-Control-Request-Headers", "content-type"),
+                ],
+                "",
+            );
+            assert!(status(&response).contains("204"), "{}", status(&response));
+            assert_eq!(
+                header(&response, "access-control-allow-origin").as_deref(),
+                Some(origin.as_str())
+            );
+            assert!(header(&response, "access-control-allow-methods")
+                .unwrap_or_default()
+                .contains("PUT"));
+            assert!(header(&response, "access-control-allow-headers")
+                .unwrap_or_default()
+                .contains("content-type"));
+        }
+    }
+
+    #[test]
+    fn a_preflight_from_another_site_or_an_opaque_origin_is_refused() {
+        let dir = scratch_dir("preflight-foreign");
+        let port = serve(state_in(&dir));
+
+        for origin in ["https://evil.example", "null"] {
+            let response = request(
+                port,
+                "OPTIONS",
+                "/api/client/focus",
+                &[("Origin", origin), ("Access-Control-Request-Method", "PUT")],
+                "",
+            );
+            assert!(status(&response).contains("403"), "{origin}: {}", status(&response));
+            assert!(header(&response, "access-control-allow-origin").is_none());
+        }
+    }
+
+    #[test]
+    fn a_response_to_an_allowed_origin_names_it() {
+        let dir = scratch_dir("allow-origin");
+        let port = serve(state_in(&dir));
+
+        let response = request(
+            port,
+            "GET",
+            "/host/connections",
+            &[("Origin", "http://127.0.0.1:1420")],
+            "",
+        );
+        assert!(status(&response).contains("200"), "{}", status(&response));
+        assert_eq!(
+            header(&response, "access-control-allow-origin").as_deref(),
+            Some("http://127.0.0.1:1420")
+        );
+
+        let foreign = request(port, "GET", "/host/connections", &[("Origin", "https://evil.example")], "");
+        assert!(header(&foreign, "access-control-allow-origin").is_none());
+    }
+
+    #[test]
     fn server_control_refuses_when_nothing_is_installed() {
         let dir = scratch_dir("lifecycle");
         let port = serve(state_in(&dir));
@@ -2545,7 +2680,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dev_proxy_forwards_pane_bundles_instead_of_serving_them_from_disk() {
+    fn a_dev_proxy_still_serves_pane_bundles_from_disk() {
         let dir = scratch_dir("dev-proxy-bundle");
         std::fs::create_dir_all(dir.join("extensions").join("sh.zem.base")).expect("bundle dir");
         std::fs::write(
@@ -2557,8 +2692,10 @@ mod tests {
 
         let response = request(port, "GET", "/host/extensions/sh.zem.base/index.js", &[], "");
         assert!(status(&response).contains("200"), "{}", status(&response));
-        // Served from disk here, a pane would resolve a second React.
-        assert_eq!(body(&response), "from the dev server");
+        // A bundle is a built artifact, and the app resolves the shared runtime
+        // through the import map in its HTML — so serving it raw keeps one React
+        // and opening a pane is a single file instead of a dev-server transform.
+        assert_eq!(body(&response), "from disk");
     }
 
     #[test]

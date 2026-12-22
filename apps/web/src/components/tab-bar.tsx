@@ -217,7 +217,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                     {renamingId === tab.id ? (
                       <div
                         className={cn(
-                          'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane rounded-lg',
+                          'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         )}
                       >
@@ -242,7 +242,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         data-flash-action="click"
                         data-flash-label={tab.name}
                         className={cn(
-                          'h-9 px-2.5 text-start text-sm transition-colors bg-pane rounded-lg',
+                          'h-9 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                           tab.id === focusedTabId
                             ? `text-foreground`
@@ -299,7 +299,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             canEdit && (
               <CreateMenu
                 size="icon-sm"
-                className="ml-1 shrink-0 rounded-full bg-pane"
+                className="ml-1 shrink-0 rounded-full bg-pane border"
                 icon={<Icon icon={PlusIcon} />}
               />
             )
@@ -314,7 +314,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size={"icon-sm"}
               aria-label="New tab"
               title="New tab"
-              className="ml-1 shrink-0 rounded-full"
+              className="ml-1 text-muted-foreground shrink-0 rounded-full"
             >
               <Icon icon={PlusIcon} />
             </Button>
@@ -336,7 +336,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                     data-flash
                     data-flash-action="click"
                     data-flash-label={`Restore ${title}`}
-                    className='relative flex size-8 shrink-0 items-center justify-center rounded-full bg-pane text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
+                    className='relative flex size-8 shrink-0 items-center justify-center rounded-full bg-pane border text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
                   >
                     {/* Every icon type lands in the same box at the same glyph
                         size: a nerd-font glyph takes the inherited font size,
@@ -359,7 +359,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             </div>
           )}
           {!isMobile && <TabbarActions />}
-          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full bg-pane'>
+          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full bg-pane border'>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
               title="Previous pane"

@@ -1,60 +1,127 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path"
-import { homedir } from 'node:os'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
-import { isSharedExternal, SHARED_SPECS } from '../../scripts/shared-runtime.mjs'
+import { SHARED_SPECS } from '../../scripts/shared-runtime.mjs'
 
 const __dirname_var = path.dirname(fileURLToPath(import.meta.url))
 const workspaceRoot = path.resolve(__dirname_var, '..', '..')
-const APP_MAIN = path.resolve(__dirname, 'src/main.tsx')
+const requireFromApp = createRequire(path.join(__dirname_var, 'package.json'))
 
-// Pane bundles live in ~/.zem/extensions, installed there by the host from
-// github.com/zem-sh/base. In dev they are served through Vite's own transform so
-// a pane shares the app's React and paneRegistry; a bundle served raw would
-// resolve `react` through the import map in index.html instead — a second React,
-// and "Invalid hook call" from every pane hook.
-const extensionsDir = path.join(homedir(), '.zem', 'extensions')
+/** Every specifier a pane bundle may import: what the import map in index.html
+ *  names, plus the shared-runtime contract that builds them. */
+function sharedSpecs(): string[] {
+  const html = readFileSync(path.resolve(__dirname_var, 'index.html'), 'utf8')
+  const match = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)
+  if (!match) throw new Error('apps/web/index.html has no import map')
+  const imports = (JSON.parse(match[1]).imports ?? {}) as Record<string, string>
+  return [...new Set([...Object.keys(imports), ...SHARED_SPECS])]
+}
 
-/** Resolves host-provided shared packages (react, codemirror, zustand, …) from
- *  the app root so pane bundles share the exact modules the app uses. */
-function sharedRuntimePlugin(): Plugin {
+const RESERVED = new Set([
+  'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger',
+  'default', 'delete', 'do', 'else', 'enum', 'export', 'extends', 'false',
+  'finally', 'for', 'function', 'if', 'implements', 'import', 'in',
+  'instanceof', 'interface', 'let', 'new', 'null', 'package', 'private',
+  'protected', 'public', 'return', 'static', 'super', 'switch', 'this', 'throw',
+  'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield',
+])
+
+/** The names a shared package exports, read from the package the app resolves,
+ *  and whether the module still needs a star re-export for them.
+ *
+ *  A pane bundle imports these packages by name, and Vite's optimized dep for a
+ *  CommonJS package exposes only a default export — `import { useState } from
+ *  "react"` cannot be satisfied by it, and `export *` from it cannot be
+ *  interop'd either. So the names are re-exported one by one; a package this
+ *  cannot introspect (a linked workspace package, TypeScript source) already has
+ *  them, and gets the star re-export instead. */
+function bridgeShape(spec: string): { names: string[]; star: boolean } {
+  let mod: unknown
+  try {
+    mod = requireFromApp(spec)
+  } catch {
+    return { names: [], star: true }
+  }
+  if (mod === null || (typeof mod !== 'object' && typeof mod !== 'function')) {
+    return { names: [], star: true }
+  }
+  // Every own property, not just the enumerable ones: that is the set an
+  // interop layer turns into named exports.
+  const names = [...new Set([...Object.keys(mod), ...Object.getOwnPropertyNames(mod)])].filter(
+    (name) => /^[A-Za-z_$][\w$]*$/.test(name) && !RESERVED.has(name) && name !== '__esModule',
+  )
+  return { names, star: names.length === 0 }
+}
+
+const BRIDGE_PREFIX = '/@zem/shared-runtime/'
+
+/**
+ * Pane bundles are served from disk by the host, in dev as in production, so
+ * opening a pane reads a file instead of transforming the bundle plus its whole
+ * dependency graph on demand.
+ *
+ * A bundle served raw resolves its bare imports through the import map in
+ * index.html. In production that map points at the host's `/vendor/*` modules,
+ * which the app loads as well. In dev the app loads the same packages from this
+ * server instead, so the map is rewritten to bridge modules that re-export the
+ * app's own instances — otherwise a pane resolves a second React and a second
+ * paneRegistry, and every hook in it throws.
+ *
+ * The bridges exist because a pane imports these packages by name while Vite's
+ * optimized dep for a CommonJS package exposes only a default export.
+ */
+function paneImportMapPlugin(): Plugin {
+  const specs = sharedSpecs()
+  const bridgeUrl = (spec: string) => `${BRIDGE_PREFIX}${encodeURIComponent(spec)}.js`
+
   return {
-    name: 'zem-shared-runtime',
+    name: 'zem:pane-import-map',
+    apply: 'serve',
     resolveId(source) {
-      if (!isSharedExternal(source)) return null
-      return this.resolve(source, APP_MAIN, { skipSelf: true })
+      return source.startsWith(BRIDGE_PREFIX) ? source : null
+    },
+    load(id) {
+      if (!id.startsWith(BRIDGE_PREFIX)) return null
+      const spec = decodeURIComponent(id.slice(BRIDGE_PREFIX.length).replace(/\.js$/, ''))
+      const literal = JSON.stringify(spec)
+      const { names, star } = bridgeShape(spec)
+      return [
+        `import * as __ns from ${literal}`,
+        'const __d = __ns.default',
+        'const __m = __d && (typeof __d === "object" || typeof __d === "function")',
+        '  ? { ...__d, ...__ns }',
+        '  : __ns',
+        ...(star ? [`export * from ${literal}`] : []),
+        'export default __d ?? __m',
+        ...names.map((name) => `export const ${name} = __m[${JSON.stringify(name)}]`),
+      ].join('\n')
+    },
+    // After Vite's own HTML transform, which injects its client into <head>:
+    // an import map added once a module script has started loading is ignored.
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const imports = Object.fromEntries(specs.map((spec) => [spec, bridgeUrl(spec)]))
+        return rewriteImportMap(html, imports)
+      },
     },
   }
 }
 
-/** Rewrites `GET /host/extensions/…` to Vite's /@fs transform for the installed
- *  bundle, so a pane shares the app's React and paneRegistry in dev. */
-function extensionTransformPlugin(): Plugin {
-  const root = path.resolve(extensionsDir)
-  const PREFIX = '/host/extensions'
-  return {
-    name: 'zem:extension-transform',
-    apply: 'serve',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        if (req.method !== 'GET' && req.method !== 'HEAD') return next()
-        const [pathname, query] = (req.url ?? '').split('?')
-        if (pathname !== PREFIX && !pathname.startsWith(`${PREFIX}/`)) return next()
-        const target = path.resolve(root, `.${decodeURIComponent(pathname.slice(PREFIX.length))}`)
-        // Never serve outside the extensions directory.
-        if (target !== root && !target.startsWith(root + path.sep)) {
-          res.statusCode = 403
-          res.end('Forbidden')
-          return
-        }
-        req.url = `/@fs${target}${query ? `?${query}` : ''}`
-        next()
-      })
-    },
-  }
+/** Replaces the import map and moves it to the top of <head> so it is in place
+ *  before the first module script starts loading. */
+function rewriteImportMap(html: string, imports: Record<string, string>): string {
+  const match = html.match(/<script type="importmap">([\s\S]*?)<\/script>/)
+  if (!match) return html
+  const map = JSON.parse(match[1])
+  map.imports = { ...map.imports, ...imports }
+  const script = `<script type="importmap">${JSON.stringify(map)}</script>`
+  return html.replace(match[0], '').replace('<head>', `<head>${script}`)
 }
 
 // https://vite.dev/config/
@@ -62,8 +129,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    sharedRuntimePlugin(),
-    extensionTransformPlugin(),
+    paneImportMapPlugin(),
   ],
   resolve: {
     alias: {
@@ -72,14 +138,14 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    // Pre-bundle the shared runtime so pane bundles never trigger lazy
+    // Pre-bundle the shared runtime so nothing a pane imports can trigger lazy
     // dependency discovery (which would full-reload the page).
     //
     // @zem-sh/pane and @zem-sh/ui are linked workspace packages: prebundling
     // them freezes the source in the dep-optimizer cache, so edits would keep
     // serving the stale prebundle. Let Vite serve them as source instead — the
-    // app imports them at boot, so loading an extension adds no new discovery,
-    // and app + extension still resolve the same module instance.
+    // app imports them at boot, so nothing new is discovered later, and a pane
+    // resolves the same source module through its bridge.
     //
     // The host bridge packages are only reached through dynamic imports, so
     // Vite's startup scan misses them; without this, the first `invoke()`
@@ -114,9 +180,8 @@ export default defineConfig({
     strictPort: true,
     // With the app served through `zem-web --dev-proxy http://127.0.0.1:1420`,
     // the page origin is zem-web's (:50052) and every request reaches this
-    // server through it — including the pane bundles, which
-    // extensionTransformPlugin rewrites above, and the HMR socket, which
-    // zem-web tunnels.
+    // server through it — except the pane bundles, which zem-web serves from
+    // disk itself, and including the HMR socket, which zem-web tunnels.
     //
     // The other dev topology: the browser talks to this server directly, and
     // only the host surface is proxied to zem-web.
@@ -145,7 +210,7 @@ export default defineConfig({
       },
     },
     fs: {
-      allow: [workspaceRoot, extensionsDir],
+      allow: [workspaceRoot],
     },
   },
 });

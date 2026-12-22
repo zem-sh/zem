@@ -15,9 +15,10 @@
     of the shared-runtime.json packages; the import map keeps every module on
     the page (host app + panes) on the same React, the same paneRegistry, and
     one copy of the heavy shared libraries (codemirror, zustand, …). The vendor
-    files are produced by `pnpm build:vendor`. In dev these are inert — the
-    Vite dev server rewrites bare imports itself and serves the shared deps
-    from its own optimizer.
+    files are produced by `pnpm build:vendor`. In dev the app loads the same
+    packages from the dev server instead, so `paneImportMapPlugin` in
+    vite.config.ts rewrites this map to bridge modules that re-export the app's
+    own instances.
   -->
   <script type="importmap">
     {
@@ -51,6 +52,7 @@
       }
     }
   </script>
+  <script>window.__zemBoot = [{ t: performance.now(), step: 'html: document parsed' }]</script>
   <script>
     /*
       The loader below is painted before any module runs, so it cannot read the
@@ -79,6 +81,7 @@
       root.style.background = colors.bg
       root.style.setProperty('--app-loader-bg', colors.bg)
       root.style.setProperty('--app-loader-fg', colors.fg)
+      window.__zemBoot.push({ t: performance.now(), step: 'html: loader painted' })
     })()
   </script>
   <style>

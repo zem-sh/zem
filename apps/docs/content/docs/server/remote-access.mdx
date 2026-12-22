@@ -161,3 +161,24 @@ every request then arrives from a non-loopback peer, so nothing is trusted autom
 - If the server sits behind a reverse proxy, add its public name so the `Host` check accepts it:
   `ZEM_ALLOWED_HOSTS=zem.example.com`, and the web client's origin if it differs:
   `ZEM_ALLOWED_ORIGINS=https://zem.example.com`.
+
+## Browser pane origins on another machine
+
+Browser panes that implement the addon `Pane::serve` protocol use server-owned HTTP listeners. The
+client does not proxy those requests, and the addon fetches the target on its own machine. Each
+site gets its own listener origin so browser storage remains separated.
+
+The server binds these listeners with `ZEM_BROWSER_BIND` (default `0.0.0.0:0`). A remote client
+must be able to reach the selected ports. If the API is published through TLS or a reverse proxy,
+set `ZEM_BROWSER_PUBLIC_URL` to the public listener template, including the port placeholder:
+
+```bash
+ZEM_BROWSER_BIND=0.0.0.0:0
+ZEM_BROWSER_PUBLIC_URL=https://browser.example.com:{port}
+```
+
+The reverse proxy or tunnel must forward those ports to the server and terminate TLS as needed.
+`ZEM_BROWSER_PUBLIC_URL` only changes the URL returned to the client; it does not open firewall
+ports or create a tunnel. In particular, do not assume that the API's Tailscale Serve URL also
+publishes the per-site listener ports. If no public template is set, Zem derives the listener URL
+from the API request's Host and, for a matching Tailscale Serve URL, its HTTPS scheme.

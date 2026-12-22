@@ -63,6 +63,16 @@ pub struct AddonEntry {
     fingerprint: Option<u64>,
     child: tokio::sync::Mutex<Option<tokio::process::Child>>,
     pub(crate) client: JsonClient,
+    /// Keystrokes travel here instead of on `client`.
+    ///
+    /// `JsonClient` holds one connection for a whole request/response round
+    /// trip, so every request to an addon is serialized behind the one in
+    /// flight: a slow query (a history read, a tab save) delayed the next
+    /// keystroke by however long it took — measured at ~180 ms per input round
+    /// trip while the addon's own handler finished in under 20 ms. The SDK
+    /// serves each connection in its own task, so a second connection keeps
+    /// input off that queue.
+    pub(crate) input_client: JsonClient,
 }
 
 impl AddonEntry {
@@ -101,6 +111,8 @@ pub struct AddonManager {
     /// Serialises "does this pane need a session?" with creating one, so two
     /// attaches to the same pane cannot both start a PTY on it.
     session_create_lock: Mutex<()>,
+    /// Serializes stream-kind ownership checks with stream registration.
+    stream_attach_lock: Mutex<()>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
     /// Runtime action state keyed by (addon_id, action_id).
     pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
@@ -136,6 +148,7 @@ impl AddonManager {
             }),
             active_sessions: Arc::new(Mutex::new(HashMap::new())),
             session_create_lock: Mutex::new(()),
+            stream_attach_lock: Mutex::new(()),
             stream_manager: Arc::new(PaneStreamManager::new()),
             runtime_actions: Arc::new(Mutex::new(HashMap::new())),
             dead_addons: Arc::new(Mutex::new(HashSet::new())),
@@ -341,6 +354,27 @@ impl AddonManager {
         method: &str,
         params: serde_json::Value,
     ) -> Result<serde_json::Value, AddonError> {
+        self.request_on(short_key, method, params, false).await
+    }
+
+    /// Send a latency-sensitive request on the addon's dedicated input
+    /// connection, so it never waits behind a query on the shared one.
+    pub(crate) async fn input_request(
+        &self,
+        short_key: &str,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        self.request_on(short_key, method, params, true).await
+    }
+
+    async fn request_on(
+        &self,
+        short_key: &str,
+        method: &str,
+        params: serde_json::Value,
+        input: bool,
+    ) -> Result<serde_json::Value, AddonError> {
         if self.is_dead(short_key).await {
             return Err(AddonError::process_dead(format!(
                 "addon '{}' is unavailable (it stopped responding)",
@@ -355,7 +389,12 @@ impl AddonManager {
             })?
         };
 
-        match entry.client.request(method, params).await {
+        let client = if input {
+            &entry.input_client
+        } else {
+            &entry.client
+        };
+        match client.request(method, params).await {
             Ok(v) => Ok(v),
             Err(e) => {
                 // A coded error returned by the addon itself (e.g. unknown
@@ -386,6 +425,16 @@ impl AddonManager {
             .get(&key)
             .cloned()
             .ok_or_else(|| anyhow!("addon not found for key '{}'", key))
+    }
+
+    /// Whether the exact addon pane owns an HTTP origin served through
+    /// `Pane::serve`. The pane kind, not a client-supplied addon name, decides.
+    pub fn pane_serves_origin(&self, pane: &str) -> bool {
+        self.entry_for_pane(pane).is_ok_and(|entry| {
+            entry.manifest.pane.iter().any(|candidate| {
+                candidate.serves_origin && candidate.id(&entry.manifest.id) == pane
+            })
+        })
     }
 
     pub(crate) fn entry_for_id(&self, id: &str) -> Result<Arc<AddonEntry>> {
@@ -1044,7 +1093,9 @@ async fn load_single_addon(
         return Ok(None);
     }
 
-    let client = JsonClient::new(socket_path.to_str().unwrap_or_default().to_string());
+    let socket = socket_path.to_str().unwrap_or_default().to_string();
+    let client = JsonClient::new(socket.clone());
+    let input_client = JsonClient::new(socket);
 
     for pane_def in &manifest.pane {
         let pane_id = pane_def.id(&manifest.id);
@@ -1085,6 +1136,7 @@ async fn load_single_addon(
             fingerprint,
             child: tokio::sync::Mutex::new(Some(child)),
             client,
+            input_client,
         },
     )))
 }
@@ -1151,6 +1203,7 @@ icon = "nerd:test"
             fingerprint: None,
             child: tokio::sync::Mutex::new(None),
             client: JsonClient::new("/nonexistent.sock".to_string()),
+            input_client: JsonClient::new("/nonexistent.sock".to_string()),
         });
         let pane_id = format!("{}:{}", id, pane);
         let mut state = manager.state();
@@ -1444,6 +1497,7 @@ icon = "nerd:test"
             dir: dir.to_path_buf(),
             child: tokio::sync::Mutex::new(Some(child)),
             client: JsonClient::new("/nonexistent.sock".to_string()),
+            input_client: JsonClient::new("/nonexistent.sock".to_string()),
         });
         let pane_id = format!("{}:{}", id, pane);
         let mut state = manager.state();

@@ -1,3 +1,4 @@
+import { bootMark, bootSpan } from './boot-log'
 import { syncRegisteredPaneConfigs, getConfig } from './config'
 import { updatePaneConfig } from './zoom'
 import { addonApi, paneApi, queryApi, mutationApi } from './api'
@@ -52,13 +53,16 @@ async function syncPaneKindsForGeneration(expectedServer: ServerConfig | undefin
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return null
     try {
+      const endCatalog = bootSpan(`panes: catalog /api/addon (attempt ${attempt + 1})`)
       const addons = await addonApi.listInstalled()
+      endCatalog(`${addons.length} addons, ${addons.reduce((count, addon) => count + (addon.panes?.length ?? 0), 0)} panes`)
       // A server switch or newer bootstrap may have happened while the
       // request was in flight. Never publish an old response.
       if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return null
       paneRegistry.setServerIds(addons.flatMap(addon => (addon.panes ?? []).map(pane => pane.id)))
       return addons
     } catch {
+      bootMark(`panes: catalog attempt ${attempt + 1} failed`)
       if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)))
     }
   }
@@ -72,11 +76,14 @@ export async function syncServerPaneKinds(expectedServer?: ServerConfig): Promis
 
 export async function registerPanes(expectedServer?: ServerConfig): Promise<boolean> {
   const generation = ++paneBootstrapGeneration
+  const endBootstrap = bootSpan('panes: bootstrap')
   // Until this settles, a pane whose descriptor is not registered yet is still
   // on its way: renderers show a loading state rather than "Unknown pane".
   paneRegistry.setLoading(true)
   try {
-    return await bootstrapPanes(expectedServer, generation)
+    const ready = await bootstrapPanes(expectedServer, generation)
+    endBootstrap(ready ? 'panes registered' : 'not ready')
+    return ready
   } finally {
     // A newer bootstrap owns the flag; only the current one may clear it.
     if (isCurrentGeneration(generation)) paneRegistry.setLoading(false)
@@ -159,7 +166,10 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
   // Load the core pane extension bundle; it self-registers every pane it ships
   // into the shared pane registry. When the server declares the core panes but
   // the bundle cannot be served, the host is missing the extension.
+  bootMark('panes: shared deps injected')
+  const endBundles = bootSpan('panes: load extension bundles')
   const coreExtensionLoaded = await loadPaneExtensions()
+  endBundles(coreExtensionLoaded ? 'core bundle loaded' : 'core bundle missing')
   if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
 
   usePaneStatusStore.getState().setStatus(
@@ -172,6 +182,7 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
   // syncStores during initConfig() fires before any panes register, so pane
   // settings (e.g. `onConfigChange`) would never receive the loaded config.
   syncRegisteredPaneConfigs()
+  bootMark('panes: config re-synced to the registered panes')
 
   return true
 }

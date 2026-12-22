@@ -48,6 +48,27 @@ mod tests {
         assert!(!toml.contains("serves_origin"));
         assert!(toml.contains("min_zem_protocol_version = 1"));
     }
+
+    #[test]
+    fn collection_default_enabled_is_only_written_when_false() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .collection("Agents", "Agents")
+                .collection_with_default_enabled("Explorer", "Explorer", false),
+        );
+        let explorer = toml
+            .split("[[collection]]")
+            .find(|section| section.contains("id = \"Explorer\""))
+            .expect("Explorer collection present");
+        assert!(explorer.contains("default_enabled = false"));
+        let agents = toml
+            .split("[[collection]]")
+            .find(|section| section.contains("id = \"Agents\""))
+            .expect("Agents collection present");
+        assert!(!agents.contains("default_enabled"));
+    }
 }
 
 fn toml_string(value: &str) -> String {
@@ -148,6 +169,9 @@ pub fn generate_manifest(addon: &Addon) -> String {
         ));
         if !collection.name.is_empty() && collection.name != collection.id {
             toml.push_str(&format!("name = \"{}\"\n", toml_string(&collection.name)));
+        }
+        if !collection.default_enabled {
+            toml.push_str("default_enabled = false\n");
         }
     }
 

@@ -55,7 +55,7 @@ export interface PaneContextMenuAction {
  * command, which belongs to the app (where the pane exists), not the focused
  * pane.
  */
-export type PaneBinding = Omit<Binding, 'id' | 'source' | 'group'> & {
+export type PaneBinding = Omit<Binding, 'id' | 'source' | 'group' | 'scope'> & {
   id?: string
   scope?: Scope
   /** Defaults to the pane's title. */

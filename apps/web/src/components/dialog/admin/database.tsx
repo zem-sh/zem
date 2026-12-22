@@ -65,6 +65,7 @@ export function DatabasePanel() {
   return (
     <DialogSection
       title="DATABASE"
+      itemId="admin-database"
       firstSection
       loading={isLoading}
       actions={

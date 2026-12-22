@@ -82,7 +82,7 @@ label = "Backlog"
 | Block | Fields |
 | --- | --- |
 | `[[pane]]` | `name` (required), `icon`, `collection`, then `[[pane.query]]` / `[[pane.mutation]]` with `name` (required), `description`, `title`, `icon` |
-| `[[collection]]` | `id` (required), `name` |
+| `[[collection]]` | `id` (required), `name`, `default_enabled` (default `true`, applied only when first registered) |
 | `[[event]]` | `type` (required) — an app event such as `cwd_changed`, `file_changed`, `pane_*`, `session_*`, `server_started`/`server_stopped`, `settings_changed` |
 | `[[action]]` | `id` (required), `title`, `icon`, `description`, `location`, `executable`, `requires_write` (default `true`) |
 | `[[config]]` | `name` (required), `label`, `type` (default `string`), `default`, `description`, `[[config.choice]]` with `value` + `label` |

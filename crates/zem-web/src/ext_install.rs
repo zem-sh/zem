@@ -5,11 +5,12 @@
 //! bundles from it, so install semantics live here rather than in the command
 //! layer.
 //!
-//! A release publishes the bundle (`index.js`), its extension manifest, the
-//! bundle's font files and the standalone terminal WASM core. GitHub release
-//! asset names cannot contain `/`, so the build flattens `dist/assets/*` to
-//! their base names; we rewrite them back under `assets/` to match the
-//! bundle's `new URL("assets/<name>", import.meta.url)` references.
+//! A release publishes the bundle (`index.js`), its extension manifest and
+//! everything the bundle emits beside it: the standalone terminal WASM core,
+//! the pane chunks `index.js` imports lazily and the agent marks the host
+//! renders. GitHub release asset names cannot contain `/`, so the build
+//! flattens `dist/assets/*` to their base names; we rewrite them back under
+//! `assets/` to match the bundle's own `assets/<name>` references.
 //!
 //! Downloads complete into memory before anything is written, so a partial
 //! network failure never leaves a half-written extension behind for the
@@ -247,16 +248,20 @@ fn extension_path(name: &str) -> Option<PathBuf> {
     match name {
         "index.js" => Some(PathBuf::from("index.js")),
         "extension-manifest.toml" => Some(PathBuf::from("extension-manifest.toml")),
-        // The terminal core is a standalone asset (`new URL("assets/terminal.wasm")`
-        // from the bundle), not embedded in index.js.
-        "terminal.wasm" => Some(Path::new("assets").join(name)),
-        _ if is_font(name) => Some(Path::new("assets").join(name)),
+        // Everything else the bundle emits sits next to index.js under
+        // `assets/`: the terminal core (`new URL("assets/terminal.wasm")` from
+        // the bundle, not embedded in index.js), the pane chunks index.js
+        // imports lazily, and the agent marks the host renders. Release asset
+        // names are flat, so the bundle's `assets/` prefix is restored here.
+        _ if is_bundle_asset(name) => Some(Path::new("assets").join(name)),
         _ => None,
     }
 }
 
-fn is_font(name: &str) -> bool {
-    [".ttf", ".otf", ".woff", ".woff2"]
+/// Whether an asset belongs to the extension bundle. Platform binaries and the
+/// addon manifest are the server addon's, not the extension's.
+fn is_bundle_asset(name: &str) -> bool {
+    [".js", ".wasm", ".svg", ".ttf", ".otf", ".woff", ".woff2"]
         .iter()
         .any(|extension| name.ends_with(extension))
 }
@@ -322,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_bundle_manifest_fonts_and_wasm() {
+    fn maps_bundle_manifest_and_assets() {
         assert_eq!(extension_path("index.js"), Some(PathBuf::from("index.js")));
         assert_eq!(
             extension_path("extension-manifest.toml"),
@@ -335,6 +340,15 @@ mod tests {
         assert_eq!(
             extension_path("terminal.wasm"),
             Some(PathBuf::from("assets/terminal.wasm"))
+        );
+        // The pane chunks index.js imports lazily, and the agent marks.
+        assert_eq!(
+            extension_path("pane-terminal-a1b2c3.js"),
+            Some(PathBuf::from("assets/pane-terminal-a1b2c3.js"))
+        );
+        assert_eq!(
+            extension_path("agent-claude.svg"),
+            Some(PathBuf::from("assets/agent-claude.svg"))
         );
         assert_eq!(extension_path("base-macos"), None);
         assert_eq!(extension_path("zem-addon-manifest.toml"), None);

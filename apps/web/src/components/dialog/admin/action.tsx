@@ -144,70 +144,72 @@ export function ActionPanel() {
     save(positions.map(s => `${s.addon_id}::${s.item_id}` === key ? { ...s, location: zone, sort_order: idx >= 0 ? idx : tgt.length } : s))
   }
 
-  if (loading) return null
+  if (loading) {
+    return (
+      <DialogSection title="ACTIONS" itemId="admin-actions" firstSection loading>
+        <div />
+      </DialogSection>
+    )
+  }
 
   return (
     <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={onDragStart} onDragEnd={onDragEnd}>
-      <div className="space-y-4">
-        <DialogSection title="ACTIONS" firstSection className="p-1">
-          <DropZone id="drop:pool">
-            {pool.length === 0 ? (
-              <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>
-            ) : groups.filter(g => g.actions.some(a => a.location === 'disabled')).map(group => {
-              const groupPool = group.actions.filter(a => a.location === 'disabled')
-              if (groupPool.length === 0) return null
-              const meta = addonMap.get(group.addon.id)
-              return (
-                <div key={group.addon.id} className="mb-3 last:mb-0">
-                  <div className="flex items-center gap-1.5 px-1 py-1">
-                    <Icon icon={PackageIcon} size="sm" className="text-muted-foreground" />
-                    <span className="text-xs font-medium text-muted-foreground/80">{meta?.name || group.addon.id}</span>
-                    {meta?.description && <span className="text-[10px] text-muted-foreground ml-1">— {meta.description}</span>}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 bg-background p-2 rounded-lg">
-                    {groupPool.map(item => <DragItem key={`${item.addon_id}::${item.item_id}`} item={item} zone="pool" />)}
-                  </div>
+      <DialogSection title="ACTIONS" itemId="admin-actions" firstSection>
+        <DropZone id="drop:pool">
+          {pool.length === 0 ? (
+            <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>
+          ) : groups.filter(g => g.actions.some(a => a.location === 'disabled')).map(group => {
+            const groupPool = group.actions.filter(a => a.location === 'disabled')
+            if (groupPool.length === 0) return null
+            const meta = addonMap.get(group.addon.id)
+            return (
+              <div key={group.addon.id} className="mb-3 last:mb-0">
+                <div className="flex items-center gap-1.5 px-1 py-1">
+                  <Icon icon={PackageIcon} size="sm" className="text-muted-foreground" />
+                  <span className="text-xs font-medium text-muted-foreground/80">{meta?.name || group.addon.id}</span>
+                  {meta?.description && <span className="text-[10px] text-muted-foreground ml-1">— {meta.description}</span>}
                 </div>
-              )
-            })}
-          </DropZone>
-        </DialogSection>
-
-        <DialogSection title="STATUS BAR" className="p-1">
-          <span className="text-xs px-2 uppercase text-muted-foreground">Left</span>
-          <DropZone id="drop:left" className="flex bg-background mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
-            <span className="shrink-0">NORMAL</span>
-            <div className="flex items-center gap-1 shrink-0">
-              <Icon icon={GlobeIcon} size="sm" /><span className="text-foreground">dev</span><Icon
-                                                                                                                 icon={ChevronDownIcon}
-                                                                                                                 size="xs"
-                                                                                                               />
-            </div>
-            {left.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:l:${i}`}><DragItem item={item} zone="left" /></Slot>)}
-            {left.length === 0 && <span className="text-[10px] flex-1 text-center text-muted-foreground italic">Drop here</span>}
-          </DropZone>
-          <span className="text-xs px-2 uppercase text-muted-foreground">Right</span>
-          <DropZone id="drop:right" className="flex bg-background mt-2 h-10 items-center gap-2 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50 justify-end">
-            {right.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:r:${i}`}><DragItem item={item} zone="right" /></Slot>)}
-            {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
-            <Icon icon={ChevronDownIcon} size="sm" className="text-muted-foreground shrink-0" />
-          </DropZone>
-        </DialogSection>
-
-        <DialogSection title="TAB BAR" className="p-1">
-          <DropZone id="drop:tab" className="bg-background border border-border p-1 h-10">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <div className="flex-1 flex items-center gap-2">
-                <div className="px-4 py-0.5 border border-border bg-pane rounded-sm text-foreground">Tab 1</div>
-                <div className="px-4 py-0.5 border border-border bg-pane rounded-sm opacity-75">Tab 2</div>
-                <Button variant="ghost" size="icon"><Icon icon={PlusIcon} size="md" /></Button>
+                <div className="flex flex-wrap gap-1.5 bg-background p-2 rounded-lg">
+                  {groupPool.map(item => <DragItem key={`${item.addon_id}::${item.item_id}`} item={item} zone="pool" />)}
+                </div>
               </div>
-              {tab.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:t:${i}`}><DragItem item={item} zone="tab" /></Slot>)}
-              <Button variant="ghost" size="icon"><Icon icon={ChevronUpIcon} size="md" /></Button>
+            )
+          })}
+        </DropZone>
+      </DialogSection>
+
+      <DialogSection title="STATUS BAR" itemId="admin-actions-status-bar">
+        <span className="text-xs px-2 uppercase text-muted-foreground">Left</span>
+        <DropZone id="drop:left" className="flex bg-background mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50">
+          <span className="shrink-0">NORMAL</span>
+          <div className="flex items-center gap-1 shrink-0">
+            <Icon icon={GlobeIcon} size="sm" /><span className="text-foreground">dev</span>
+            <Icon icon={ChevronDownIcon} size="xs" />
+          </div>
+          {left.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:l:${i}`}><DragItem item={item} zone="left" /></Slot>)}
+          {left.length === 0 && <span className="text-[10px] flex-1 text-center text-muted-foreground italic">Drop here</span>}
+        </DropZone>
+        <span className="text-xs px-2 uppercase text-muted-foreground">Right</span>
+        <DropZone id="drop:right" className="flex bg-background mt-2 h-10 items-center gap-2 text-xs text-muted-foreground p-2 rounded-md ring-1 ring-border/50 justify-end">
+          {right.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:r:${i}`}><DragItem item={item} zone="right" /></Slot>)}
+          {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
+          <Icon icon={ChevronDownIcon} size="sm" className="text-muted-foreground shrink-0" />
+        </DropZone>
+      </DialogSection>
+
+      <DialogSection title="TAB BAR" itemId="admin-actions-tab-bar">
+        <DropZone id="drop:tab" className="bg-background border border-border p-1 h-10">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex-1 flex items-center gap-2">
+              <div className="px-4 py-0.5 border border-border bg-pane rounded-sm text-foreground">Tab 1</div>
+              <div className="px-4 py-0.5 border border-border bg-pane rounded-sm opacity-75">Tab 2</div>
+              <Button variant="ghost" size="icon"><Icon icon={PlusIcon} size="md" /></Button>
             </div>
-          </DropZone>
-        </DialogSection>
-      </div>
+            {tab.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:t:${i}`}><DragItem item={item} zone="tab" /></Slot>)}
+            <Button variant="ghost" size="icon"><Icon icon={ChevronUpIcon} size="md" /></Button>
+          </div>
+        </DropZone>
+      </DialogSection>
 
       {ReactDOM.createPortal(
         <DragOverlay dropAnimation={null}>

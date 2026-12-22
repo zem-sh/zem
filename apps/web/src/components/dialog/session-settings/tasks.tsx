@@ -115,6 +115,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
     <>
       <DialogSection
         title="TASKS"
+        itemId="session-tasks"
         firstSection
         description="Bash scripts you can run for this session."
         loading={loading}
@@ -131,7 +132,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
               <Button variant="outline" size="sm" onClick={openAdd} className="mt-1 gap-1.5"><Icon icon={PlusIcon} /> Add Task</Button>
             </div>
           ) : tasks.map((item, idx) => (
-            <div key={`${item.name}-${idx}`} className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
+            <div key={`${item.name}-${idx}`} data-dialog-item={`session-task:${item.name}`} className="grid grid-cols-[minmax(100px,0.7fr)_minmax(150px,1.3fr)_minmax(100px,0.7fr)_minmax(100px,0.8fr)_76px] items-center gap-3 border-b border-border last:border-0 px-4 py-3">
               <span className="truncate font-mono text-xs">{item.name || 'Unnamed task'}</span>
               <span className="truncate font-mono text-xs text-muted-foreground" title={item.script}>{item.script.split('\n')[0]}</span>
               <span className="truncate text-xs text-muted-foreground" title={item.depends.join(', ')}>{item.depends.length ? item.depends.join(', ') : '—'}</span>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { bootSpan } from '@/lib/boot-log'
 import { userApi, sessionApi } from '@/lib/api'
 import { registerServerCredentials, unregisterServerCredentials, setDefaultServerId, setBaseUrl, setCurrentUserUuid, apiBaseUrl } from '@/lib/api-client'
 import { useLayoutStore } from './layout-store'
@@ -57,6 +58,7 @@ function persistServerToken(id: string, token: string | undefined): void {
 async function restoreSecureTokens(): Promise<void> {
   // A host-owned page never stored one: the host holds the credential.
   if (isHostOwned() || !isTauri()) return
+  const endRestore = bootSpan('connections: restore keychain tokens')
   const { servers } = useConnectionStore.getState()
   const found = new Map<string, string>()
   await Promise.all(
@@ -70,6 +72,7 @@ async function restoreSecureTokens(): Promise<void> {
       }
     }),
   )
+  endRestore(`${found.size} of ${servers.length} restored`)
   if (found.size === 0) return
   useConnectionStore.setState((state) => ({
     servers: state.servers.map((server) =>
@@ -81,7 +84,7 @@ async function restoreSecureTokens(): Promise<void> {
   const activeId = useConnectionStore.getState().activeServerId
   const active = activeId == null ? null : useConnectionStore.getState().servers.find((s) => s.id === activeId)
   if (active && found.has(active.id)) {
-    registerServerCredentials(active.id, active.address, { token: active.token, uuid: active.uuid })
+    registerServerCredentials(active.id, apiBaseUrl(active.address), { token: active.token, uuid: active.uuid })
   }
 }
 
@@ -220,9 +223,13 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
         } else {
           const server = get().servers.find(s => s.id === id)
           if (server) {
-            registerServerCredentials(id, server.address, { token: server.token, uuid: server.uuid })
+            // Same resolution as the boot and host-sync paths: a host-owned page
+            // reaches the server through its own origin, so the host forwards
+            // `/api` and adds the credential it was paired with.
+            const base = apiBaseUrl(server.address)
+            registerServerCredentials(id, base, { token: server.token, uuid: server.uuid })
             setDefaultServerId(id)
-            setBaseUrl(server.address)
+            setBaseUrl(base)
             setCurrentUserUuid(server.uuid)
           }
         }
@@ -322,7 +329,12 @@ export const useConnectionStore = create<ConnectionState>()(    persist(
           void syncConnectionsFromHost()
           return
         }
-        void restoreSecureTokens()
+        // persist hydrates synchronously inside create(), so `useConnectionStore`
+        // is still in its temporal dead zone at this point and reading it throws.
+        // Defer to after the module finishes initializing.
+        queueMicrotask(() => {
+          void restoreSecureTokens()
+        })
       },
     }
   )
@@ -362,39 +374,47 @@ export function resetFocusLoaded() {
 export async function loadFocus(): Promise<FocusData | null> {
   if (_focusLoaded) return null
   _focusLoaded = true
+  const endLoad = bootSpan('focus: load (user info + session focus)')
   try {
     const result = await userApi.getUserInfo()
     if (result) useConnectionStore.setState({ username: result.username })
   } catch {
     // The user name is cosmetic here — focus restore should still go ahead.
   }
+  let focus: FocusData | null = null
   try {
     const focusedSessionId = await sessionApi.getFocus()
     if (focusedSessionId != null) {
-      return { focusedSessionId, focusedTabId: null, focusedPaneId: null }
+      focus = { focusedSessionId, focusedTabId: null, focusedPaneId: null }
     }
   } catch (e) {
     console.warn('[focus] load failed:', e)
   }
-  return null
+  endLoad(focus ? `session ${focus.focusedSessionId}` : 'nothing focused')
+  return focus
 }
 
 export async function loadFocusIntoStore(data: FocusData): Promise<void> {
-  if (!data) {
-    await loadAppearanceFromConfig()
-    return
-  }
-  if (applyFocus(data)) {
-    await loadAppearanceFromConfig()
-    return
-  }
+  const endApply = bootSpan('focus: apply to the store')
+  try {
+    if (!data) {
+      await loadAppearanceFromConfig()
+      return
+    }
+    if (applyFocus(data)) {
+      await loadAppearanceFromConfig()
+      return
+    }
 
-  // Sessions not loaded yet (the tree arrives after ServerLoader lets children
-  // render). Stash the focused session so the first tree load focuses it.
-  if (data.focusedSessionId != null) {
-    useLayoutStore.setState({ pendingFocusSessionId: data.focusedSessionId })
+    // Sessions not loaded yet (the tree arrives after ServerLoader lets children
+    // render). Stash the focused session so the first tree load focuses it.
+    if (data.focusedSessionId != null) {
+      useLayoutStore.setState({ pendingFocusSessionId: data.focusedSessionId })
+    }
+    await loadAppearanceFromConfig()
+  } finally {
+    endApply()
   }
-  await loadAppearanceFromConfig()
 }
 
 function applyFocus(data: FocusData): boolean {
@@ -467,11 +487,13 @@ export function setupAutoSave(): () => void {
  * answers null and the store keeps its own list.
  */
 export async function syncConnectionsFromHost(): Promise<void> {
+  const endRead = bootSpan('connections: read the host list')
   const list = await hostServerList().catch((error) => {
     console.warn('[connections] could not read the host list:', error)
     return null
   })
   if (list) applyHostList(list)
+  endRead(list ? `${list.servers.length} servers, active ${list.active ?? 'none'}` : 'no host list')
 }
 
 // ── Host-owned connections ──────────────────────────────────────────────────

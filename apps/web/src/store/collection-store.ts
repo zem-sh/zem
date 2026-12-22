@@ -40,12 +40,17 @@ function mergeServerCollections(serverId: string, items: Collection[], into: Map
   }
 }
 
+// Ignore responses from an older load that resolve after a newer one (e.g. a
+// reconnect refetch racing a settings refresh).
+let loadGeneration = 0
+
 export const useCollectionStore = create<CollectionState>((set) => ({
   collections: [],
   loaded: false,
   lastRefresh: 0,
 
   load: async () => {
+    const generation = ++loadGeneration
     const { connectedServers } = useConnectionStore.getState()
     const connected = connectedServers()
     if (connected.length === 0) {
@@ -61,11 +66,13 @@ export const useCollectionStore = create<CollectionState>((set) => ({
         // A server that fails to answer just contributes no collections.
       }
     }))
+    if (generation !== loadGeneration) return
     set({ collections: [...merged.values()], loaded: true, lastRefresh: Date.now() })
   },
 
   refresh: () => {
     set({ loaded: false })
+    void useCollectionStore.getState().load()
   },
 }))
 
