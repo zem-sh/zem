@@ -21,6 +21,15 @@ export function getActiveTab(session: Session): Tab | undefined {
   return session.tabs[0]
 }
 
+/** Active tab engine id. Missing values are the default tiling engine. */
+export function getActiveLayoutType(session: Session): string {
+  return getActiveTab(session)?.layoutType ?? 'tiling'
+}
+
+export function isTilingLayout(layoutType: string | undefined): boolean {
+  return (layoutType ?? 'tiling') === 'tiling'
+}
+
 /** Get the active tab's columns. */
 export function getActiveColumns(session: Session): Column[] {
   return getActiveTab(session)?.columns ?? []

@@ -39,6 +39,8 @@ interface SettingsState {
   widthPresets: number[]
   singlePaneFullWidth: boolean
   layoutAnimations: boolean
+  floatingDefaultWidth: number
+  floatingDefaultHeight: number
   tabBarMode: 'normal' | 'floating'
   statusBarMode: 'normal' | 'floating'
 
@@ -49,6 +51,8 @@ interface SettingsState {
   setWidthPresets: (v: number[]) => void
   setSinglePaneFullWidth: (v: boolean) => void
   setLayoutAnimations: (v: boolean) => void
+  setFloatingDefaultWidth: (v: number) => void
+  setFloatingDefaultHeight: (v: number) => void
   setTabBarMode: (mode: 'normal' | 'floating') => void
   toggleTabBarMode: () => void
   setStatusBarMode: (mode: 'normal' | 'floating') => void
@@ -96,6 +100,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   widthPresets: [0.33, 0.5, 0.66],
   singlePaneFullWidth: false,
   layoutAnimations: true,
+  floatingDefaultWidth: 0.46,
+  floatingDefaultHeight: 0.52,
   tabBarMode: 'normal',
   statusBarMode: 'normal',
 
@@ -106,6 +112,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setWidthPresets: (v) => { updateConfig('layout', 'width_presets', v); set({ widthPresets: v }) },
   setSinglePaneFullWidth: (v) => { updateConfig('layout', 'single_pane_full_width', v); set({ singlePaneFullWidth: v }) },
   setLayoutAnimations: (v) => { updateConfig('layout', 'layout_animations', v); set({ layoutAnimations: v }) },
+  setFloatingDefaultWidth: (v) => {
+    const value = Math.max(0.1, Math.min(1, v))
+    updateConfig('layout', 'floating_default_width', value)
+    set({ floatingDefaultWidth: value })
+  },
+  setFloatingDefaultHeight: (v) => {
+    const value = Math.max(0.1, Math.min(1, v))
+    updateConfig('layout', 'floating_default_height', value)
+    set({ floatingDefaultHeight: value })
+  },
   setTabBarMode: (mode) => { updateConfig('layout', 'tab_bar_mode', mode); set({ tabBarMode: mode }) },
   toggleTabBarMode: () => get().setTabBarMode(get().tabBarMode === 'normal' ? 'floating' : 'normal'),
   setStatusBarMode: (mode) => { updateConfig('layout', 'status_bar_mode', mode); set({ statusBarMode: mode }) },

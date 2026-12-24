@@ -19,7 +19,6 @@ pub struct CollectionRule {
     pub match_key: String,
     pub match_value: String,
     pub priority: i32,
-
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

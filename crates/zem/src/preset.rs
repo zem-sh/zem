@@ -50,6 +50,12 @@ pub async fn save_tab_preset(
             icon: tab.icon.clone(),
             position: tab.position,
             pinned: tab.pinned,
+            layout_type: tab.layout_type.clone(),
+            layout_document: tab.layout_document.clone(),
+            layout_stash: db
+                .get_layout_stash(tab.id)
+                .await
+                .unwrap_or_else(|_| serde_json::json!({})),
             panes: preset_panes,
         });
     }
@@ -93,6 +99,12 @@ pub async fn build_preset_session(
             icon: tab.icon.clone(),
             position: tab.position,
             pinned: tab.pinned,
+            layout_type: tab.layout_type.clone(),
+            layout_document: tab.layout_document.clone(),
+            layout_stash: db
+                .get_layout_stash(tab.id)
+                .await
+                .unwrap_or_else(|_| serde_json::json!({})),
             panes: preset_panes,
         });
     }
@@ -149,26 +161,17 @@ pub async fn build_preset_pane(db: &Database, pane: &crate::Pane) -> Result<Pres
     // Snapshot the pane's full collection membership (default + rules + explicit)
     // so loading the preset into another workspace restores it.
     let collections = db.resolve_pane_collections_for_pane(pane).await?;
-    // The pane's column position is read from its real column (the legacy
-    // per-pane column_idx is gone).
-    let column_position = match pane.column_id {
-        Some(cid) => db.get_column(cid).await?.map(|c| c.position).unwrap_or(0),
-        None => 0,
-    };
     Ok(PresetPane {
+        id: pane.id,
         kind: pane.kind.clone(),
         name: pane.name.clone(),
         icon: pane.icon.clone(),
         description: pane.description.clone(),
         cwd: pane.cwd.clone(),
-        width: pane.width,
-        height: pane.height,
-        position: pane.position,
-        column_position,
-        row_idx: pane.row_idx,
         extra: extra_str,
         collection: pane.collection.clone(),
         collections,
+        layout_state: pane.layout_state.clone(),
     })
 }
 
@@ -281,15 +284,26 @@ pub async fn load_preset(
             let tab = db
                 .create_tab(session.id, &preset_tab.name, preset_tab.icon.as_deref())
                 .await?;
-            for preset_pane in &preset_tab.panes {
-                create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
-            }
+            restore_tab_layout(db, addon_manager, tab.id, preset_tab).await?;
         }
     } else if !preset.panes.is_empty() {
         let tab = db.create_tab(session.id, "Panes", None).await?;
-        for preset_pane in &preset.panes {
-            create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
-        }
+        restore_tab_layout(
+            db,
+            addon_manager,
+            tab.id,
+            &PresetTab {
+                name: "Panes".into(),
+                icon: None,
+                position: 0,
+                pinned: false,
+                layout_type: crate::layout::LAYOUT_TYPE_TILING.into(),
+                layout_document: serde_json::json!({}),
+                layout_stash: serde_json::json!({}),
+                panes: preset.panes.clone(),
+            },
+        )
+        .await?;
     }
 
     Ok(first_session_id.unwrap_or(0))
@@ -312,9 +326,7 @@ pub async fn create_session_from_preset(
         let tab = db
             .create_tab(session.id, &preset_tab.name, preset_tab.icon.as_deref())
             .await?;
-        for preset_pane in &preset_tab.panes {
-            create_pane_from_preset(db, addon_manager, tab.id, preset_pane).await?;
-        }
+        restore_tab_layout(db, addon_manager, tab.id, preset_tab).await?;
     }
 
     for preset_env in &preset_session.environments {
@@ -348,7 +360,7 @@ pub async fn create_pane_from_preset(
     addon_manager: &AddonManager,
     tab_id: i32,
     preset_pane: &PresetPane,
-) -> Result<()> {
+) -> Result<crate::Pane> {
     if !addon_manager.has_pane_id(&preset_pane.kind) {
         return Err(anyhow::anyhow!("unknown pane id '{}'", preset_pane.kind));
     }
@@ -358,42 +370,17 @@ pub async fn create_pane_from_preset(
         .and_then(|s| serde_json::from_str(s).ok())
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()));
 
-    // Recreate the pane's column at its saved position.
-    let column = db
-        .ensure_column_for_position(
-            tab_id,
-            preset_pane.column_position,
-            preset_pane.width.unwrap_or(0.5),
-        )
-        .await?;
-
-    let pane = crate::Pane {
-        id: 0,
-        tab_id,
-        kind: preset_pane.kind.clone(),
-        name: preset_pane.name.clone(),
-        icon: preset_pane.icon.clone(),
-        description: preset_pane.description.clone(),
-        cwd: preset_pane.cwd.clone(),
-        status: crate::PaneStatus::Idle,
-        width: preset_pane.width,
-        height: preset_pane.height,
-        position: preset_pane.position,
-        column_id: Some(column.id),
-        row_idx: preset_pane.row_idx,
-        extra,
-        // A preset recreates a grid layout; a pane never arrives floating.
-        layout_state: serde_json::Value::Object(serde_json::Map::new()),
-        collection: preset_pane.collection.clone(),
-        collections: Vec::new(),
-        pinned: false,
-        created_at: String::new(),
-        updated_at: String::new(),
-        temp_name: None,
-        temp_icon: None,
-        resolved_name: None,
-        resolved_icon: None,
+    let mut pane = crate::Pane::new(tab_id, preset_pane.kind.clone(), preset_pane.name.clone());
+    pane.icon = preset_pane.icon.clone();
+    pane.description = preset_pane.description.clone();
+    pane.cwd = preset_pane.cwd.clone();
+    pane.extra = extra;
+    pane.layout_state = if preset_pane.layout_state.is_null() {
+        serde_json::json!({})
+    } else {
+        preset_pane.layout_state.clone()
     };
+    pane.collection = preset_pane.collection.clone();
     let created = db.upsert_pane(&pane).await?;
     // Restore the snapshot membership as explicit per-pane assignments so the
     // pane keeps its collections even if the destination workspace's rules
@@ -402,5 +389,59 @@ pub async fn create_pane_from_preset(
         db.set_pane_collections(created.id, &preset_pane.collections)
             .await?;
     }
+    Ok(created)
+}
+
+/// Recreate a tab's panes and restore its engine document with remapped ids.
+pub async fn restore_tab_layout(
+    db: &Database,
+    addon_manager: &AddonManager,
+    tab_id: i32,
+    preset_tab: &PresetTab,
+) -> Result<()> {
+    let mut id_map = std::collections::HashMap::new();
+    let mut new_ids = Vec::new();
+    for preset_pane in &preset_tab.panes {
+        let created = create_pane_from_preset(db, addon_manager, tab_id, preset_pane).await?;
+        if preset_pane.id != 0 {
+            id_map.insert(preset_pane.id, created.id);
+        }
+        new_ids.push(created.id);
+    }
+
+    db.set_tab_layout_type(tab_id, &preset_tab.layout_type)
+        .await?;
+    let document = if preset_tab.layout_document.is_null()
+        || preset_tab
+            .layout_document
+            .as_object()
+            .is_some_and(|o| o.is_empty())
+    {
+        crate::layout::host::init_engine(Some(addon_manager), &preset_tab.layout_type, &new_ids)
+            .await
+            .map_err(|e| anyhow::anyhow!(e.0))?
+    } else {
+        crate::layout::remap_pane_ids(&preset_tab.layout_document, &id_map)
+    };
+    db.save_layout_document(tab_id, &document, false).await?;
+    let stash = remap_layout_stash(&preset_tab.layout_stash, &id_map);
+    db.save_layout_stash(tab_id, &stash).await?;
     Ok(())
+}
+
+fn remap_layout_stash(
+    stash: &serde_json::Value,
+    id_map: &std::collections::HashMap<i32, i32>,
+) -> serde_json::Value {
+    let Some(map) = stash.as_object() else {
+        return serde_json::json!({});
+    };
+    let mut next = serde_json::Map::new();
+    for (layout_type, document) in map {
+        next.insert(
+            layout_type.clone(),
+            crate::layout::remap_pane_ids(document, id_map),
+        );
+    }
+    serde_json::Value::Object(next)
 }

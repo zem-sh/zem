@@ -6,7 +6,7 @@ use super::{tab_from_row, Database};
 impl Database {
     pub async fn list_tabs(&self, session_id: i32) -> Result<Vec<Tab>> {
         let rows = sqlx::query(
-            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision FROM tabs WHERE session_id = ?1 ORDER BY position",
+            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document FROM tabs WHERE session_id = ?1 ORDER BY position",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -30,7 +30,7 @@ impl Database {
 
     pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
         let row = sqlx::query(
-            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision FROM tabs WHERE id = ?1",
+            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document FROM tabs WHERE id = ?1",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -50,7 +50,7 @@ impl Database {
 
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
-            "INSERT INTO tabs (session_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision",
+            "INSERT INTO tabs (session_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document",
         )
         .bind(session_id)
         .bind(name)
@@ -90,7 +90,7 @@ impl Database {
         let new_position = position.unwrap_or(existing.position);
         let new_pinned = pinned.unwrap_or(existing.pinned);
         let row = sqlx::query(
-            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision",
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document",
         )
         .bind(new_name)
         .bind(new_icon)

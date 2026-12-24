@@ -95,6 +95,9 @@ pub struct UpdateTabBody {
     pub icon: Option<String>,
     pub position: Option<u32>,
     pub pinned: Option<bool>,
+    /// Switch this tab to another layout engine. The host re-inits the engine
+    /// from the tab's current pane list.
+    pub layout_type: Option<String>,
 }
 
 // ─── Pane ──────────────────────────────────────────────────────────────────
@@ -312,31 +315,22 @@ pub struct LayoutCreatePaneBody {
     /// When set, the new column is inserted immediately to the right of this
     /// pane's column instead of at the right of the tab.
     pub after_pane_id: Option<i32>,
+    /// When set, the tiling engine splits this pane's column and places the
+    /// new pane below it. Other engines ignore the hint and place normally.
+    pub split_from: Option<i32>,
+    /// Opaque placement hint forwarded to the tab's engine.
+    pub hint: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct LayoutSplitPaneBody {
-    pub kind: String,
-    pub name: Option<String>,
-    pub extra: Option<String>,
+pub struct LayoutCommandBody {
+    pub op: String,
+    pub payload: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct LayoutResizePaneBody {
-    pub height: f64,
-}
-
-#[derive(Deserialize, ToSchema)]
-pub struct LayoutResizeColumnBody {
-    pub width: f64,
-}
-
-#[derive(Deserialize, ToSchema)]
-pub struct LayoutDropBody {
-    pub pane_id: i32,
-    pub column_id: i32,
-    pub row: u32,
-    pub zone: String,
+pub struct LayoutMinimizedBody {
+    pub minimized: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -344,26 +338,15 @@ pub struct LayoutFocusBody {
     pub pane_id: i32,
 }
 
-/// A floating pane's rectangle, in fractions (0..1) of the tab's viewport.
 #[derive(Deserialize, ToSchema)]
-pub struct LayoutFloatRectBody {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
+pub struct LayoutClosePanesBody {
+    pub pane_ids: Vec<i32>,
 }
 
-/// A partial change to a pane's engine-owned layout state. Every field is
-/// optional; absent fields leave that part of the state alone.
 #[derive(Deserialize, ToSchema)]
-pub struct LayoutPaneStateBody {
-    /// Take the pane out of the layout (the client parks it), or restore it.
-    pub minimized: Option<bool>,
-    /// Detach the pane into a floating window, or dock it back into the grid.
-    pub floating: Option<bool>,
-    /// Where a floating pane sits. Applies to a pane that is (or is being
-    /// made) floating.
-    pub rect: Option<LayoutFloatRectBody>,
+pub struct LayoutMinimizedPanesBody {
+    pub pane_ids: Vec<i32>,
+    pub minimized: bool,
 }
 
 // ─── Pane Collections ─────────────────────────────────────────────────────

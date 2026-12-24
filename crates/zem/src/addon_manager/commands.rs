@@ -324,17 +324,11 @@ impl AddonManager {
             .manifest
             .action
             .iter()
-            .map(|action| {
-                build_action_info(&entry.manifest.id, action, &*runtime_actions)
-            })
+            .map(|action| build_action_info(&entry.manifest.id, action, &*runtime_actions))
             .collect()
     }
 
-    pub async fn get_addon_action(
-        &self,
-        addon_id: &str,
-        action_id: &str,
-    ) -> Option<ActionInfo> {
+    pub async fn get_addon_action(&self, addon_id: &str, action_id: &str) -> Option<ActionInfo> {
         let runtime_actions = self.runtime_actions.lock().await;
         let state = self.state();
         let entry = state.addons.values().find(|entry| {
@@ -363,13 +357,7 @@ impl AddonManager {
                     .manifest
                     .action
                     .iter()
-                    .map(|action| {
-                        build_action_info(
-                            &entry.manifest.id,
-                            action,
-                            &*runtime_actions,
-                        )
-                    })
+                    .map(|action| build_action_info(&entry.manifest.id, action, &*runtime_actions))
                     .collect();
                 (entry.manifest.id.clone(), actions)
             })
@@ -420,9 +408,7 @@ impl AddonManager {
                 .manifest
                 .action
                 .iter()
-                .map(|action| {
-                    build_action_info(&entry.manifest.id, action, &*runtime_actions)
-                })
+                .map(|action| build_action_info(&entry.manifest.id, action, &*runtime_actions))
                 .collect(),
             config: entry
                 .manifest
@@ -495,11 +481,7 @@ impl AddonManager {
                         .action
                         .iter()
                         .map(|action| {
-                            build_action_info(
-                                &entry.manifest.id,
-                                action,
-                                &*runtime_actions,
-                            )
+                            build_action_info(&entry.manifest.id, action, &*runtime_actions)
                         })
                         .collect(),
                     config: entry

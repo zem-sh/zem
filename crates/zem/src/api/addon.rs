@@ -1021,11 +1021,7 @@ pub async fn get_global_positions(
     let mut meta: std::collections::HashMap<(String, String), (String, String, String, String)> =
         std::collections::HashMap::new();
     for meta_entry in &addon_metas {
-        if let Some(manifest) = ctx
-            .addon_manager
-            .get_addon_manifest(&meta_entry.id)
-            .await
-        {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id).await {
             for action in &manifest.actions {
                 meta.insert(
                     (meta_entry.id.clone(), action.id.clone()),
@@ -1201,11 +1197,7 @@ pub async fn get_effective_positions(
     let mut meta: std::collections::HashMap<(String, String), (String, String, String)> =
         std::collections::HashMap::new();
     for meta_entry in &addon_metas {
-        if let Some(manifest) = ctx
-            .addon_manager
-            .get_addon_manifest(&meta_entry.id)
-            .await
-        {
+        if let Some(manifest) = ctx.addon_manager.get_addon_manifest(&meta_entry.id).await {
             for action in &manifest.actions {
                 meta.insert(
                     (meta_entry.id.clone(), action.id.clone()),

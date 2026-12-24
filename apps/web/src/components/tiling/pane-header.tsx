@@ -25,7 +25,19 @@ export function PaneHeader({
   const title = resolvePaneTitle(pane)
   const allPanes = useRegisteredPanes()
   const setPaneState = useLayoutStore(s => s.setPaneState)
+  const tabLayoutType = useLayoutStore(s => {
+    for (const session of s.sessions) {
+      const tab = session.tabs.find(t => t.panes.some(p => p.id === pane.id))
+      if (tab) return tab.layoutType ?? 'tiling'
+    }
+    return 'tiling'
+  })
   const floating = !!pane.layoutState?.float
+  const tilingEngine = tabLayoutType === 'tiling'
+  // The grip starts a tiling reorder drag, including docking a floated pane
+  // back into a column or row. The floating desktop engine has no grid, so
+  // those windows move by the title bar and have no handle.
+  const showDragHandle = tilingEngine
 
   const handleNewPane = (kind: string) => {
     if (viewer) return
@@ -47,8 +59,8 @@ export function PaneHeader({
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
     >
-      <div className='flex min-w-0 flex-1 items-center gap-2'>
-        {/* Drag handle */}
+      <div className={cn('flex min-w-0 flex-1 items-center gap-2', !showDragHandle && 'pl-2')}>
+        {showDragHandle && (
         <Button
           variant="ghost"
           size="icon-xs"
@@ -58,6 +70,7 @@ export function PaneHeader({
         >
           <Icon icon={GripVerticalIcon} size="sm" />
         </Button>
+        )}
 
         {/* Icon */}
         <IconPicker
@@ -76,7 +89,10 @@ export function PaneHeader({
         <span className=" px-2 text-sm truncate flex-1 min-w-0">{title}</span>
       </div>
       <div className='flex shrink-0 items-center'>
-        {/* New Pane button group */}
+        {/* New Pane / Split Down are tiling column operations. A floated pane
+            is off the grid, so those splits do not apply until it is docked. */}
+        {tilingEngine && !floating && (
+        <>
         <div className="items-center flex mr-4 rounded-md @max-[420px]:hidden">
           <Button
             variant="ghost"
@@ -114,7 +130,6 @@ export function PaneHeader({
           </DropdownMenu>
         </div>
 
-        {/* Split Down button group */}
         <div className="items-center flex mr-6 @max-[420px]:hidden">
           <Button
             variant="ghost"
@@ -152,8 +167,12 @@ export function PaneHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        </>
+        )}
 
-        {/* Float button */}
+        {/* Float button — tiling overlay only. The floating desktop engine
+            already treats every pane as a window. */}
+        {tilingEngine && (
         <Button
           variant="ghost"
           size="icon-sm"
@@ -168,6 +187,7 @@ export function PaneHeader({
         >
           <Icon icon={floating ? PictureInPictureExitIcon : PictureInPicture01Icon} size="lg" />
         </Button>
+        )}
         {/* Minimize button */}
         <Button
           variant="ghost"

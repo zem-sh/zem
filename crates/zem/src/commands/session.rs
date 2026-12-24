@@ -73,10 +73,7 @@ pub async fn run(cmd: SessionCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
         SessionCommand::Ls { connection } => {
             let (client, url) = api_client(&connection)?;
-            let resp = client
-                .get(format!("{}/api/session", url))
-                .send()
-                .await?;
+            let resp = client.get(format!("{}/api/session", url)).send().await?;
             let body: serde_json::Value = resp.json().await?;
             let items = body["data"]["items"]
                 .as_array()
@@ -151,7 +148,10 @@ pub async fn run(cmd: SessionCommand, json: bool) -> anyhow::Result<()> {
             let session = &body["data"];
             println!("Session: {}", session["name"].as_str().unwrap_or("").cyan());
             println!("  ID: {}", session["id"]);
-            println!("  Resolved CWD: {}", session["resolved_cwd"].as_str().unwrap_or("-"));
+            println!(
+                "  Resolved CWD: {}",
+                session["resolved_cwd"].as_str().unwrap_or("-")
+            );
             println!(
                 "  Base Directory: {}",
                 session["base_directory"].as_str().unwrap_or("-")

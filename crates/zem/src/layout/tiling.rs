@@ -3,15 +3,248 @@
 //! This is a faithful port of the layout logic that previously lived in the
 //! web client's layout store (moves, splits, drag-and-drop with zones, resize
 //! clamping), so behavior is preserved while becoming server-authoritative and
-//! atomic. Panes are placed in `columns`; a pane's `column_id` links it to its
+//! atomic. LayoutPanes are placed in `columns`; a pane's `column_id` links it to its
 //! column and `column.position` orders the columns.
 
-use crate::types::{Column, Pane};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
-use super::{
-    DockSlot, DropTarget, DropZone, FloatRect, LayoutDiff, LayoutError, LayoutResult,
-    MoveDirection, PaneLayoutState, TabLayout,
-};
+use crate::types::Column;
+
+use super::{EngineCommand, HostPaneFlags, LayoutError, LayoutResult, Presentation};
+
+/// A floating pane's rectangle, in fractions (0..1) of the tab's layout
+/// viewport. The server has no pixels, so clients multiply by their own.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FloatRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// Stacking order; higher is on top.
+    #[serde(default)]
+    pub z: i32,
+}
+
+/// Where a floating pane came from, so docking it restores its slot.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct DockSlot {
+    pub column_id: i32,
+    pub row_idx: u32,
+    #[serde(default)]
+    pub column_position: Option<u32>,
+    #[serde(default)]
+    pub column_width: Option<f64>,
+}
+
+/// The typed view of a pane's tiling overlay state.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PaneLayoutState {
+    #[serde(default)]
+    pub minimized: bool,
+    #[serde(default)]
+    pub float: Option<FloatRect>,
+    #[serde(default)]
+    pub dock: Option<DockSlot>,
+}
+
+impl PaneLayoutState {
+    pub fn read(value: &Value) -> Self {
+        serde_json::from_value(value.clone()).unwrap_or_default()
+    }
+
+    pub fn to_json(&self) -> Value {
+        serde_json::to_value(self).unwrap_or_else(|_| json!({}))
+    }
+}
+
+/// Direction for `move` operations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl MoveDirection {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "left" => Some(MoveDirection::Left),
+            "right" => Some(MoveDirection::Right),
+            "up" => Some(MoveDirection::Up),
+            "down" => Some(MoveDirection::Down),
+            _ => None,
+        }
+    }
+}
+
+/// Edge of a pane a dragged pane can be dropped onto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropZone {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl DropZone {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "top" => Some(DropZone::Top),
+            "bottom" => Some(DropZone::Bottom),
+            "left" => Some(DropZone::Left),
+            "right" => Some(DropZone::Right),
+            _ => None,
+        }
+    }
+}
+
+/// Where a dragged pane is dropped: onto a specific row edge of a column.
+#[derive(Debug, Clone, Copy)]
+pub struct DropTarget {
+    pub column_id: i32,
+    pub row_idx: u32,
+    pub zone: DropZone,
+}
+
+/// In-memory placement of one pane inside the tiling engine.
+#[derive(Debug, Clone)]
+pub struct LayoutPane {
+    pub id: i32,
+    pub column_id: Option<i32>,
+    pub row_idx: u32,
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub layout_state: Value,
+}
+
+impl LayoutPane {
+    pub fn new(id: i32) -> Self {
+        Self {
+            id,
+            column_id: None,
+            row_idx: 0,
+            width: None,
+            height: None,
+            layout_state: json!({}),
+        }
+    }
+}
+
+/// In-memory layout of a single tab. Columns and panes may carry negative
+/// temporary ids before they are persisted (see `new_id`).
+#[derive(Debug, Clone)]
+pub struct TabLayout {
+    pub tab_id: i32,
+    /// Columns in position order.
+    pub columns: Vec<Column>,
+    /// LayoutPanes of the tab.
+    pub panes: Vec<LayoutPane>,
+    pub(crate) next_temp_id: i32,
+}
+
+impl TabLayout {
+    pub fn new(tab_id: i32) -> Self {
+        Self {
+            tab_id,
+            columns: Vec::new(),
+            panes: Vec::new(),
+            next_temp_id: -1,
+        }
+    }
+
+    /// Allocate a temporary negative id for a not-yet-persisted column/pane.
+    pub fn new_id(&mut self) -> i32 {
+        let id = self.next_temp_id;
+        self.next_temp_id -= 1;
+        id
+    }
+
+    pub fn column(&self, id: i32) -> Option<&Column> {
+        self.columns.iter().find(|c| c.id == id)
+    }
+
+    pub fn column_mut(&mut self, id: i32) -> Option<&mut Column> {
+        self.columns.iter_mut().find(|c| c.id == id)
+    }
+
+    pub fn pane(&self, id: i32) -> Option<&LayoutPane> {
+        self.panes.iter().find(|p| p.id == id)
+    }
+
+    pub fn pane_mut(&mut self, id: i32) -> Option<&mut LayoutPane> {
+        self.panes.iter_mut().find(|p| p.id == id)
+    }
+
+    /// LayoutPanes of a column, ordered by row index.
+    pub fn panes_in_column(&self, column_id: i32) -> Vec<&LayoutPane> {
+        let mut panes: Vec<&LayoutPane> = self
+            .panes
+            .iter()
+            .filter(|p| p.column_id == Some(column_id))
+            .collect();
+        panes.sort_by_key(|p| p.row_idx);
+        panes
+    }
+
+    pub fn column_position(&self, column_id: i32) -> Option<u32> {
+        self.column(column_id).map(|c| c.position)
+    }
+}
+
+/// What a layout mutation changed. Enough to persist atomically and to emit
+/// change events for the affected panes.
+#[derive(Debug, Default)]
+pub struct LayoutDiff {
+    /// New panes (id <= 0 until persisted).
+    pub panes_to_insert: Vec<LayoutPane>,
+    /// Existing panes whose layout fields (column/row/height/width) changed.
+    pub pane_ids_to_update: Vec<i32>,
+    pub pane_ids_to_delete: Vec<i32>,
+    /// New columns (id <= 0 until persisted).
+    pub columns_to_insert: Vec<Column>,
+    /// Existing columns whose position/width changed.
+    pub column_ids_to_update: Vec<i32>,
+    pub column_ids_to_delete: Vec<i32>,
+}
+
+impl LayoutDiff {
+    pub fn mark_pane_updated(&mut self, id: i32) {
+        if id > 0 && !self.pane_ids_to_update.contains(&id) {
+            self.pane_ids_to_update.push(id);
+        }
+    }
+
+    pub fn mark_column_updated(&mut self, id: i32) {
+        if id > 0 && !self.column_ids_to_update.contains(&id) {
+            self.column_ids_to_update.push(id);
+        }
+    }
+
+    /// Fold another diff into this one — a compound operation (float, then
+    /// minimize) produces several.
+    pub fn merge(&mut self, other: LayoutDiff) {
+        self.panes_to_insert.extend(other.panes_to_insert);
+        for id in other.pane_ids_to_update {
+            self.mark_pane_updated(id);
+        }
+        for id in other.pane_ids_to_delete {
+            if !self.pane_ids_to_delete.contains(&id) {
+                self.pane_ids_to_delete.push(id);
+            }
+        }
+        self.columns_to_insert.extend(other.columns_to_insert);
+        for id in other.column_ids_to_update {
+            self.mark_column_updated(id);
+        }
+        for id in other.column_ids_to_delete {
+            if !self.column_ids_to_delete.contains(&id) {
+                self.column_ids_to_delete.push(id);
+            }
+        }
+    }
+}
 
 pub const MIN_PANE_HEIGHT: f64 = 0.1;
 pub const MIN_COLUMN_WIDTH: f64 = 0.05;
@@ -97,14 +330,13 @@ pub fn new_pane(
     layout.columns.push(col.clone());
 
     let pane_id = layout.new_id();
-    let mut pane = Pane::new(layout.tab_id, kind.to_string(), name.to_string());
-    pane.id = pane_id;
+    let mut pane = LayoutPane::new(pane_id);
     pane.column_id = Some(col_id);
     pane.row_idx = 0;
     pane.width = Some(width);
     pane.height = Some(1.0);
-    pane.extra = extra;
     layout.panes.push(pane.clone());
+    let _ = (kind, name, extra);
 
     diff.columns_to_insert.push(col);
     diff.panes_to_insert.push(pane);
@@ -120,26 +352,19 @@ pub fn split(
     name: &str,
     extra: serde_json::Value,
 ) -> LayoutResult<(LayoutDiff, i32)> {
-    let src = layout
-        .pane(pane_id)
-        .cloned()
-        .ok_or_else(missing_pane)?;
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
     let col_id = src.column_id.ok_or_else(pane_not_in_column)?;
-    let col = layout
-        .column(col_id)
-        .cloned()
-        .ok_or_else(missing_column)?;
+    let col = layout.column(col_id).cloned().ok_or_else(missing_column)?;
     let row = layout.panes_in_column(col_id).len() as u32;
 
     let new_pane_id = layout.new_id();
-    let mut pane = Pane::new(layout.tab_id, kind.to_string(), name.to_string());
-    pane.id = new_pane_id;
+    let mut pane = LayoutPane::new(new_pane_id);
     pane.column_id = Some(col_id);
     pane.row_idx = row;
     pane.width = Some(col.width);
     pane.height = Some(1.0);
-    pane.extra = extra;
     layout.panes.push(pane.clone());
+    let _ = (kind, name, extra);
 
     let mut diff = LayoutDiff::default();
     diff.panes_to_insert.push(pane);
@@ -166,12 +391,9 @@ pub fn close(layout: &mut TabLayout, pane_id: i32) -> LayoutResult<LayoutDiff> {
 /// nearest pane by Manhattan (column, row) distance, ties to the pane below,
 /// then to the right.
 pub fn nearest_pane(layout: &TabLayout, src_col_pos: u32, src_row: u32) -> Option<i32> {
-    let col_pos: std::collections::HashMap<i32, u32> = layout
-        .columns
-        .iter()
-        .map(|c| (c.id, c.position))
-        .collect();
-    let pane_col = |p: &Pane| p.column_id.and_then(|cid| col_pos.get(&cid)).copied();
+    let col_pos: std::collections::HashMap<i32, u32> =
+        layout.columns.iter().map(|c| (c.id, c.position)).collect();
+    let pane_col = |p: &LayoutPane| p.column_id.and_then(|cid| col_pos.get(&cid)).copied();
 
     // 1. The column still has panes: pick the closest row in it, preferring
     //    the pane below (larger row) on ties.
@@ -262,7 +484,8 @@ pub fn move_pane(
         MoveDirection::Left => {
             if col_panes.len() > 1 {
                 // Split the pane out into a new column to the left.
-                let new_col_id = insert_column_at(layout, src_col_pos, DEFAULT_COLUMN_WIDTH, &mut diff);
+                let new_col_id =
+                    insert_column_at(layout, src_col_pos, DEFAULT_COLUMN_WIDTH, &mut diff);
                 if let Some(pane) = layout.pane_mut(pane_id) {
                     pane.column_id = Some(new_col_id);
                     pane.row_idx = 0;
@@ -284,7 +507,8 @@ pub fn move_pane(
         }
         MoveDirection::Right => {
             if col_panes.len() > 1 {
-                let new_col_id = insert_column_at(layout, src_col_pos + 1, DEFAULT_COLUMN_WIDTH, &mut diff);
+                let new_col_id =
+                    insert_column_at(layout, src_col_pos + 1, DEFAULT_COLUMN_WIDTH, &mut diff);
                 if let Some(pane) = layout.pane_mut(pane_id) {
                     pane.column_id = Some(new_col_id);
                     pane.row_idx = 0;
@@ -310,7 +534,7 @@ pub fn move_pane(
 }
 
 /// Drag-and-drop a pane onto a row edge of a (possibly different) column.
-/// Ports the client's `dropPane` semantics, including zone handling, row
+/// Ports the client's `dropLayoutPane` semantics, including zone handling, row
 /// shifting, and empty-column cleanup.
 pub fn drop_pane(
     layout: &mut TabLayout,
@@ -489,20 +713,58 @@ pub fn resize_column(
     width: f64,
 ) -> LayoutResult<LayoutDiff> {
     let width = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
-    let col = layout
-        .column_mut(column_id)
-        .ok_or_else(missing_column)?;
+    let col = layout.column_mut(column_id).ok_or_else(missing_column)?;
     col.width = width;
 
     let mut diff = LayoutDiff::default();
     diff.mark_column_updated(column_id);
 
-    let pane_ids: Vec<i32> = layout.panes_in_column(column_id).iter().map(|p| p.id).collect();
+    let pane_ids: Vec<i32> = layout
+        .panes_in_column(column_id)
+        .iter()
+        .map(|p| p.id)
+        .collect();
     for id in pane_ids {
         if let Some(p) = layout.pane_mut(id) {
             if p.width != Some(width) {
                 p.width = Some(width);
                 diff.mark_pane_updated(id);
+            }
+        }
+    }
+    Ok(diff)
+}
+
+/// Give every column the same width and every pane in a column the same height.
+pub fn equalize(layout: &mut TabLayout) -> LayoutResult<LayoutDiff> {
+    let mut diff = LayoutDiff::default();
+    let column_ids: Vec<i32> = layout.columns.iter().map(|c| c.id).collect();
+    if column_ids.is_empty() {
+        return Ok(diff);
+    }
+    let width = (1.0 / column_ids.len() as f64).clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+    for column_id in column_ids {
+        let pane_ids: Vec<i32> = layout
+            .panes_in_column(column_id)
+            .iter()
+            .map(|p| p.id)
+            .collect();
+        if let Some(col) = layout.column_mut(column_id) {
+            if col.width != width {
+                col.width = width;
+                diff.mark_column_updated(column_id);
+            }
+        }
+        for pane_id in pane_ids {
+            if let Some(pane) = layout.pane_mut(pane_id) {
+                if pane.width != Some(width) {
+                    pane.width = Some(width);
+                    diff.mark_pane_updated(pane_id);
+                }
+                if pane.height != Some(1.0) {
+                    pane.height = Some(1.0);
+                    diff.mark_pane_updated(pane_id);
+                }
             }
         }
     }
@@ -558,7 +820,8 @@ pub fn float_pane(
     let mut diff = LayoutDiff::default();
     state.minimized = false;
 
-    if state.float.is_none() {
+    let already_floating = state.float.is_some();
+    if !already_floating {
         // A pane already out of the grid (it was minimized) keeps the slot it
         // remembers, so docking it later still lands where it was.
         detach_from_column(layout, pane_id, &mut state, &mut diff);
@@ -659,12 +922,7 @@ pub fn apply_pane_state(
 
 /// Insert a new column at the given position, shifting columns at `>= pos`
 /// right. Returns the new column's temporary id.
-fn insert_column_at(
-    layout: &mut TabLayout,
-    pos: u32,
-    width: f64,
-    diff: &mut LayoutDiff,
-) -> i32 {
+fn insert_column_at(layout: &mut TabLayout, pos: u32, width: f64, diff: &mut LayoutDiff) -> i32 {
     for c in layout.columns.iter_mut() {
         if c.position >= pos {
             c.position += 1;
@@ -691,7 +949,13 @@ fn adjacent_column(layout: &TabLayout, column_id: i32, dir: i32) -> Option<Colum
     let candidates: Vec<&Column> = layout
         .columns
         .iter()
-        .filter(|c| if dir < 0 { c.position < pos } else { c.position > pos })
+        .filter(|c| {
+            if dir < 0 {
+                c.position < pos
+            } else {
+                c.position > pos
+            }
+        })
         .collect();
     if dir < 0 {
         candidates.into_iter().max_by_key(|c| c.position).cloned()
@@ -728,7 +992,7 @@ fn remove_empty_column(layout: &mut TabLayout, column_id: Option<i32>, diff: &mu
     }
 }
 
-fn pane_state(pane: &Pane) -> PaneLayoutState {
+fn pane_state(pane: &LayoutPane) -> PaneLayoutState {
     PaneLayoutState::read(&pane.layout_state)
 }
 
@@ -925,13 +1189,523 @@ fn dock_onto(
         }
         DropZone::Top | DropZone::Bottom => {
             let len = layout.panes_in_column(t_col.id).len() as u32;
-            let row = (target.row_idx + if target.zone == DropZone::Bottom { 1 } else { 0 }).min(len);
+            let row = (target.row_idx
+                + if target.zone == DropZone::Bottom {
+                    1
+                } else {
+                    0
+                })
+            .min(len);
             insert_into_column(layout, pane_id, t_col.id, row, t_col.width, &mut diff);
         }
     }
 
     write_pane_state(layout, pane_id, &state, &mut diff);
     Ok(diff)
+}
+
+// ─── Document contract ─────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TilingSlot {
+    id: i32,
+    height: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TilingColumn {
+    id: i32,
+    width: f64,
+    panes: Vec<TilingSlot>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct DetachedPane {
+    #[serde(default)]
+    float: Option<FloatRect>,
+    #[serde(default)]
+    dock: Option<DockSlot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TilingDocument {
+    #[serde(default)]
+    columns: Vec<TilingColumn>,
+    #[serde(default)]
+    detached: std::collections::BTreeMap<String, DetachedPane>,
+    #[serde(default = "default_next_column_id")]
+    next_column_id: i32,
+}
+
+fn default_next_column_id() -> i32 {
+    1
+}
+
+impl Default for TilingDocument {
+    fn default() -> Self {
+        Self {
+            columns: Vec::new(),
+            detached: std::collections::BTreeMap::new(),
+            next_column_id: 1,
+        }
+    }
+}
+
+fn parse_document(document: &Value) -> TilingDocument {
+    if document.is_null() || document.as_object().is_some_and(|o| o.is_empty()) {
+        return TilingDocument::default();
+    }
+    serde_json::from_value(document.clone()).unwrap_or_default()
+}
+
+fn document_to_layout(document: &Value, flags: &[(i32, HostPaneFlags)]) -> TabLayout {
+    let doc = parse_document(document);
+    let mut layout = TabLayout::new(0);
+    let mut max_col = 0;
+    for (position, col) in doc.columns.iter().enumerate() {
+        max_col = max_col.max(col.id);
+        layout.columns.push(Column {
+            id: col.id,
+            tab_id: 0,
+            position: position as u32,
+            width: col.width,
+            created_at: String::new(),
+            updated_at: String::new(),
+        });
+        for (row, slot) in col.panes.iter().enumerate() {
+            let mut pane = LayoutPane::new(slot.id);
+            pane.column_id = Some(col.id);
+            pane.row_idx = row as u32;
+            pane.width = Some(col.width);
+            pane.height = Some(slot.height);
+            layout.panes.push(pane);
+        }
+    }
+    for (id_str, detached) in &doc.detached {
+        let Ok(id) = id_str.parse::<i32>() else {
+            continue;
+        };
+        if layout.pane(id).is_some() {
+            continue;
+        }
+        let mut pane = LayoutPane::new(id);
+        let mut state = PaneLayoutState {
+            minimized: false,
+            float: detached.float,
+            dock: detached.dock,
+        };
+        if let Some((_, flag)) = flags.iter().find(|(pid, _)| *pid == id) {
+            state.minimized = flag.minimized;
+        }
+        pane.layout_state = state.to_json();
+        layout.panes.push(pane);
+    }
+    for (id, flag) in flags {
+        if layout.pane(*id).is_none() {
+            let mut pane = LayoutPane::new(*id);
+            pane.layout_state = PaneLayoutState {
+                minimized: flag.minimized,
+                ..Default::default()
+            }
+            .to_json();
+            layout.panes.push(pane);
+        } else if flag.minimized {
+            if let Some(pane) = layout.pane_mut(*id) {
+                let mut state = PaneLayoutState::read(&pane.layout_state);
+                state.minimized = true;
+                pane.layout_state = state.to_json();
+            }
+        }
+    }
+    layout.next_temp_id = -(max_col.max(doc.next_column_id) + 1);
+    layout
+}
+
+fn stabilize_column_ids(layout: &mut TabLayout) {
+    let mut next = layout
+        .columns
+        .iter()
+        .map(|c| c.id)
+        .filter(|id| *id > 0)
+        .max()
+        .unwrap_or(0)
+        + 1;
+    let mut map = std::collections::HashMap::new();
+    for col in layout.columns.iter_mut() {
+        if col.id <= 0 {
+            map.insert(col.id, next);
+            col.id = next;
+            next += 1;
+        }
+    }
+    if map.is_empty() {
+        return;
+    }
+    for pane in layout.panes.iter_mut() {
+        if let Some(cid) = pane.column_id {
+            if let Some(real) = map.get(&cid) {
+                pane.column_id = Some(*real);
+            }
+        }
+        let mut state = PaneLayoutState::read(&pane.layout_state);
+        if let Some(dock) = state.dock.as_mut() {
+            if let Some(real) = map.get(&dock.column_id) {
+                dock.column_id = *real;
+                pane.layout_state = state.to_json();
+            }
+        }
+    }
+}
+
+fn layout_to_document(layout: &TabLayout) -> Value {
+    let mut owned = layout.clone();
+    stabilize_column_ids(&mut owned);
+    let layout = &owned;
+    let mut columns: Vec<&Column> = layout.columns.iter().collect();
+    columns.sort_by_key(|c| c.position);
+    let mut doc = TilingDocument {
+        next_column_id: columns.iter().map(|c| c.id).max().unwrap_or(0) + 1,
+        ..Default::default()
+    };
+    for col in columns {
+        let panes = layout
+            .panes_in_column(col.id)
+            .into_iter()
+            .map(|p| TilingSlot {
+                id: p.id,
+                height: p.height.unwrap_or(1.0),
+            })
+            .collect();
+        doc.columns.push(TilingColumn {
+            id: col.id,
+            width: col.width,
+            panes,
+        });
+    }
+    for pane in &layout.panes {
+        if pane.column_id.is_some() {
+            continue;
+        }
+        let state = PaneLayoutState::read(&pane.layout_state);
+        doc.detached.insert(
+            pane.id.to_string(),
+            DetachedPane {
+                float: state.float,
+                dock: state.dock,
+            },
+        );
+    }
+    serde_json::to_value(doc).unwrap_or_else(|_| json!({ "columns": [] }))
+}
+
+fn flags_map(flags: &[(i32, HostPaneFlags)]) -> std::collections::HashMap<i32, HostPaneFlags> {
+    flags.iter().cloned().collect()
+}
+
+fn ensure_panes(layout: &mut TabLayout, flags: &[(i32, HostPaneFlags)]) {
+    for (id, flag) in flags {
+        if layout.pane(*id).is_none() {
+            layout.panes.push(LayoutPane::new(*id));
+        }
+        if flag.minimized {
+            if let Some(pane) = layout.pane(*id).cloned() {
+                if pane.column_id.is_some() {
+                    let mut state = PaneLayoutState::read(&pane.layout_state);
+                    let mut diff = LayoutDiff::default();
+                    detach_from_column(layout, *id, &mut state, &mut diff);
+                    state.minimized = true;
+                    write_pane_state(layout, *id, &state, &mut diff);
+                }
+            }
+        }
+    }
+}
+
+/// Place a host-created pane into the tiling grid.
+pub fn place_pane(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    width: Option<f64>,
+    after_pane_id: Option<i32>,
+) -> LayoutResult<LayoutDiff> {
+    if layout.pane(pane_id).is_some() {
+        return Err(LayoutError("pane is already in the layout".into()));
+    }
+    let width = width
+        .unwrap_or(DEFAULT_COLUMN_WIDTH)
+        .clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+    let mut diff = LayoutDiff::default();
+    let position = match after_pane_id {
+        Some(pid) => {
+            let src = layout.pane(pid).cloned().ok_or_else(missing_pane)?;
+            let src_col_id = src.column_id.ok_or_else(pane_not_in_column)?;
+            let src_pos = layout
+                .column(src_col_id)
+                .map(|c| c.position)
+                .ok_or_else(missing_column)?;
+            for col in layout.columns.iter_mut() {
+                if col.position >= src_pos + 1 {
+                    col.position += 1;
+                    diff.mark_column_updated(col.id);
+                }
+            }
+            src_pos + 1
+        }
+        None => layout
+            .columns
+            .iter()
+            .map(|c| c.position)
+            .max()
+            .map_or(0, |p| p + 1),
+    };
+    let col_id = if layout.columns.iter().any(|c| c.id < 0) {
+        layout.new_id()
+    } else {
+        let next = layout.columns.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+        next
+    };
+    let col = Column {
+        id: col_id,
+        tab_id: layout.tab_id,
+        position,
+        width,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    layout.columns.push(col.clone());
+    let mut pane = LayoutPane::new(pane_id);
+    pane.column_id = Some(col_id);
+    pane.row_idx = 0;
+    pane.width = Some(width);
+    pane.height = Some(1.0);
+    layout.panes.push(pane);
+    diff.columns_to_insert.push(col);
+    Ok(diff)
+}
+
+pub fn split_pane(
+    layout: &mut TabLayout,
+    pane_id: i32,
+    new_pane_id: i32,
+) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let col_id = src.column_id.ok_or_else(pane_not_in_column)?;
+    let col = layout.column(col_id).cloned().ok_or_else(missing_column)?;
+    let row = layout.panes_in_column(col_id).len() as u32;
+    let mut pane = LayoutPane::new(new_pane_id);
+    pane.column_id = Some(col_id);
+    pane.row_idx = row;
+    pane.width = Some(col.width);
+    pane.height = Some(1.0);
+    layout.panes.push(pane);
+    Ok(LayoutDiff::default())
+}
+
+pub fn init(pane_ids: &[i32]) -> LayoutResult<Value> {
+    let mut layout = TabLayout::new(0);
+    for id in pane_ids {
+        place_pane(&mut layout, *id, None, None)?;
+    }
+    Ok(layout_to_document(&layout))
+}
+
+pub fn place(document: &Value, pane_id: i32, hint: &Value) -> LayoutResult<Value> {
+    let mut layout = document_to_layout(document, &[]);
+    if layout.pane(pane_id).is_some() {
+        // Restoring a detached pane: put it back in the grid.
+        let mut state = pane_state(layout.pane(pane_id).unwrap());
+        if layout.pane(pane_id).unwrap().column_id.is_none() {
+            let mut diff = LayoutDiff::default();
+            state.minimized = false;
+            state.float = None;
+            place_in_grid(
+                layout_mut(&mut layout),
+                pane_id,
+                state.dock.take(),
+                &mut diff,
+            );
+            write_pane_state(&mut layout, pane_id, &state, &mut diff);
+            return Ok(layout_to_document(&layout));
+        }
+        return Ok(document.clone());
+    }
+    if let Some(split_from) = hint.get("split_from").and_then(|v| v.as_i64()) {
+        split_pane(&mut layout, split_from as i32, pane_id)?;
+        return Ok(layout_to_document(&layout));
+    }
+    let width = hint.get("width").and_then(|v| v.as_f64());
+    let after = hint
+        .get("after_pane_id")
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32);
+    place_pane(&mut layout, pane_id, width, after)?;
+    Ok(layout_to_document(&layout))
+}
+
+fn layout_mut(layout: &mut TabLayout) -> &mut TabLayout {
+    layout
+}
+
+pub fn remove(document: &Value, pane_id: i32) -> LayoutResult<Value> {
+    let mut layout = document_to_layout(document, &[]);
+    if layout.pane(pane_id).is_none() {
+        return Ok(layout_to_document(&layout));
+    }
+    close(&mut layout, pane_id)?;
+    Ok(layout_to_document(&layout))
+}
+
+pub fn apply(
+    document: &Value,
+    flags: &[(i32, HostPaneFlags)],
+    command: &EngineCommand,
+) -> LayoutResult<Value> {
+    let mut layout = document_to_layout(document, flags);
+    ensure_panes(&mut layout, flags);
+    let payload = &command.payload;
+    match command.op.as_str() {
+        "split" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            let new_pane_id = json_i32(payload, "new_pane_id")?;
+            split_pane(&mut layout, pane_id, new_pane_id)?;
+        }
+        "move" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            let dir = payload
+                .get("direction")
+                .and_then(|v| v.as_str())
+                .and_then(MoveDirection::parse)
+                .ok_or_else(|| LayoutError("invalid direction".into()))?;
+            move_pane(&mut layout, pane_id, dir)?;
+        }
+        "drop" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            let zone = payload
+                .get("zone")
+                .and_then(|v| v.as_str())
+                .and_then(DropZone::parse)
+                .ok_or_else(|| LayoutError("invalid zone".into()))?;
+            let target = DropTarget {
+                column_id: json_i32(payload, "column_id")?,
+                row_idx: payload.get("row").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+                zone,
+            };
+            drop_pane(&mut layout, pane_id, &target)?;
+        }
+        "resize_pane" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            let height = payload
+                .get("height")
+                .and_then(|v| v.as_f64())
+                .ok_or_else(|| LayoutError("height is required".into()))?;
+            resize_pane(&mut layout, pane_id, height)?;
+        }
+        "resize_column" => {
+            let column_id = json_i32(payload, "column_id")?;
+            let width = payload
+                .get("width")
+                .and_then(|v| v.as_f64())
+                .ok_or_else(|| LayoutError("width is required".into()))?;
+            resize_column(&mut layout, column_id, width)?;
+        }
+        "float" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            let rect = payload
+                .get("rect")
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            float_pane(&mut layout, pane_id, rect)?;
+        }
+        "dock" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            dock_pane(&mut layout, pane_id)?;
+        }
+        "set_float_rect" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            let rect: FloatRect = serde_json::from_value(
+                payload
+                    .get("rect")
+                    .cloned()
+                    .ok_or_else(|| LayoutError("rect is required".into()))?,
+            )
+            .map_err(|e| LayoutError(e.to_string()))?;
+            set_float_rect(&mut layout, pane_id, rect)?;
+        }
+        "raise" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            raise_pane(&mut layout, pane_id)?;
+        }
+        "minimize" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            set_minimized(&mut layout, pane_id, true)?;
+        }
+        "restore" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            set_minimized(&mut layout, pane_id, false)?;
+        }
+        "equalize" => {
+            equalize(&mut layout)?;
+        }
+        other => return Err(LayoutError(format!("unknown tiling command '{other}'"))),
+    }
+    let _ = flags_map(flags);
+    Ok(layout_to_document(&layout))
+}
+
+pub fn present(document: &Value, flags: &[(i32, HostPaneFlags)]) -> LayoutResult<Presentation> {
+    let layout = document_to_layout(document, flags);
+    let hidden: Vec<i32> = flags
+        .iter()
+        .filter(|(_, f)| f.minimized)
+        .map(|(id, _)| *id)
+        .collect();
+    let mut columns: Vec<&Column> = layout.columns.iter().collect();
+    columns.sort_by_key(|c| c.position);
+    let mut order = Vec::new();
+    for col in columns {
+        for pane in layout.panes_in_column(col.id) {
+            if !hidden.contains(&pane.id) {
+                order.push(pane.id);
+            }
+        }
+    }
+    for pane in &layout.panes {
+        if pane.column_id.is_none() && !hidden.contains(&pane.id) && !order.contains(&pane.id) {
+            order.push(pane.id);
+        }
+    }
+    for (id, _) in flags {
+        if !order.contains(id) && !hidden.contains(id) {
+            order.push(*id);
+        }
+    }
+    Ok(Presentation { order, hidden })
+}
+
+fn json_i32(payload: &Value, key: &str) -> LayoutResult<i32> {
+    payload
+        .get(key)
+        .and_then(|v| v.as_i64())
+        .map(|v| v as i32)
+        .ok_or_else(|| LayoutError(format!("{key} is required")))
+}
+
+/// Build a tiling document from the legacy column/row tables.
+pub fn document_from_legacy(
+    columns: &[Column],
+    panes: &[(i32, Option<i32>, u32, Option<f64>, Value)],
+) -> Value {
+    let mut layout = TabLayout::new(0);
+    layout.columns = columns.to_vec();
+    for (id, column_id, row_idx, height, state) in panes {
+        let mut pane = LayoutPane::new(*id);
+        pane.column_id = *column_id;
+        pane.row_idx = *row_idx;
+        pane.height = *height;
+        pane.layout_state = state.clone();
+        layout.panes.push(pane);
+    }
+    normalize(&mut layout);
+    layout_to_document(&layout)
 }
 
 #[cfg(test)]
@@ -942,10 +1716,7 @@ mod tests {
 
     /// Build an in-memory layout from compact specs:
     /// columns: (id, position, width), panes: (id, column_id, row_idx, height).
-    fn build(
-        cols: Vec<(i32, u32, f64)>,
-        panes: Vec<(i32, i32, u32, f64)>,
-    ) -> TabLayout {
+    fn build(cols: Vec<(i32, u32, f64)>, panes: Vec<(i32, i32, u32, f64)>) -> TabLayout {
         let mut layout = TabLayout::new(1);
         for (id, pos, width) in cols {
             let mut c = Column::new(1, pos, width);
@@ -953,8 +1724,7 @@ mod tests {
             layout.columns.push(c);
         }
         for (id, col, row, height) in panes {
-            let mut p = Pane::new(1, "terminal".to_string(), format!("pane{}", id));
-            p.id = id;
+            let mut p = LayoutPane::new(id);
             p.column_id = Some(col);
             p.row_idx = row;
             p.height = Some(height);
@@ -985,7 +1755,8 @@ mod tests {
     #[test]
     fn new_pane_appends_rightmost_column() {
         let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0)]);
-        let (diff, pid) = new_pane(&mut layout, "terminal", "", Some(0.4), json!({}), None).unwrap();
+        let (diff, pid) =
+            new_pane(&mut layout, "terminal", "", Some(0.4), json!({}), None).unwrap();
 
         assert_eq!(layout.columns.len(), 2);
         let new_col_id = pane_col(&layout, pid).unwrap();
@@ -1014,8 +1785,10 @@ mod tests {
 
     #[test]
     fn close_removes_pane_and_collapses_empty_column() {
-        let mut layout =
-            build(vec![(1, 0, 0.5), (2, 1, 0.5)], vec![(10, 1, 0, 1.0), (11, 2, 0, 1.0)]);
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (11, 2, 0, 1.0)],
+        );
         let diff = close(&mut layout, 11).unwrap();
 
         assert_eq!(col_ids(&layout), vec![1]);
@@ -1094,8 +1867,10 @@ mod tests {
 
     #[test]
     fn move_left_single_pane_joins_previous_column() {
-        let mut layout =
-            build(vec![(1, 0, 0.5), (2, 1, 0.5)], vec![(10, 1, 0, 1.0), (11, 2, 0, 1.0)]);
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (11, 2, 0, 1.0)],
+        );
         let _ = move_pane(&mut layout, 11, MoveDirection::Left).unwrap();
 
         assert_eq!(col_ids(&layout), vec![1]);
@@ -1106,8 +1881,10 @@ mod tests {
 
     #[test]
     fn move_right_single_pane_joins_next_column() {
-        let mut layout =
-            build(vec![(1, 0, 0.5), (2, 1, 0.5)], vec![(10, 1, 0, 1.0), (11, 2, 0, 1.0)]);
+        let mut layout = build(
+            vec![(1, 0, 0.5), (2, 1, 0.5)],
+            vec![(10, 1, 0, 1.0), (11, 2, 0, 1.0)],
+        );
         let _ = move_pane(&mut layout, 10, MoveDirection::Right).unwrap();
 
         assert_eq!(col_ids(&layout), vec![2]);
@@ -1129,8 +1906,10 @@ mod tests {
 
     #[test]
     fn drop_same_column_bottom_inserts_after_target() {
-        let mut layout =
-            build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0), (12, 1, 2, 1.0)]);
+        let mut layout = build(
+            vec![(1, 0, 0.5)],
+            vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0), (12, 1, 2, 1.0)],
+        );
         let target = DropTarget {
             column_id: 1,
             row_idx: 1,
@@ -1146,8 +1925,10 @@ mod tests {
 
     #[test]
     fn drop_same_column_top_inserts_before_target() {
-        let mut layout =
-            build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0), (12, 1, 2, 1.0)]);
+        let mut layout = build(
+            vec![(1, 0, 0.5)],
+            vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0), (12, 1, 2, 1.0)],
+        );
         let target = DropTarget {
             column_id: 1,
             row_idx: 2,
@@ -1308,10 +2089,7 @@ mod tests {
     fn nearest_pane_last_row_prefers_the_pane_above() {
         // Closing the last pane of a column (row 2) focuses the pane above.
         // The closed pane is already gone from the layout, as after `close`.
-        let layout = build(
-            vec![(1, 0, 0.5)],
-            vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)],
-        );
+        let layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
         assert_eq!(nearest_pane(&layout, 0, 2), Some(11));
     }
 
@@ -1723,6 +2501,19 @@ mod tests {
         assert_eq!(pane_col(&layout, 10), None);
         assert_eq!(float_of(&layout, 10).unwrap().w, 0.3);
         assert!(diff.pane_ids_to_update.contains(&10));
+    }
+
+    #[test]
+    fn equalize_gives_columns_and_panes_equal_shares() {
+        let mut layout = build(
+            vec![(1, 0, 0.7), (2, 1, 0.3)],
+            vec![(10, 1, 0, 0.8), (11, 1, 1, 0.2), (20, 2, 0, 1.0)],
+        );
+        equalize(&mut layout).unwrap();
+        assert_eq!(layout.column(1).unwrap().width, 0.5);
+        assert_eq!(layout.column(2).unwrap().width, 0.5);
+        assert_eq!(layout.pane(10).unwrap().height, Some(1.0));
+        assert_eq!(layout.pane(11).unwrap().height, Some(1.0));
     }
 
     #[test]

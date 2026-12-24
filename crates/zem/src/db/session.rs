@@ -41,7 +41,10 @@ impl Database {
                 .execute(&mut *tx)
                 .await?;
             tx.commit().await?;
-            Ok(self.get_session(id).await?.unwrap_or_else(|| session.clone()))
+            Ok(self
+                .get_session(id)
+                .await?
+                .unwrap_or_else(|| session.clone()))
         } else {
             let row = sqlx::query(
                 "UPDATE sessions SET name = ?1, cwd = ?2, base_directory = ?3, icon = ?4, position = ?5, pinned = ?6, active_environment_id = ?7, temp_cwd = ?8, color = ?9 WHERE id = ?10 RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
@@ -89,7 +92,10 @@ impl Database {
 
     /// Sessions whose active environment is the given one — the sessions whose
     /// resolved variables change when that environment goes away.
-    pub async fn session_ids_with_active_environment(&self, environment_id: i32) -> Result<Vec<i32>> {
+    pub async fn session_ids_with_active_environment(
+        &self,
+        environment_id: i32,
+    ) -> Result<Vec<i32>> {
         let rows = sqlx::query("SELECT id FROM sessions WHERE active_environment_id = ?1")
             .bind(environment_id)
             .fetch_all(&self.pool)

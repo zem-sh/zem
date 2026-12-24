@@ -3,9 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
 import { useLayoutStore, getActiveTab, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
-import { tabApi } from '@/lib/api'
+import { layoutApi, tabApi } from '@/lib/api'
+import { applyLayoutSnapshot } from '@/store/layout-store'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { Cancel01Icon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
 import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import { revealInHorizontalStrip, scrollHorizontalStripOnWheel } from '@/lib/scroll-strip'
@@ -44,6 +45,15 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   const deleteTab = useDeleteTab()
   const canEdit = useConnectionStore(s => s.canEdit)
   const qc = useQueryClient()
+  const [layoutEngines, setLayoutEngines] = useState<Array<{ id: string; name: string }>>([
+    { id: 'tiling', name: 'Tiling' },
+    { id: 'floating', name: 'Floating desktop' },
+  ])
+  useEffect(() => {
+    layoutApi.engines().then(engines => {
+      setLayoutEngines(engines.map(engine => ({ id: engine.id, name: engine.name })))
+    }).catch(() => { })
+  }, [])
 
   // Pane-cycle navigation (< >): mirror of Cmd+scroll. Track the focused
   // session's panes to disable the buttons at the ends.
@@ -134,6 +144,27 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
         type: 'item' as const,
         label: 'Duplicate Tab',
         onClick: () => cloneTab(tab.id).catch(() => { }),
+      },
+      {
+        type: 'item' as const,
+        label: 'Layout',
+        children: layoutEngines.map(engine => {
+          const current = engine.id === (tab.layoutType ?? 'tiling')
+          return {
+            type: 'item' as const,
+            label: engine.name,
+            icon: current
+              ? <Icon icon={CheckIcon} size="md" className="text-primary shrink-0" />
+              : <span className="size-3.5 shrink-0" />,
+            onClick: () => {
+              if (current) return
+              tabApi.update(tab.id, undefined, undefined, undefined, undefined, engine.id)
+                .then(() => layoutApi.get(tab.id))
+                .then(applyLayoutSnapshot)
+                .catch(() => { })
+            },
+          }
+        }),
       },
       {
         type: 'item' as const,

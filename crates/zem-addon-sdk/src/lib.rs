@@ -48,7 +48,7 @@ mod server;
 // Public API
 pub use builders::{
     Action, ActionExecuteResponse, ActionRequest, Addon, ConfigField, ConfigFieldChoice, Event,
-    OperationKind, OperationRequest, Pane, PaneBehavior, PaneOperation,
+    Layout, OperationKind, OperationRequest, Pane, PaneBehavior, PaneOperation,
 };
 pub use context::{AddonContext, ZemHostInfo};
 pub use init::init;

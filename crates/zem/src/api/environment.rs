@@ -55,8 +55,7 @@ pub async fn create_environment(
     check_access(&auth, &Permission::Write)?;
     let env = ctx.db.create_environment(pid, &body.name).await?;
 
-    let event_payload =
-        serde_json::json!({ "environment_id": env.id, "session_id": pid });
+    let event_payload = serde_json::json!({ "environment_id": env.id, "session_id": pid });
     ctx.addon_manager
         .fire_app_event("environment_created", &event_payload)
         .await;

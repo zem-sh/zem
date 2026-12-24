@@ -349,7 +349,10 @@ fn is_loopback_origin(origin: &str) -> bool {
     // Only http(s) origins get the loopback exemption. A custom scheme that
     // happens to name localhost (`tauri://localhost`) is a different trust
     // question and belongs on the explicit list.
-    let without_scheme = match raw.strip_prefix("http://").or_else(|| raw.strip_prefix("https://")) {
+    let without_scheme = match raw
+        .strip_prefix("http://")
+        .or_else(|| raw.strip_prefix("https://"))
+    {
         Some(rest) => rest,
         None => return false,
     };
@@ -561,16 +564,25 @@ mod tests {
 
     #[test]
     fn decodes_q_encoding_with_underscore_as_space() {
-        assert_eq!(decode_rfc2047("=?utf-8?q?Ferris_B=C3=BCller?="), "Ferris Büller");
+        assert_eq!(
+            decode_rfc2047("=?utf-8?q?Ferris_B=C3=BCller?="),
+            "Ferris Büller"
+        );
         assert_eq!(decode_rfc2047("alice@example.com"), "alice@example.com");
         // Malformed encoded words pass through rather than panic.
         assert_eq!(decode_rfc2047("=?utf-8?X?abc?="), "=?utf-8?X?abc?=");
-        assert_eq!(decode_rfc2047("=?utf-8?q?truncated=C3"), "=?utf-8?q?truncated=C3");
+        assert_eq!(
+            decode_rfc2047("=?utf-8?q?truncated=C3"),
+            "=?utf-8?q?truncated=C3"
+        );
     }
 
     #[test]
     fn decodes_b_encoding() {
-        assert_eq!(decode_rfc2047("=?utf-8?B?YWxpY2VAZXhhbXBsZS5jb20=?="), "alice@example.com");
+        assert_eq!(
+            decode_rfc2047("=?utf-8?B?YWxpY2VAZXhhbXBsZS5jb20=?="),
+            "alice@example.com"
+        );
     }
 
     #[test]
@@ -599,7 +611,10 @@ mod tests {
         let policy = HostPolicy::build(
             "127.0.0.1",
             None,
-            &["zem.internal.example".to_string(), "10.0.0.9:50051".to_string()],
+            &[
+                "zem.internal.example".to_string(),
+                "10.0.0.9:50051".to_string(),
+            ],
         );
         assert!(policy.allows(Some("zem.internal.example:50051")));
         assert!(policy.allows(Some("10.0.0.9:50051")));
@@ -689,7 +704,10 @@ mod tests {
         assert!(is_loopback_origin("http://[::1]:3000"));
         assert!(!is_loopback_origin("http://localhost.evil.com"));
         assert!(!is_loopback_origin("https://host.tail.net.ts.net"));
-        assert!(!is_loopback_origin("tauri://localhost"), "not an http origin");
+        assert!(
+            !is_loopback_origin("tauri://localhost"),
+            "not an http origin"
+        );
         assert!(!is_loopback_origin(""));
     }
 
@@ -697,7 +715,9 @@ mod tests {
     fn access_policy_follows_the_tailnet_name_at_runtime() {
         let policy = AccessPolicy::new("127.0.0.1", 50051);
         assert!(!policy.host_policy().allows(Some("mbp.tail123.ts.net")));
-        assert!(!policy.origin_policy().allows(Some("https://mbp.tail123.ts.net")));
+        assert!(!policy
+            .origin_policy()
+            .allows(Some("https://mbp.tail123.ts.net")));
 
         policy.set_tailnet(Some(TailnetPublish {
             dns_name: "mbp.tail123.ts.net".to_string(),
@@ -710,7 +730,9 @@ mod tests {
         // Turning remote access off removes the names again.
         policy.set_tailnet(None);
         assert!(!policy.host_policy().allows(Some("mbp.tail123.ts.net")));
-        assert!(!policy.origin_policy().allows(Some("https://mbp.tail123.ts.net")));
+        assert!(!policy
+            .origin_policy()
+            .allows(Some("https://mbp.tail123.ts.net")));
     }
 
     #[test]

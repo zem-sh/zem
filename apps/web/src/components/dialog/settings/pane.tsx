@@ -11,6 +11,8 @@ function getCssVar(name: string): string {
 }
 
 const DEFAULT_WIDTH_PRESETS = [0.33, 0.5, 0.66]
+const DEFAULT_FLOATING_WIDTH = 0.46
+const DEFAULT_FLOATING_HEIGHT = 0.52
 
 /** Parse "0.33, 0.5, 0.66" into widths; null when nothing usable was entered. */
 function parseWidthPresets(text: string): number[] | null {
@@ -35,6 +37,8 @@ export function PaneSettings() {
   const singlePaneFullWidth = useSettingsStore(s => s.singlePaneFullWidth)
   const showPaneHeaders = useSettingsStore(s => s.showPaneHeaders)
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
+  const floatingDefaultWidth = useSettingsStore(s => s.floatingDefaultWidth)
+  const floatingDefaultHeight = useSettingsStore(s => s.floatingDefaultHeight)
   const activeBorderColor = useSettingsStore(s => s.activeBorderColor)
   const inactiveBorderColor = useSettingsStore(s => s.inactiveBorderColor)
 
@@ -55,6 +59,8 @@ export function PaneSettings() {
     settings.setSinglePaneFullWidth(false)
     settings.setActivePaneOpacity(100)
     settings.setInactivePaneOpacity(60)
+    settings.setFloatingDefaultWidth(DEFAULT_FLOATING_WIDTH)
+    settings.setFloatingDefaultHeight(DEFAULT_FLOATING_HEIGHT)
     settings.setActiveBorderColor('')
     settings.setInactiveBorderColor('')
     settings.setPaneBackgroundColor('')
@@ -65,13 +71,15 @@ export function PaneSettings() {
     !showPaneHeaders || !layoutAnimations || borderSize !== 1 || defaultPaneWidth !== 0.5 ||
     minPaneWidth !== 0.2 || widthPresets.join(',') !== DEFAULT_WIDTH_PRESETS.join(',') ||
     singlePaneFullWidth ||
-    activePaneOpacity !== 100 || inactivePaneOpacity !== 60 || activeBorderColor !== '' ||
+    activePaneOpacity !== 100 || inactivePaneOpacity !== 60 ||
+    floatingDefaultWidth !== DEFAULT_FLOATING_WIDTH || floatingDefaultHeight !== DEFAULT_FLOATING_HEIGHT ||
+    activeBorderColor !== '' ||
     inactiveBorderColor !== '' || paneBackgroundColor !== '' || overrides['--pane'] !== undefined
 
   return (
     <>
       <DialogSection
-        title="LAYOUT"
+        title="PANE"
         firstSection
         actions={paneSettingsChanged ? (
           <Button
@@ -83,6 +91,48 @@ export function PaneSettings() {
           </Button>
         ) : undefined}
       >
+        <DialogRow label="Border Size" itemId="settings-layout-border-size" description="Pane border width">
+          <Select value={String(borderSize)} onValueChange={v => useSettingsStore.getState().setBorderSize(Number(v))}>
+            <SelectTrigger className="w-45">
+              <SelectValue>{borderSizeLabels[String(borderSize)]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="0">None</SelectItem>
+                <SelectItem value="1">Thin</SelectItem>
+                <SelectItem value="2">Normal</SelectItem>
+                <SelectItem value="3">Thick</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Active Border Color" itemId="settings-layout-active-border-color" description="Border color of focused pane">
+          <ColorPickerField
+            value={activeBorderColor || getCssVar('--border')}
+            onChange={v => useSettingsStore.getState().setActiveBorderColor(v)}
+            themeVar="--border"
+          />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Inactive Border Color" itemId="settings-layout-inactive-border-color" description="Border color of unfocused panes">
+          <ColorPickerField
+            value={inactiveBorderColor || getCssVar('--border')}
+            onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)}
+            themeVar="--border"
+          />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Pane Background Override" itemId="settings-layout-pane-background-override" description="Override the theme's pane color for every pane">
+          <ColorPickerField
+            value={overrides['--pane'] ?? ''}
+            onChange={v => useThemeStore.getState().setOverride('--pane', v)}
+            themeVar="--pane"
+          />
+        </DialogRow>
+      </DialogSection>
+
+      <DialogSection title="TILING">
         <DialogRow label="Layout Animations" itemId="settings-layout-animations" description="Animate pane resize, split, and move transitions">
           <Switch
             checked={layoutAnimations}
@@ -150,53 +200,11 @@ export function PaneSettings() {
             onCheckedChange={v => useSettingsStore.getState().setSinglePaneFullWidth(v)}
           />
         </DialogRow>
-      </DialogSection>
-
-      <DialogSection title="PANE">
+        <DialogSeparator />
         <DialogRow label="Show Pane Headers" itemId="settings-layout-show-pane-headers" description="Display header bar on each pane">
           <Switch
             checked={showPaneHeaders}
             onCheckedChange={v => useSettingsStore.getState().setShowPaneHeaders(v)}
-          />
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Border Size" itemId="settings-layout-border-size" description="Pane border width">
-          <Select value={String(borderSize)} onValueChange={v => useSettingsStore.getState().setBorderSize(Number(v))}>
-            <SelectTrigger className="w-45">
-              <SelectValue>{borderSizeLabels[String(borderSize)]}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="0">None</SelectItem>
-                <SelectItem value="1">Thin</SelectItem>
-                <SelectItem value="2">Normal</SelectItem>
-                <SelectItem value="3">Thick</SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Active Border Color" itemId="settings-layout-active-border-color" description="Border color of focused pane">
-          <ColorPickerField
-            value={activeBorderColor || getCssVar('--border')}
-            onChange={v => useSettingsStore.getState().setActiveBorderColor(v)}
-            themeVar="--border"
-          />
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Inactive Border Color" itemId="settings-layout-inactive-border-color" description="Border color of unfocused panes">
-          <ColorPickerField
-            value={inactiveBorderColor || getCssVar('--border')}
-            onChange={v => useSettingsStore.getState().setInactiveBorderColor(v)}
-            themeVar="--border"
-          />
-        </DialogRow>
-        <DialogSeparator />
-        <DialogRow label="Pane Background Override" itemId="settings-layout-pane-background-override" description="Override the theme's pane color for every pane">
-          <ColorPickerField
-            value={overrides['--pane'] ?? ''}
-            onChange={v => useThemeStore.getState().setOverride('--pane', v)}
-            themeVar="--pane"
           />
         </DialogRow>
         <DialogSeparator />
@@ -224,6 +232,36 @@ export function PaneSettings() {
               min={0}
               max={100}
               step={10}
+            />
+          </div>
+        </DialogRow>
+      </DialogSection>
+
+      <DialogSection title="FLOATING">
+        <DialogRow label="Default Window Width" itemId="settings-layout-floating-default-width" description="Width for new floating windows (0.1 – 1.0)">
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Default Window Width"
+              value={Math.round(floatingDefaultWidth * 100)}
+              onValueChange={(v) => useSettingsStore.getState().setFloatingDefaultWidth(v / 100)}
+              min={10}
+              max={100}
+              step={5}
+              format={(v) => `${v}%`}
+            />
+          </div>
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow label="Default Window Height" itemId="settings-layout-floating-default-height" description="Height for new floating windows (0.1 – 1.0)">
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Default Window Height"
+              value={Math.round(floatingDefaultHeight * 100)}
+              onValueChange={(v) => useSettingsStore.getState().setFloatingDefaultHeight(v / 100)}
+              min={10}
+              max={100}
+              step={5}
+              format={(v) => `${v}%`}
             />
           </div>
         </DialogRow>

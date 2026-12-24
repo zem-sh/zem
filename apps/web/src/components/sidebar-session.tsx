@@ -309,6 +309,7 @@ export function showPaneContextMenu(
   const currentTab = treeWs?.tabs.find(t =>
     t.tiles.some(tile => tile.panes.some(p => p.id === paneId))
   )
+  const tiling = (currentTab?.layoutType ?? 'tiling') === 'tiling'
   const otherTabs = (treeWs?.tabs ?? []).filter(t => t.id !== currentTab?.id)
 
   const items: ContextMenuEntry[] = [
@@ -355,8 +356,12 @@ export function showPaneContextMenu(
       },
     },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
-    { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
-    { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+    ...(tiling
+      ? [
+          { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
+          { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+        ]
+      : []),
     ...(otherTabs.length > 0
       ? [{
         type: 'item' as const,

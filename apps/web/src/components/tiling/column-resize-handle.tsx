@@ -13,7 +13,7 @@ export function ColumnResizeHandle({
 }) {
   return (
     <div
-      className="absolute top-2 bottom-4 w-2 cursor-col-resize z-20 hover:bg-white/5 transition-colors rounded touch-none"
+      className="pointer-events-auto absolute top-2 bottom-4 w-2 cursor-col-resize z-20 hover:bg-white/5 transition-colors rounded touch-none"
       style={{ left: `calc(${leftPct}% - 8px)` }}
       onPointerDown={e => {
         e.preventDefault()

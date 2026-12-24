@@ -120,6 +120,7 @@ fn build_server(
     let mut pane_lifecycle = HashMap::new();
     let mut pane_collections = HashMap::new();
     let mut app_events = HashMap::new();
+    let mut layouts = HashMap::new();
     let serve_sessions = Arc::new(crate::serve::ServeSessions::new());
 
     // Register global action handlers. Actions are the only global executable
@@ -134,6 +135,10 @@ fn build_server(
     // Register app event handlers
     for event in &addon.app_events {
         app_events.insert(event.event_type.clone(), event.handler.clone());
+    }
+
+    for layout in addon.layouts {
+        layouts.insert(layout.name.clone(), layout);
     }
 
     // Register on_startup handler
@@ -262,6 +267,7 @@ fn build_server(
         pane_lifecycle,
         pane_collections,
         app_events,
+        layouts,
         ctx,
         panes: Arc::new(Mutex::new(HashMap::new())),
         log_level_handle,

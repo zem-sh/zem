@@ -17,7 +17,8 @@ pub async fn clone_session_by_id(
     let mut preset_session = preset::build_preset_session(db, &session).await?;
     preset_session.name = format!("{} (clone)", preset_session.name);
 
-    let new_session = preset::create_session_from_preset(db, addon_manager, &preset_session).await?;
+    let new_session =
+        preset::create_session_from_preset(db, addon_manager, &preset_session).await?;
 
     Ok(new_session.id)
 }
@@ -55,10 +56,29 @@ pub async fn clone_tab_by_id(
         )
         .await?;
 
+    let mut preset_panes = Vec::new();
     for pane in &panes {
-        let preset_pane = preset::build_preset_pane(db, pane).await?;
-        preset::create_pane_from_preset(db, addon_manager, new_tab.id, &preset_pane).await?;
+        preset_panes.push(preset::build_preset_pane(db, pane).await?);
     }
+    preset::restore_tab_layout(
+        db,
+        addon_manager,
+        new_tab.id,
+        &crate::types::preset::PresetTab {
+            name: new_tab.name.clone(),
+            icon: new_tab.icon.clone(),
+            position: new_tab.position,
+            pinned: new_tab.pinned,
+            layout_type: tab.layout_type.clone(),
+            layout_document: tab.layout_document.clone(),
+            layout_stash: db
+                .get_layout_stash(tab.id)
+                .await
+                .unwrap_or_else(|_| serde_json::json!({})),
+            panes: preset_panes,
+        },
+    )
+    .await?;
 
     Ok(new_tab.id)
 }
@@ -92,10 +112,29 @@ pub async fn clone_tab(
         )
         .await?;
 
+    let mut preset_panes = Vec::new();
     for pane in &panes {
-        let preset_pane = preset::build_preset_pane(db, pane).await?;
-        preset::create_pane_from_preset(db, addon_manager, new_tab.id, &preset_pane).await?;
+        preset_panes.push(preset::build_preset_pane(db, pane).await?);
     }
+    preset::restore_tab_layout(
+        db,
+        addon_manager,
+        new_tab.id,
+        &crate::types::preset::PresetTab {
+            name: new_tab.name.clone(),
+            icon: new_tab.icon.clone(),
+            position: new_tab.position,
+            pinned: new_tab.pinned,
+            layout_type: tab.layout_type.clone(),
+            layout_document: tab.layout_document.clone(),
+            layout_stash: db
+                .get_layout_stash(tab.id)
+                .await
+                .unwrap_or_else(|_| serde_json::json!({})),
+            panes: preset_panes,
+        },
+    )
+    .await?;
 
     Ok(new_tab.id)
 }

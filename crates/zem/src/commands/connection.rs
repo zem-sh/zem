@@ -221,12 +221,8 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
     match cmd {
         // These two reach a server; the rest of this command group is purely
         // local bookkeeping of ~/.zem/connections.json.
-        ConnectionCommand::Connect(inner) => {
-            return super::connect::connect_run(inner, json).await
-        }
-        ConnectionCommand::Focus { command } => {
-            return super::focus::run(command, json)
-        }
+        ConnectionCommand::Connect(inner) => return super::connect::connect_run(inner, json).await,
+        ConnectionCommand::Focus { command } => return super::focus::run(command, json),
 
         ConnectionCommand::Ls => {
             let file = load_servers()?;
@@ -266,12 +262,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                 } else {
                     "unpaired".to_string()
                 };
-                table.add_row(vec![
-                    s.name.clone(),
-                    s.address.clone(),
-                    access,
-                    marker,
-                ]);
+                table.add_row(vec![s.name.clone(), s.address.clone(), access, marker]);
             }
             table.print();
         }
@@ -365,10 +356,7 @@ pub async fn run(cmd: ConnectionCommand, json: bool) -> anyhow::Result<()> {
                                         .unwrap_or("unknown")
                                         .to_string(),
                                     role: data["role"].as_str().unwrap_or("").to_string(),
-                                    transport: data["transport"]
-                                        .as_str()
-                                        .unwrap_or("")
-                                        .to_string(),
+                                    transport: data["transport"].as_str().unwrap_or("").to_string(),
                                 })
                             }
                             _ => None,
@@ -499,8 +487,14 @@ mod tests {
             token: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
-        assert!(!json.contains("user"), "must stop writing the dead field: {json}");
-        assert!(!json.contains("token"), "an absent token should not be written: {json}");
+        assert!(
+            !json.contains("user"),
+            "must stop writing the dead field: {json}"
+        );
+        assert!(
+            !json.contains("token"),
+            "an absent token should not be written: {json}"
+        );
 
         let entry = ServerEntry {
             token: Some("zem_abc".to_string()),
@@ -511,10 +505,16 @@ mod tests {
 
     #[test]
     fn connect_url_keeps_https_for_tailnet_names_and_defaults_otherwise() {
-        assert_eq!(connect_url("buildbox.tail1234.ts.net"), "https://buildbox.tail1234.ts.net");
+        assert_eq!(
+            connect_url("buildbox.tail1234.ts.net"),
+            "https://buildbox.tail1234.ts.net"
+        );
         assert_eq!(connect_url("127.0.0.1:50051"), "http://127.0.0.1:50051");
         // An explicit scheme is never rewritten.
-        assert_eq!(connect_url("http://buildbox.tail1234.ts.net"), "http://buildbox.tail1234.ts.net");
+        assert_eq!(
+            connect_url("http://buildbox.tail1234.ts.net"),
+            "http://buildbox.tail1234.ts.net"
+        );
         assert_eq!(connect_url("https://host:8443/"), "https://host:8443");
     }
 }

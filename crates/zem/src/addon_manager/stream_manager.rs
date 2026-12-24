@@ -57,8 +57,7 @@ impl PaneStreamManager {
     /// Register a regular pane client. Multiple WebSocket clients may attach
     /// to the same pane simultaneously.
     pub async fn register(&self, pane_id: i32, tx: mpsc::Sender<PaneOutputEvent>) -> u64 {
-        self.register_with_kind(pane_id, tx, StreamKind::Pane)
-            .await
+        self.register_with_kind(pane_id, tx, StreamKind::Pane).await
     }
 
     /// Register a stream with its protocol kind. The kind is what lets the
@@ -269,11 +268,9 @@ impl PaneStreamManager {
 
     pub async fn has_pane_stream(&self, pane_id: i32) -> bool {
         let streams = self.active_streams.lock().await;
-        streams.get(&pane_id).is_some_and(|clients| {
-            clients
-                .values()
-                .any(|entry| entry.kind == StreamKind::Pane)
-        })
+        streams
+            .get(&pane_id)
+            .is_some_and(|clients| clients.values().any(|entry| entry.kind == StreamKind::Pane))
     }
 
     pub async fn active_count(&self) -> usize {
@@ -312,7 +309,10 @@ mod tests {
     use super::*;
 
     /// Attach a client and keep its receiver alive, returning the stream id.
-    async fn attach(mgr: &PaneStreamManager, pane_id: i32) -> (u64, mpsc::Receiver<PaneOutputEvent>) {
+    async fn attach(
+        mgr: &PaneStreamManager,
+        pane_id: i32,
+    ) -> (u64, mpsc::Receiver<PaneOutputEvent>) {
         let (tx, rx) = mpsc::channel(1);
         let id = mgr.register(pane_id, tx).await;
         (id, rx)
@@ -322,14 +322,12 @@ mod tests {
     async fn serve_and_pane_stream_kinds_are_distinct() {
         let mgr = PaneStreamManager::new();
         let (serve_tx, _serve_rx) = mpsc::channel(1);
-        mgr.register_with_kind(1, serve_tx, StreamKind::Serve)
-            .await;
+        mgr.register_with_kind(1, serve_tx, StreamKind::Serve).await;
         assert!(mgr.has_serve_stream(1).await);
         assert!(!mgr.has_pane_stream(1).await);
 
         let (pane_tx, _pane_rx) = mpsc::channel(1);
-        mgr.register_with_kind(2, pane_tx, StreamKind::Pane)
-            .await;
+        mgr.register_with_kind(2, pane_tx, StreamKind::Pane).await;
         assert!(mgr.has_pane_stream(2).await);
         assert!(!mgr.has_serve_stream(2).await);
     }

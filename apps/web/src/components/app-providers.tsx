@@ -6,7 +6,7 @@ import { PaneProvider } from '@zem-sh/pane'
 import { useLayoutStore } from '@/store/layout-store'
 import { SessionsProvider } from './sessions-provider'
 import { ToastProvider } from './toast-provider'
-import { useEventsWatcher, setQueryClient } from '@/lib/queries'
+import { useEventsWatcher, setQueryClient, SessionsTreeStateProvider } from '@/lib/queries'
 import { useConnectionStore } from '@/store/connection-store'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
@@ -75,9 +75,11 @@ export function AppProviders({ children }: AppProvidersProps) {
             <ToastProvider>
               <SidebarProvider>
                 <PaneProviderWrapper>
-                  <SessionsProvider>
-                    {children}
-                  </SessionsProvider>
+                  <SessionsTreeStateProvider>
+                    <SessionsProvider>
+                      {children}
+                    </SessionsProvider>
+                  </SessionsTreeStateProvider>
                 </PaneProviderWrapper>
               </SidebarProvider>
             </ToastProvider>

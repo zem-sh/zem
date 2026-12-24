@@ -11,6 +11,9 @@ pub struct Tab {
     pub pinned: bool,
     /// The layout engine that arranges this tab's panes (e.g. `tiling`).
     pub layout_type: String,
+    /// Engine-owned layout document. Opaque to the host.
+    #[serde(default)]
+    pub layout_document: serde_json::Value,
     /// Bumped by every write to this tab's layout. A snapshot carrying a lower
     /// revision than the client already applied is stale and must be dropped.
     pub layout_revision: i64,

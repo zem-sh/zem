@@ -64,10 +64,7 @@ async fn handle_events(
         let role = user
             .map(|u| u.role.as_str().to_string())
             .unwrap_or_else(|| "viewer".to_string());
-        let users = ctx
-            .presence
-            .register(uid, username, role)
-            .await;
+        let users = ctx.presence.register(uid, username, role).await;
         let payload = serde_json::json!({ "users": users });
         ctx.broadcast_event("presence_changed", &payload);
 
@@ -82,7 +79,8 @@ async fn handle_events(
     }
 
     let mut send_task = tokio::spawn(async move {
-        while let Ok(event) = rx.recv().await {            let ws_event = super::api_types::WsEvent {
+        while let Ok(event) = rx.recv().await {
+            let ws_event = super::api_types::WsEvent {
                 event_type: event.event_type,
                 payload: event.payload,
                 timestamp: event.timestamp,
@@ -98,7 +96,8 @@ async fn handle_events(
         }
     });
 
-    let mut recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+    let mut recv_task =
+        tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
 
     // An open feed outlives the request that opened it, so it re-checks the
     // identity it was opened with and closes when that identity is gone.
@@ -289,12 +288,7 @@ pub(crate) async fn ensure_pane_session(ctx: &AppContext, pane_id: i32) -> Resul
     .await
 }
 
-async fn handle_pane_stream(
-    socket: WebSocket,
-    pane_id: i32,
-    ctx: Arc<AppContext>,
-    auth: AuthUser,
-) {
+async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext>, auth: AuthUser) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<WsSend>(256);
 
@@ -364,8 +358,7 @@ async fn handle_pane_stream(
     };
 
     // Parse the init payload to extract cwd and initial terminal grid size.
-    let init_payload =
-        serde_json::from_slice::<serde_json::Value>(&init.data).unwrap_or_default();
+    let init_payload = serde_json::from_slice::<serde_json::Value>(&init.data).unwrap_or_default();
 
     // Resolve the working directory from the session (pane → tab → session),
     // falling back to the frontend-supplied CWD for legacy panes.
@@ -417,7 +410,9 @@ async fn handle_pane_stream(
                 pane_id,
                 e
             );
-            ctx.addon_manager.end_pane_session(&pane_kind, pane_id).await;
+            ctx.addon_manager
+                .end_pane_session(&pane_kind, pane_id)
+                .await;
             if let Err(e) = ensure_addon_session(
                 &ctx,
                 pane_id,
@@ -537,9 +532,9 @@ async fn handle_pane_stream(
                                 }
                             };
                             let field = |name: &str| {
-                                v.get(name).and_then(|x| x.as_u64()).map(|n| {
-                                    n.min(u16::MAX as u64) as u16
-                                })
+                                v.get(name)
+                                    .and_then(|x| x.as_u64())
+                                    .map(|n| n.min(u16::MAX as u64) as u16)
                             };
                             let width_px = field("width_px").unwrap_or(0);
                             let height_px = field("height_px").unwrap_or(0);
@@ -676,12 +671,7 @@ async fn ws_task_stream(
     Ok(ws.on_upgrade(move |socket| handle_task_stream(socket, run_id, ctx, auth)))
 }
 
-async fn handle_task_stream(
-    socket: WebSocket,
-    _run_id: i32,
-    ctx: Arc<AppContext>,
-    auth: AuthUser,
-) {
+async fn handle_task_stream(socket: WebSocket, _run_id: i32, ctx: Arc<AppContext>, auth: AuthUser) {
     let (mut sender, mut receiver) = socket.split();
     let (tx, mut rx) = mpsc::channel::<String>(128);
 

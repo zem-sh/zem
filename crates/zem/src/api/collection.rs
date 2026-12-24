@@ -97,7 +97,10 @@ async fn sync_addon_collections(ctx: &AppContext) -> Result<()> {
     // Reconcile: collections for addons that are gone (folder deleted directly
     // from the addons dir) would otherwise linger forever. Only prune after
     // the upserts so a still-loaded addon's rows are never touched.
-    let pruned = ctx.db.prune_stale_addon_collections(&active_addon_ids).await?;
+    let pruned = ctx
+        .db
+        .prune_stale_addon_collections(&active_addon_ids)
+        .await?;
     if pruned > 0 {
         tracing::info!(pruned, "pruned collections of addons no longer present");
     }

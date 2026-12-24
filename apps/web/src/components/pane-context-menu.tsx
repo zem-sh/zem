@@ -22,6 +22,7 @@ export function showPaneContextMenu(
 
   const focusedTab= session.tabs.find(t => t.id === session.focusedTabId) ?? session.tabs[0]
   if (!focusedTab) return
+  const tiling = (focusedTab.layoutType ?? 'tiling') === 'tiling'
 
   const paneDescriptor = paneRegistry.get(pane.kind)
   const paneActions = paneDescriptor?.contextMenuActions?.(pane.id, extra?.targetPath) ?? []
@@ -109,8 +110,12 @@ export function showPaneContextMenu(
       },
     },
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
-    { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
-    { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+    ...(tiling
+      ? [
+          { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
+          { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+        ]
+      : []),
     ...(otherTabs.length > 0
       ? [{ type: 'item' as const, label: 'Move to Tab', children: moveToTabChildren }]
       : []),
@@ -122,12 +127,14 @@ export function showPaneContextMenu(
       const floating = !!state?.float
       const minimized = !!state?.minimized
       return [
-        {
-          type: 'item' as const,
-          label: floating ? 'Dock Pane' : 'Float Pane',
-          binding: 'layout:float-pane',
-          onClick: () => { void s.setPaneState(pane.id, { floating: !floating }) },
-        },
+        ...(tiling
+          ? [{
+              type: 'item' as const,
+              label: floating ? 'Dock Pane' : 'Float Pane',
+              binding: 'layout:float-pane',
+              onClick: () => { void s.setPaneState(pane.id, { floating: !floating }) },
+            }]
+          : []),
         {
           type: 'item' as const,
           label: minimized ? 'Restore Pane' : 'Minimize Pane',
@@ -137,11 +144,15 @@ export function showPaneContextMenu(
       ]
     })(),
     { type: 'item' as const, label: 'Close Pane', binding: 'layout:close-pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
-    { type: 'separator' as const },
-    { type: 'item' as const, label: 'Move Up', binding: 'layout:move-pane-up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
-    { type: 'item' as const, label: 'Move Down', binding: 'layout:move-pane-down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
-    { type: 'item' as const, label: 'Move Left', binding: 'layout:move-pane-left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
-    { type: 'item' as const, label: 'Move Right', binding: 'layout:move-pane-right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
+    ...(tiling
+      ? [
+          { type: 'separator' as const },
+          { type: 'item' as const, label: 'Move Up', binding: 'layout:move-pane-up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
+          { type: 'item' as const, label: 'Move Down', binding: 'layout:move-pane-down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
+          { type: 'item' as const, label: 'Move Left', binding: 'layout:move-pane-left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
+          { type: 'item' as const, label: 'Move Right', binding: 'layout:move-pane-right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
+        ]
+      : []),
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)

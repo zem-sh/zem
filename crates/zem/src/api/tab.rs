@@ -144,7 +144,7 @@ pub async fn update_tab(
         tab.pinned = pinned;
     }
 
-    let tab = ctx
+    let mut tab = ctx
         .db
         .update_tab(
             id,
@@ -154,6 +154,15 @@ pub async fn update_tab(
             Some(tab.pinned),
         )
         .await?;
+
+    if let Some(layout_type) = body.layout_type {
+        super::layout::switch_tab_engine(&ctx, id, &layout_type).await?;
+        tab = ctx
+            .db
+            .get_tab(id)
+            .await?
+            .ok_or_else(|| not_found("tab not found"))?;
+    }
 
     let event_payload = serde_json::json!({ "tab_id": tab.id, "name": tab.name });
     ctx.addon_manager

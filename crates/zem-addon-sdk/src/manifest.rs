@@ -69,6 +69,23 @@ mod tests {
             .expect("Agents collection present");
         assert!(!agents.contains("default_enabled"));
     }
+
+    #[test]
+    fn a_layout_engine_is_written_and_asks_for_the_protocol_that_knows_it() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("com.example.wm")
+                .name("wm")
+                .layout(crate::builders::Layout::new("i3").title("i3")),
+        );
+        assert!(toml.contains("[[layout]]"));
+        assert!(toml.contains("name = \"i3\""));
+        assert!(toml.contains("title = \"i3\""));
+        assert!(toml.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
+    }
 }
 
 fn toml_string(value: &str) -> String {
@@ -121,7 +138,9 @@ pub fn generate_manifest(addon: &Addon) -> String {
     // that reads it has to be one that knows the key: an older host would fail
     // to parse the manifest at all, so the addon asks for the version that
     // understands it.
-    let protocol_version = if addon.panes.iter().any(|pane| pane.serve_handler.is_some()) {
+    let protocol_version = if addon.panes.iter().any(|pane| pane.serve_handler.is_some())
+        || !addon.layouts.is_empty()
+    {
         addon
             .min_zem_protocol_version
             .max(zem_addon_protocol::ADDON_PROTOCOL_VERSION)
@@ -160,6 +179,16 @@ pub fn generate_manifest(addon: &Addon) -> String {
         }
         serialize_operations(&pane.queries, "[[pane.query]]", &mut toml);
         serialize_operations(&pane.mutations, "[[pane.mutation]]", &mut toml);
+    }
+
+    for layout in &addon.layouts {
+        toml.push_str(&format!(
+            "\n[[layout]]\nname = \"{}\"\n",
+            toml_string(&layout.name)
+        ));
+        if !layout.title.is_empty() {
+            toml.push_str(&format!("title = \"{}\"\n", toml_string(&layout.title)));
+        }
     }
 
     for collection in &addon.collections {

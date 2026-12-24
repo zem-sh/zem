@@ -1,8 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { DragState, Pane, PaneDragTarget, Session } from '@/store/layout-store'
+import type { DragState, Pane, PaneDragTarget, Session, Tab } from '@/store/layout-store'
 import { computePaneLayout, getColumnPanes, paneDropState, isFloating, isMinimized, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
-import { getActiveColumns, getActivePanes } from '@/store/layout-store'
 import { useFocusedPaneSync } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
@@ -19,6 +18,8 @@ import { PaneResizeHandle } from './pane-resize-handle'
  */
 export function MobileTilingLayout({
   session,
+  tab,
+  isActive,
   focusedPaneId,
   theme,
   appTheme,
@@ -31,6 +32,8 @@ export function MobileTilingLayout({
   viewer,
 }: {
   session: Session
+  tab: Tab
+  isActive: boolean
   focusedPaneId: number | null | undefined
   theme: PaneTheme
   appTheme: PaneAppTheme
@@ -42,13 +45,13 @@ export function MobileTilingLayout({
   onFocus: (paneId: number) => void
   viewer?: boolean
 }) {
-  const columns = useMemo(() => getActiveColumns(session), [session])
+  const columns = tab.columns
   // Floating panes are drawn by the session's floating layer, not as a column
   // page; minimized ones are out of the layout entirely — the tab bar parks
   // them until they are restored.
   const panes = useMemo(
-    () => getActivePanes(session).filter(p => !isFloating(p) && !isMinimized(p)),
-    [session],
+    () => tab.panes.filter(p => !isFloating(p) && !isMinimized(p)),
+    [tab.panes],
   )
   const layout = useMemo(() => computePaneLayout(columns, panes), [columns, panes])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -113,7 +116,7 @@ export function MobileTilingLayout({
                       pane={pane}
                       pos={pos}
                       wsId={session.id}
-                      isActive
+                      isActive={isActive}
                       isFocused={pane.id === focusedPaneId}
                       theme={theme}
                       appTheme={appTheme}

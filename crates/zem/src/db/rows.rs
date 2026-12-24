@@ -142,6 +142,7 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
         position: row_uint(row, 4)?,
         pinned: row.try_get::<Option<bool>, _>(5)?.unwrap_or(false),
         layout_type: row_text(row, 6)?,
+        layout_document: parse_json_or_default(&row_text(row, 11).unwrap_or_else(|_| "{}".into())),
         focused_pane_id: row_optional_int(row, 7)?,
         created_at: row_text(row, 8)?,
         updated_at: row_text(row, 9)?,
@@ -152,13 +153,13 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
 pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMeta> {
     let status_str = row_text(row, 7)?;
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
-    let extra_str = row_optional_text(row, 13)?.unwrap_or_default();
+    let extra_str = row_optional_text(row, 8)?.unwrap_or_default();
     let extra = parse_json_or_default(&extra_str);
     let kind = row_text(row, 2)?;
     let name = row_text(row, 3)?;
     let icon = row_optional_text(row, 4)?;
-    let temp_name = row_optional_text(row, 18)?;
-    let temp_icon = row_optional_text(row, 19)?;
+    let temp_name = row_optional_text(row, 13)?;
+    let temp_icon = row_optional_text(row, 14)?;
     Ok(PaneMeta {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
@@ -168,18 +169,13 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
         description: row_optional_text(row, 5)?,
         cwd: row_optional_text(row, 6)?,
         status,
-        width: row.try_get::<Option<f64>, _>(8)?,
-        height: row.try_get::<Option<f64>, _>(9)?,
-        position: row_uint(row, 10)?,
-        row_idx: row_uint(row, 11)?,
-        column_id: row_optional_int(row, 12)?,
         extra,
-        layout_state: parse_json_or_default(&row_text(row, 20)?),
-        collection: row_optional_text(row, 14)?,
+        layout_state: parse_json_or_default(&row_text(row, 15)?),
+        collection: row_optional_text(row, 9)?,
         collections: Vec::new(),
-        pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
-        created_at: row_text(row, 16)?,
-        updated_at: row_text(row, 17)?,
+        pinned: row.try_get::<Option<bool>, _>(10)?.unwrap_or(false),
+        created_at: row_text(row, 11)?,
+        updated_at: row_text(row, 12)?,
         temp_name: temp_name.clone(),
         temp_icon: temp_icon.clone(),
         resolved_name: resolve_pane_display_name(&name, temp_name.as_deref(), &kind),
@@ -190,13 +186,13 @@ pub(crate) fn pane_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<PaneMe
 pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
     let status_str = row_text(row, 7)?;
     let status = status_str.parse().unwrap_or(PaneStatus::Idle);
-    let extra_str = row_text(row, 13)?;
+    let extra_str = row_text(row, 8)?;
     let extra = parse_json_or_default(&extra_str);
     let kind = row_text(row, 2)?;
     let name = row_text(row, 3)?;
     let icon = row_optional_text(row, 4)?;
-    let temp_name = row_optional_text(row, 18)?;
-    let temp_icon = row_optional_text(row, 19)?;
+    let temp_name = row_optional_text(row, 13)?;
+    let temp_icon = row_optional_text(row, 14)?;
     Ok(Pane {
         id: row_int(row, 0)?,
         tab_id: row_int(row, 1)?,
@@ -206,18 +202,13 @@ pub(crate) fn pane_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Pane> {
         description: row_optional_text(row, 5)?,
         cwd: row_optional_text(row, 6)?,
         status,
-        width: row.try_get::<Option<f64>, _>(8)?,
-        height: row.try_get::<Option<f64>, _>(9)?,
-        position: row_uint(row, 10)?,
-        row_idx: row_uint(row, 11)?,
-        column_id: row_optional_int(row, 12)?,
         extra,
-        layout_state: parse_json_or_default(&row_text(row, 20)?),
-        collection: row_optional_text(row, 14)?,
+        layout_state: parse_json_or_default(&row_text(row, 15)?),
+        collection: row_optional_text(row, 9)?,
         collections: Vec::new(),
-        pinned: row.try_get::<Option<bool>, _>(15)?.unwrap_or(false),
-        created_at: row_text(row, 16)?,
-        updated_at: row_text(row, 17)?,
+        pinned: row.try_get::<Option<bool>, _>(10)?.unwrap_or(false),
+        created_at: row_text(row, 11)?,
+        updated_at: row_text(row, 12)?,
         temp_name: temp_name.clone(),
         temp_icon: temp_icon.clone(),
         resolved_name: resolve_pane_display_name(&name, temp_name.as_deref(), &kind),

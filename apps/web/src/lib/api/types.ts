@@ -13,6 +13,8 @@ export interface CreatePaneArgs {
   width?: number
   /** When set, the new column is inserted to the right of this pane's column. */
   afterPaneId?: number
+  /** Engine placement hint. */
+  hint?: Record<string, unknown>
 }
 
 /** A floating pane's rectangle, in fractions (0..1) of the tab's viewport. */
@@ -25,18 +27,17 @@ export interface FloatRect {
   z: number
 }
 
-/** Engine-owned per-pane layout state (`panes.layout_state` on the server). */
+/** Host-owned flags plus tiling overlay fields derived from the tab document. */
 export interface PaneLayoutState {
   /** Hidden: out of the layout, parked in the tab bar until it is restored. */
   minimized?: boolean
-  /** Present when the pane is detached from the column grid. */
+  /** Present when the pane is detached from the column grid, or when the tab
+   *  uses the floating desktop engine. */
   float?: FloatRect | null
   /** Where the pane came from, so docking restores its slot. */
   dock?: {
     column_id: number
     row_idx: number
-    /** Where the column sat and how wide it was, so a column that collapsed
-     *  when the pane left is recreated where it was. */
     column_position?: number | null
     column_width?: number | null
   } | null
@@ -55,14 +56,8 @@ export interface Pane {
   description: string | null
   cwd: string | null
   status: string
-  width: number | null
-  height: number | null
-  position: number
-  /** The pane's column (null = not placed in a column, e.g. a floating pane). */
-  column_id: number | null
-  row_idx: number
   extra: any
-  /** Engine-owned layout state: minimized flag, floating rect, dock slot. */
+  /** Host-owned layout flags (`{ minimized: true }`). */
   layout_state?: PaneLayoutState
   collection: string | null
   collections: string[]
@@ -84,14 +79,8 @@ export interface PaneMeta {
   description: string | null
   cwd: string | null
   status: string
-  width: number | null
-  height: number | null
-  position: number
-  /** The pane's column (null = not placed in a column, e.g. a floating pane). */
-  column_id: number | null
-  row_idx: number
   extra: any
-  /** Engine-owned layout state: minimized flag, floating rect, dock slot. */
+  /** Host-owned layout flags (`{ minimized: true }`). */
   layout_state?: PaneLayoutState
   collection: string | null
   collections: string[]
@@ -127,6 +116,8 @@ export interface Tab {
   position: number
   pinned: boolean
   layout_type: string
+  layout_document?: unknown
+  layout_revision?: number
   /** The pane this tab had focused last. */
   focused_pane_id: number | null
   created_at: string
@@ -135,14 +126,9 @@ export interface Tab {
 
 // ─── Layout ──────────────────────────────────────────────────────────────────
 
-/** A column in a tab's layout (server-side, from the `columns` table). */
-export interface LayoutColumn {
-  id: number
-  tab_id: number
-  position: number
-  width: number
-  created_at: string
-  updated_at: string
+export interface LayoutPresentation {
+  order: number[]
+  hidden: number[]
 }
 
 /** A tab's complete layout state as returned by the layout API. */
@@ -152,7 +138,8 @@ export interface LayoutSnapshot {
   /** The tab's layout revision. Every layout write bumps it, so a snapshot
    *  with a lower revision than the one already applied is stale. */
   revision: number
-  columns: LayoutColumn[]
+  document: unknown
+  presentation: LayoutPresentation
   panes: PaneMeta[]
   focused_pane_id: number | null
 }

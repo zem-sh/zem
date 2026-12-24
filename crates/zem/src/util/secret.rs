@@ -68,7 +68,10 @@ pub fn digest(secret: &str) -> String {
 /// Only the leading characters are worth showing in a device list; the rest of
 /// a secret should never reach a UI or a log.
 pub fn fingerprint(secret: &str) -> String {
-    let visible = secret.chars().take(TOKEN_PREFIX.len() + 6).collect::<String>();
+    let visible = secret
+        .chars()
+        .take(TOKEN_PREFIX.len() + 6)
+        .collect::<String>();
     format!("{visible}…")
 }
 
@@ -140,13 +143,21 @@ mod tests {
     #[test]
     fn codes_do_not_repeat_across_calls() {
         let seen: HashSet<String> = (0..500).map(|_| new_pairing_code()).collect();
-        assert!(seen.len() > 480, "expected near-unique codes, got {}", seen.len());
+        assert!(
+            seen.len() > 480,
+            "expected near-unique codes, got {}",
+            seen.len()
+        );
     }
 
     #[test]
     fn pairing_code_normalisation_is_format_insensitive() {
         for input in ["abcde-fghij", "ABCDE-FGHIJ", " abcde fghij ", "abcdefghij"] {
-            assert_eq!(normalize_pairing_code(input), "ABCDE-FGHIJ", "input {input}");
+            assert_eq!(
+                normalize_pairing_code(input),
+                "ABCDE-FGHIJ",
+                "input {input}"
+            );
         }
     }
 
@@ -172,7 +183,10 @@ mod tests {
     fn digest_compare_rejects_different_lengths() {
         assert!(!digest_matches("abcd", "abce"));
         assert!(!digest_matches("abcd", "abc"), "length must differ");
-        assert!(!digest_matches("abcd", "abcde"), "same length, different bytes");
+        assert!(
+            !digest_matches("abcd", "abcde"),
+            "same length, different bytes"
+        );
         assert!(digest_matches("abcd", "abcd"));
     }
 

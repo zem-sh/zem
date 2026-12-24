@@ -56,6 +56,9 @@ export const EMACS_KEYMAP: Record<string, string> = {
   'layout:increase-pane-height': 'ctrl+x shift+]',
   'layout:toggle-full-width': 'ctrl+x f',
   'layout:cycle-width-presets': 'ctrl+x r',
+  'layout:equalize': 'ctrl+x e',
+  'layout:cascade': 'ctrl+x e',
+  'layout:tile-windows': 'ctrl+x shift+t',
 
   'zemx:enter': 'ctrl+x a',
   'zemx:focus-prev-col': 'ctrl+b',

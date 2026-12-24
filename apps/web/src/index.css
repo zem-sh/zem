@@ -166,6 +166,28 @@ body {
     box-shadow: 0px 0px 57px -6px rgba(0, 0, 0, 0.1);
   }
 
+  /* Floating windows overlap. A small shadow, a little stronger on the focused
+     window. The pane's own border setting draws the outline. */
+  .float-window {
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.10);
+  }
+  .float-window-focused {
+    box-shadow: 0 3px 8px rgb(0 0 0 / 0.15);
+  }
+  .dark .float-window {
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.24);
+  }
+  .dark .float-window-focused {
+    box-shadow: 0 3px 8px rgb(0 0 0 / 0.32);
+  }
+
+  /* A docked tile follows the grid's horizontal scroll through its `left`
+     offset, which the layout transition would otherwise ease after the scroll.
+     While the grid is scrolling, the tile layer switches that transition off. */
+  [data-tiling-float-layer][data-grid-scrolling] {
+    --tile-transition: none;
+  }
+
   /* Themed native scrollbars for the few scroll areas that show one. The
      thumb follows the theme's muted text color so it stays visible in every
      palette; `scrollbar-none` below still hides the ones that draw their own. */

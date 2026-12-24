@@ -17,8 +17,8 @@ export const tabApi = {
     return res.data.id
   },
 
-  update: async (id: number, name?: string, icon?: string, position?: number, pinned?: boolean) => {
-    const res = await apiPut<{ data: Tab }>(`/api/tab/${id}`, { name, icon, position, pinned })
+  update: async (id: number, name?: string, icon?: string, position?: number, pinned?: boolean, layoutType?: string) => {
+    const res = await apiPut<{ data: Tab }>(`/api/tab/${id}`, { name, icon, position, pinned, layout_type: layoutType })
     return res.data
   },
 

@@ -36,6 +36,14 @@ export interface ExtensionManifestPane {
   style?: string
 }
 
+export interface ExtensionManifestLayout {
+  /** Layout name, unique within the extension. Combined with the extension id
+   *  this is the engine id (`com.example.wm:i3`). */
+  name: string
+  title?: string
+  entry?: string
+}
+
 export interface ExtensionManifest {
   /** Reverse-domain identifier (e.g. "com.example.kanban-pane"). */
   id: string
@@ -51,6 +59,8 @@ export interface ExtensionManifest {
   license?: string
   /** One package can render multiple pane kinds. */
   pane: ExtensionManifestPane[]
+  /** Optional layout renderers declared by this extension. */
+  layout: ExtensionManifestLayout[]
 }
 
 /**
@@ -61,8 +71,10 @@ export function parseManifest(toml: string): ExtensionManifest {
   const lines = toml.split('\n')
   const root: Record<string, unknown> = {}
   const panes: Record<string, unknown>[] = []
-  let currentSection: 'root' | 'pane' = 'root'
+  const layouts: Record<string, unknown>[] = []
+  let currentSection: 'root' | 'pane' | 'layout' = 'root'
   let currentPane: Record<string, unknown> | null = null
+  let currentLayout: Record<string, unknown> | null = null
 
   for (const line of lines) {
     const trimmed = line.trim()
@@ -75,7 +87,17 @@ export function parseManifest(toml: string): ExtensionManifest {
     if (sectionMatch) {
       currentSection = 'pane'
       if (currentPane) panes.push(currentPane)
+      if (currentLayout) layouts.push(currentLayout)
       currentPane = {}
+      currentLayout = null
+      continue
+    }
+    if (trimmed.match(/^\[\[layout\]\]$/)) {
+      currentSection = 'layout'
+      if (currentPane) panes.push(currentPane)
+      if (currentLayout) layouts.push(currentLayout)
+      currentPane = null
+      currentLayout = {}
       continue
     }
 
@@ -101,12 +123,15 @@ export function parseManifest(toml: string): ExtensionManifest {
 
     if (currentSection === 'pane' && currentPane) {
       currentPane[key] = value
+    } else if (currentSection === 'layout' && currentLayout) {
+      currentLayout[key] = value
     } else {
       root[key] = value
     }
   }
 
   if (currentPane) panes.push(currentPane)
+  if (currentLayout) layouts.push(currentLayout)
 
   return {
     id: root.id as string,
@@ -124,6 +149,11 @@ export function parseManifest(toml: string): ExtensionManifest {
       description: p.description as string | undefined,
       entry: p.entry as string,
       style: p.style as string | undefined,
+    })),
+    layout: layouts.map(item => ({
+      name: item.name as string,
+      title: item.title as string | undefined,
+      entry: item.entry as string | undefined,
     })),
   }
 }

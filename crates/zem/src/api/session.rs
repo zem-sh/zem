@@ -7,7 +7,9 @@ use axum::{Extension, Json, Router};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
-use super::api_types::{validate_name, ApiResponse, CreateSessionBody, ListResponse, UpdateSessionBody};
+use super::api_types::{
+    validate_name, ApiResponse, CreateSessionBody, ListResponse, UpdateSessionBody,
+};
 use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, not_found, Result};
@@ -77,8 +79,7 @@ pub async fn create_session(
     let mut session = ctx.db.upsert_session(&session).await?;
     super::helpers::attach_resolved_cwd_one(&ctx.db, &mut session).await;
 
-    let event_payload =
-        serde_json::json!({ "session_id": session.id, "name": session.name });
+    let event_payload = serde_json::json!({ "session_id": session.id, "name": session.name });
     ctx.addon_manager
         .fire_app_event("session_created", &event_payload)
         .await;
@@ -162,8 +163,7 @@ pub async fn update_session(
     let mut session = ctx.db.upsert_session(&session).await?;
     super::helpers::attach_resolved_cwd_one(&ctx.db, &mut session).await;
 
-    let event_payload =
-        serde_json::json!({ "session_id": session.id, "name": session.name });
+    let event_payload = serde_json::json!({ "session_id": session.id, "name": session.name });
     ctx.addon_manager
         .fire_app_event("session_updated", &event_payload)
         .await;
@@ -173,10 +173,7 @@ pub async fn update_session(
     // switching it changes every value a client is showing. `session_updated`
     // carries no environment, so announce the switch on its own event.
     if environment_changed {
-        let environment = ctx
-            .db
-            .resolve_environment_for_session(session.id)
-            .await?;
+        let environment = ctx.db.resolve_environment_for_session(session.id).await?;
         let payload = serde_json::json!({
             "session_id": session.id,
             "environment_id": session.active_environment_id,

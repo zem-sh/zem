@@ -1,5 +1,5 @@
 import { memo, useEffect } from 'react'
-import { type Pane } from '@/store/layout-store'
+import { type Pane, useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem-sh/pane'
@@ -30,6 +30,7 @@ export const PaneItem = memo(function PaneItem({
   viewer = false,
   stacked = false,
   float = null,
+  flush = false,
 }: {
   pane: Pane
   pos: PaneRect
@@ -59,6 +60,8 @@ export const PaneItem = memo(function PaneItem({
    * never remounts the pane inside it.
    */
   float?: FloatRect | null
+  /** Drop the tiling gutter so a floating-desktop window fills its rectangle. */
+  flush?: boolean
 }) {
   const { rootRef, dragging, onPointerDown: onFloatPointerDown } = useFloatDrag(pane.id, float, viewer)
 
@@ -87,6 +90,11 @@ export const PaneItem = memo(function PaneItem({
   }, [pane.id, isFocused])
 
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
+  const activatePane = () => {
+    if (viewer) return
+    onFocus(pane.id)
+    if (float) useLayoutStore.getState().raisePane(pane.id)
+  }
 
   return (
     <div
@@ -100,9 +108,13 @@ export const PaneItem = memo(function PaneItem({
       // document focus after an app-level pane switch and swallows the keys.
       tabIndex={-1}
       className={cn(
-        'overflow-hidden rounded-lg outline-none',
+        'rounded-lg outline-none',
+        // A float's shadow has to paint outside the tile; docked tiles still
+        // clip to their rounded frame.
+        float ? 'overflow-visible' : 'overflow-hidden',
         stacked ? 'relative flex w-full flex-col' : 'absolute',
-        float && 'pointer-events-auto',
+        // Every tile is drawn in a layer that lets clicks through its gaps.
+        'pointer-events-auto',
         float && dragging && 'select-none',
       )}
       style={float ? {
@@ -110,12 +122,14 @@ export const PaneItem = memo(function PaneItem({
         // eases into place with the docked tile's own transition, so floating
         // and docking animate alike; a drag or resize in flight must not lag
         // behind the pointer, so it turns the transition off.
+        // A float is portaled into a layer outside the scrolling grid, so
+        // these percentages already resolve against the tab viewport.
         left: `${float.x * 100}%`,
         top: `${float.y * 100}%`,
         width: `${float.w * 100}%`,
         height: `${float.h * 100}%`,
         zIndex: 40 + float.z,
-        transition: !layoutAnimations || dragging ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+        transition: !layoutAnimations || dragging ? 'none' : 'left 0.2s cubic-bezier(0.25, 1, 0.5, 1), top 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1), height 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       } : stacked ? {
         // `pane.height` is a relative weight (panes default to 1 each), not a
         // fraction of the column. A lone pane left with a weight below 1 would
@@ -130,11 +144,17 @@ export const PaneItem = memo(function PaneItem({
         minHeight: 'calc(20dvh / var(--app-zoom))',
         transition: !layoutAnimations || isResizing ? 'none' : 'flex-grow 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
       } : {
-        left: `${pos.left}%`,
+        // A docked tile sits in the same layer as the floats, so its grid
+        // position has to subtract the grid's own scroll; the layer publishes
+        // that as `--grid-scroll-x`. A float does not, which is what keeps it
+        // still while the grid scrolls underneath it.
+        left: `calc(${pos.left}% - var(--grid-scroll-x, 0px))`,
         top: `${pos.top}%`,
         width: `${pos.width}%`,
         height: `${pos.height}%`,
-        transition: !layoutAnimations || isResizing ? 'none' : 'all 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+        // `--tile-transition` is `none` while the grid scrolls, so following
+        // the scroll does not ease every tile behind it.
+        transition: !layoutAnimations || isResizing ? 'none' : 'var(--tile-transition, left 0.2s cubic-bezier(0.25, 1, 0.5, 1), top 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1), height 0.2s cubic-bezier(0.25, 1, 0.5, 1))',
       }}
       onPointerDown={float ? onFloatPointerDown : undefined}
     >
@@ -143,13 +163,13 @@ export const PaneItem = memo(function PaneItem({
         <div className="absolute inset-0 z-30 pointer-events-none rounded-lg overflow-hidden">
           <div
             className={cn(
-              'absolute transition-all duration-100 top-0 left-0 right-0 h-1/4',
+              'absolute transition-opacity duration-100 top-0 left-0 right-0 h-1/4',
               dropZone === 'top' ? 'bg-primary/5' : '',
             )}
           />
           <div
             className={cn(
-              'absolute transition-all duration-100 bottom-0 left-0 right-0 h-1/4',
+              'absolute transition-opacity duration-100 bottom-0 left-0 right-0 h-1/4',
               dropZone === 'bottom' ? 'bg-primary/5' : '',
             )}
           />
@@ -158,8 +178,12 @@ export const PaneItem = memo(function PaneItem({
 
       <div
         className={cn(
-          'overflow-hidden relative',
-          stacked ? 'w-full min-h-0 flex-1 px-2 pb-1' : 'w-full h-full pr-2.5 pb-2.5',
+          'relative',
+          // The ring and shadow a float paints sit outside the pane's own
+          // rounded frame, so this wrapper must not clip them — the frame
+          // below still clips the pane's content. Docked tiles keep the clip.
+          float ? 'overflow-visible' : 'overflow-hidden',
+          stacked ? 'w-full min-h-0 flex-1 px-2 pb-1' : flush ? 'w-full h-full' : 'w-full h-full pr-2.5 pb-2.5',
         )}
         data-flash
         data-flash-action="click"
@@ -170,21 +194,25 @@ export const PaneItem = memo(function PaneItem({
         // so this pane's local bindings stayed dead — and the other pane's
         // bindings fired instead. `onClick` stays for synthetic clicks (flash
         // mode dispatches a MouseEvent, which raises no pointerdown).
-        onPointerDownCapture={() => { if (!viewer) onFocus(pane.id) }}
-        onClick={() => { if (!viewer) onFocus(pane.id) }}
+        onPointerDownCapture={activatePane}
+        onClick={activatePane}
         onContextMenu={e => {
           if (!isActive) return
           e.preventDefault()
+          activatePane()
           const row = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')
           onContextMenu(e, pane, row ? { targetPath: row.dataset.path } : undefined)
         }}
       >
         <div
           className={cn(
-            'w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane'
+            'w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane',
+            float && (isFocused ? 'float-window-focused' : 'float-window'),
           )}
           style={{
-            opacity: isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
+            // Floating-desktop windows stay fully opaque when unfocused; the
+            // tiling grid still dims inactive panes.
+            opacity: flush || isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
             borderWidth: pane.kind.endsWith(':notes') ? '0px' : theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
             // Pane borders are their own setting; unset falls back to the
@@ -279,6 +307,7 @@ export const PaneItem = memo(function PaneItem({
   a.viewer === b.viewer &&
   a.stacked === b.stacked &&
   a.float === b.float &&
+  a.flush === b.flush &&
   a.onContextMenu === b.onContextMenu &&
   a.onPaneResizeStart === b.onPaneResizeStart &&
   a.onFocus === b.onFocus)

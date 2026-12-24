@@ -154,7 +154,8 @@ pub async fn run(cmd: TabCommand, json: bool) -> anyhow::Result<()> {
             let addon_manager = crate::addon_manager::AddonManager::from_installed_manifests(
                 &data_dir.join("addon"),
             )?;
-            let new_id = crate::commands::clone::clone_tab(&db, &addon_manager, &name, None).await?;
+            let new_id =
+                crate::commands::clone::clone_tab(&db, &addon_manager, &name, None).await?;
             if json {
                 println!(
                     "{}",

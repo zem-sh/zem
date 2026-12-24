@@ -466,6 +466,62 @@ impl AddonManager {
         self.state().pane_map.contains_key(pane_id)
     }
 
+    /// Whether a loaded addon currently provides this qualified layout id.
+    pub fn has_layout(&self, layout_type: &str) -> bool {
+        self.layout_owner(layout_type).is_some()
+    }
+
+    /// Layout engines declared by loaded addons, as `(id, title)` pairs.
+    pub fn list_layouts(&self) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for entry in self.entries() {
+            for layout in &entry.manifest.layout {
+                let id = layout.id(&entry.manifest.id);
+                let title = if layout.title.is_empty() {
+                    layout.name.clone()
+                } else {
+                    layout.title.clone()
+                };
+                out.push((id, title));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    /// Dispatch a layout-engine method to the addon that owns `layout_type`.
+    pub async fn layout_request(
+        &self,
+        layout_type: &str,
+        method: &str,
+        mut params: serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        let (short_key, layout_name) = self.layout_owner(layout_type).ok_or_else(|| {
+            AddonError::process_dead(format!("layout engine '{layout_type}' is unavailable"))
+        })?;
+        if let Some(obj) = params.as_object_mut() {
+            obj.insert("layout".into(), serde_json::Value::String(layout_name));
+        }
+        self.client_request(&short_key, method, params).await
+    }
+
+    fn layout_owner(&self, layout_type: &str) -> Option<(String, String)> {
+        let (addon_id, name) = layout_type.split_once(':')?;
+        let state = self.state();
+        for (short_key, entry) in &state.addons {
+            if entry.manifest.id == addon_id
+                && entry
+                    .manifest
+                    .layout
+                    .iter()
+                    .any(|layout| layout.name == name)
+            {
+                return Some((short_key.clone(), name.to_string()));
+            }
+        }
+        None
+    }
+
     /// Qualify stored pane kinds written before pane ids existed. Panes are
     /// identified by `<addon id>:<pane name>` everywhere now, but rows created
     /// earlier still hold the bare name (e.g. `terminal`). Run once at startup

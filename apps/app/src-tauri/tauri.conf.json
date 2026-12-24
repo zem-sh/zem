@@ -5,6 +5,7 @@
   "identifier": "sh.zem",
   "build": {
     "beforeDevCommand": "pnpm --filter zem dev",
+    "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "pnpm --filter zem build",
     "frontendDist": "../../web/dist"
   },

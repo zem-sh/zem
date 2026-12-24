@@ -36,6 +36,10 @@ export interface Tab {
   name: string
   columns: Column[]
   panes: Pane[]
+  /** Engine that owns this tab's document (`tiling`, `floating`, or `addon:name`). */
+  layoutType?: string
+  /** Opaque engine document from the last snapshot. */
+  document?: unknown
   /** The pane this tab had focused last; restored when the tab is selected. */
   focusedPaneId?: number | null
   /** Revision of the last layout snapshot applied to this tab. Older

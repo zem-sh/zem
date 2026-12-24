@@ -15,7 +15,11 @@ pub mod serve;
 /// carries `serves_origin`, and an addon that uses it asks for this version, so
 /// a host that predates it refuses to load that addon rather than reading a
 /// manifest it does not understand.
-pub const ADDON_PROTOCOL_VERSION: u32 = 2;
+///
+/// Three adds layout engines: `[[layout]]` in the manifest and the
+/// `layout_init` / `layout_apply` / `layout_place` / `layout_remove` /
+/// `layout_present` methods.
+pub const ADDON_PROTOCOL_VERSION: u32 = 3;
 
 pub use client::JsonClient;
 pub use framing::{read_message, read_output_event, write_message, write_output_event};

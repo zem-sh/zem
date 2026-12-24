@@ -2,8 +2,8 @@ import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type Key
 import { paneRegistry } from '@zem-sh/pane'
 import type { PaneBinding } from '@zem-sh/pane'
 import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
-import { getActiveTab } from '@/store/layout-helpers'
-import { deletePane, deleteSession, createSession, createTab, deleteTab, movePaneToTab } from '@/lib/queries'
+import { getActiveTab, getActiveLayoutType } from '@/store/layout-helpers'
+import { deletePane, deletePanes, deleteSession, createSession, createTab, deleteTab, movePaneToTab, runLayoutOp } from '@/lib/queries'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -67,6 +67,12 @@ const canEdit = () => useConnectionStore.getState().canEdit
 // returned early for every global shortcut except ⌘O (toggle overview itself).
 const overviewClosed = () => !useLayoutStore.getState().overviewOpen
 
+const tilingActive = () => {
+  const s = useLayoutStore.getState()
+  const session = s.sessions[s.focusedWs]
+  return !session || getActiveLayoutType(session) === 'tiling'
+}
+
 // Column widths are not normalized, so resizing or full-widthing a column can
 // push it beyond the tiling container's right edge. Keep the focused column in
 // view by scrolling the container so its right edge is visible.
@@ -83,13 +89,18 @@ function scrollFocusedColumnIntoView() {
   // and the sidebar precedes the tiling layout in document order, so the plain
   // attribute always matched a sidebar row and bailed before scrolling.
   const el = document.querySelector<HTMLElement>(`[data-pane-tile-id="${s.focusedPaneId}"]`)
-  if (!el) return
-  const scroller = el.closest<HTMLElement>('[data-tiling-scroll-container]')
+  // A float is not part of the grid, so it never scrolls it.
+  if (!el || el.dataset.floatPaneId) return
+  // Tiles are drawn in a layer above the scroller, so the scroller comes from
+  // the tile's tab rather than from the tile's own ancestors.
+  const scroller = el.closest<HTMLElement>('[data-tab-id]')?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
   if (!scroller) return
 
   // Local scroll metrics, not getBoundingClientRect(): the app is CSS zoomed on
-  // <html>, where rects are in visual px but scrollLeft/offset* are not.
-  const overflowOf = () => el.offsetLeft + el.offsetWidth - (scroller.scrollLeft + scroller.clientWidth)
+  // <html>, where rects are in visual px but scrollLeft/offset* are not. A docked
+  // tile's offset is already in the tab's own space — its `left` subtracts the
+  // grid's scroll — so the scroll position cancels out of the overflow.
+  const overflowOf = () => el.offsetLeft + el.offsetWidth - scroller.clientWidth
 
   if (!useSettingsStore.getState().layoutAnimations) {
     // Animations off: snap to the column's final right edge after the layout
@@ -365,9 +376,8 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         const pane = getActivePanes(session).find(p => p.id === s.focusedPaneId)
         if (!pane) return
         const colPanes = getActivePanes(session).filter(p => p.columnId === pane.columnId)
-        for (const p of colPanes) {
-          deletePane(p.id).catch(() => {})
-        }
+        const tabId = session.focusedTabId ?? session.tabs[0]?.id
+        if (tabId) void deletePanes(tabId, colPanes.map(p => p.id))
       },
     },
     {
@@ -620,6 +630,45 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       },
     },
     {
+      id: 'layout:equalize',
+      scope: 'app',
+      keys: L('e'),
+      description: 'Equalize columns and panes',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        const tabId = w?.focusedTabId ?? w?.tabs[0]?.id
+        if (tabId) void runLayoutOp(tabId, 'equalize')
+      },
+    },
+    {
+      id: 'layout:cascade',
+      scope: 'app',
+      keys: L('e'),
+      description: 'Cascade floating windows',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        const tab = w ? getActiveTab(w) : undefined
+        if (tab && (tab.layoutType ?? 'tiling') === 'floating') void runLayoutOp(tab.id, 'cascade')
+      },
+    },
+    {
+      id: 'layout:tile-windows',
+      scope: 'app',
+      keys: L('t', true),
+      description: 'Tile floating windows',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        const tab = w ? getActiveTab(w) : undefined
+        if (tab && (tab.layoutType ?? 'tiling') === 'floating') void runLayoutOp(tab.id, 'tile')
+      },
+    },
+    {
       id: 'layout:cycle-width-presets',
       scope: 'app',
       keys: L('r'),
@@ -662,9 +711,36 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     'layout:focus-next-pane',
   ])
 
+  const tilingBindings = new Set([
+    'layout:split-down',
+    'layout:close-column',
+    'layout:focus-prev-col',
+    'layout:focus-next-col',
+    'layout:move-pane-left',
+    'layout:move-pane-right',
+    'layout:move-pane-up',
+    'layout:move-pane-down',
+    'layout:decrease-col-width',
+    'layout:increase-col-width',
+    'layout:decrease-pane-height',
+    'layout:increase-pane-height',
+    'layout:toggle-full-width',
+    'layout:float-pane',
+    'layout:cycle-width-presets',
+    'layout:equalize',
+  ])
+
+  const floatingBindings = new Set([
+    'layout:cascade',
+    'layout:tile-windows',
+  ])
+
   return bindings.map(b => ({
     ...b,
-    when: () => (navigationBindings.has(b.id) || canEdit()) && overviewClosed(),
+    when: () => (navigationBindings.has(b.id) || canEdit())
+      && overviewClosed()
+      && (!tilingBindings.has(b.id) || tilingActive())
+      && (!floatingBindings.has(b.id) || !tilingActive()),
   }))
 }
 

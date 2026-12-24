@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
-import TilingLayout from '@/components/tiling'
+import { LayoutHost } from '@/components/layout-host'
 import { TabBar } from '@/components/tab-bar'
 import { StatusBar } from '@/components/status-bar'
 import { cn } from '@/lib/utils'
@@ -41,7 +41,7 @@ export function Index() {
         />
       )}
       <div className="flex-1 min-h-0 pt-2.5">
-        <TilingLayout />
+        <LayoutHost />
       </div>
       {session && !zen && (
         <StatusBar

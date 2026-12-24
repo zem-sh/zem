@@ -1,253 +1,88 @@
 //! Layout engines — server-side authority over how panes are arranged in a tab.
 //!
-//! Each tab selects an engine via `tabs.layout_type` (`tiling` today). Engines
-//! operate on an in-memory [`TabLayout`] (pure, unit-testable) and return a
-//! [`LayoutDiff`] that callers persist in a single transaction and broadcast
-//! as a `layout_changed` event.
-//!
-//! The engine abstraction is deliberate: future layout systems (floating
-//! windows, traditional stacking WM, …) are new engine modules that interpret
-//! the same command surface against their own state.
+//! Each tab selects an engine via `tabs.layout_type`. The host owns pane
+//! identity and host flags (`minimized`). The engine owns an opaque JSON
+//! document stored on the tab. Built-in engines run in-process; addon engines
+//! speak the same contract over the addon protocol.
 
+pub mod floating;
+pub mod host;
 pub mod tiling;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::ToSchema;
 
-use crate::types::{Column, Pane};
+use crate::types::Pane;
 
 /// The tiling engine identifier (the default `tabs.layout_type`).
 pub const LAYOUT_TYPE_TILING: &str = "tiling";
+/// Desktop floating engine: every pane is a window.
+pub const LAYOUT_TYPE_FLOATING: &str = "floating";
 
-/// Whether a tab's `layout_type` has an engine implementation. Today only the
-/// tiling engine exists; new engines (floating, traditional WM) register here
-/// and the layout API dispatches to them via `tab.layout_type`.
-pub fn is_supported(layout_type: &str) -> bool {
-    matches!(layout_type, LAYOUT_TYPE_TILING)
+/// Maximum serialized size of an engine document, in bytes.
+pub const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
+
+/// Whether `layout_type` is a built-in engine.
+pub fn is_builtin(layout_type: &str) -> bool {
+    matches!(layout_type, LAYOUT_TYPE_TILING | LAYOUT_TYPE_FLOATING)
 }
 
-// ─── Per-pane state ────────────────────────────────────────────────────────
-
-/// A floating pane's rectangle, in fractions (0..1) of the tab's layout
-/// viewport. The server has no pixels, so clients multiply by their own.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct FloatRect {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-    /// Stacking order; higher is on top.
-    #[serde(default)]
-    pub z: i32,
-}
-
-/// Where a floating pane came from, so docking it restores its slot.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct DockSlot {
-    pub column_id: i32,
-    pub row_idx: u32,
-    /// Where that column sat and how wide it was. A column collapses when its
-    /// last pane leaves, so these let the pane recreate its column where it
-    /// was instead of landing in whatever column happens to be rightmost.
-    /// Absent on slots written before they were recorded.
-    #[serde(default)]
-    pub column_position: Option<u32>,
-    #[serde(default)]
-    pub column_width: Option<f64>,
-}
-
-/// The typed view of a pane's `layout_state` JSON.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct PaneLayoutState {
-    /// Hidden: out of the layout. A minimized pane is never in a column — it
-    /// left the grid when it was minimized, and `dock` remembers the slot it
-    /// left so restoring puts it back.
+/// Host-owned flags every engine must honor.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct HostPaneFlags {
     #[serde(default)]
     pub minimized: bool,
-    /// Present when the pane is detached from the column grid.
-    #[serde(default)]
-    pub float: Option<FloatRect>,
-    #[serde(default)]
-    pub dock: Option<DockSlot>,
 }
 
-impl PaneLayoutState {
-    /// Read the state out of a pane's JSON. Anything unparseable (a
-    /// hand-edited row, an older shape) degrades to the default rather than
-    /// failing the whole layout mutation.
-    pub fn read(value: &serde_json::Value) -> Self {
+impl HostPaneFlags {
+    pub fn read(value: &Value) -> Self {
         serde_json::from_value(value.clone()).unwrap_or_default()
     }
 
-    pub fn to_json(&self) -> serde_json::Value {
+    pub fn to_json(&self) -> Value {
         serde_json::to_value(self).unwrap_or_else(|_| serde_json::json!({}))
     }
-}
 
-/// Direction for `move` operations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MoveDirection {
-    Left,
-    Right,
-    Up,
-    Down,
-}
-
-impl MoveDirection {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "left" => Some(MoveDirection::Left),
-            "right" => Some(MoveDirection::Right),
-            "up" => Some(MoveDirection::Up),
-            "down" => Some(MoveDirection::Down),
-            _ => None,
-        }
+    pub fn of(pane: &Pane) -> Self {
+        Self::read(&pane.layout_state)
     }
 }
 
-/// Edge of a pane a dragged pane can be dropped onto.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DropZone {
-    Top,
-    Bottom,
-    Left,
-    Right,
+/// Host-readable placement so a client that does not know the engine can
+/// still list panes, park minimized ones, and pick a focus successor.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Presentation {
+    /// Visible panes in engine order.
+    pub order: Vec<i32>,
+    /// Panes the host has minimized, or the engine has otherwise hidden.
+    pub hidden: Vec<i32>,
 }
 
-impl DropZone {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "top" => Some(DropZone::Top),
-            "bottom" => Some(DropZone::Bottom),
-            "left" => Some(DropZone::Left),
-            "right" => Some(DropZone::Right),
-            _ => None,
-        }
-    }
-}
-
-/// Where a dragged pane is dropped: onto a specific row edge of a column.
-#[derive(Debug, Clone, Copy)]
-pub struct DropTarget {
-    pub column_id: i32,
-    pub row_idx: u32,
-    pub zone: DropZone,
-}
-
-/// In-memory layout of a single tab. Columns and panes may carry negative
-/// temporary ids before they are persisted (see `new_id`).
-#[derive(Debug, Clone)]
-pub struct TabLayout {
-    pub tab_id: i32,
-    /// Columns in position order.
-    pub columns: Vec<Column>,
-    /// Panes of the tab.
-    pub panes: Vec<Pane>,
-    pub(crate) next_temp_id: i32,
-}
-
-impl TabLayout {
-    pub fn new(tab_id: i32) -> Self {
-        Self {
-            tab_id,
-            columns: Vec::new(),
-            panes: Vec::new(),
-            next_temp_id: -1,
-        }
-    }
-
-    /// Allocate a temporary negative id for a not-yet-persisted column/pane.
-    pub fn new_id(&mut self) -> i32 {
-        let id = self.next_temp_id;
-        self.next_temp_id -= 1;
-        id
-    }
-
-    pub fn column(&self, id: i32) -> Option<&Column> {
-        self.columns.iter().find(|c| c.id == id)
-    }
-
-    pub fn column_mut(&mut self, id: i32) -> Option<&mut Column> {
-        self.columns.iter_mut().find(|c| c.id == id)
-    }
-
-    pub fn pane(&self, id: i32) -> Option<&Pane> {
-        self.panes.iter().find(|p| p.id == id)
-    }
-
-    pub fn pane_mut(&mut self, id: i32) -> Option<&mut Pane> {
-        self.panes.iter_mut().find(|p| p.id == id)
-    }
-
-    /// Panes of a column, ordered by row index.
-    pub fn panes_in_column(&self, column_id: i32) -> Vec<&Pane> {
-        let mut panes: Vec<&Pane> = self
-            .panes
-            .iter()
-            .filter(|p| p.column_id == Some(column_id))
-            .collect();
-        panes.sort_by_key(|p| p.row_idx);
-        panes
-    }
-
-    pub fn column_position(&self, column_id: i32) -> Option<u32> {
-        self.column(column_id).map(|c| c.position)
-    }
-}
-
-/// What a layout mutation changed. Enough to persist atomically and to emit
-/// change events for the affected panes.
-#[derive(Debug, Default)]
-pub struct LayoutDiff {
-    /// New panes (id <= 0 until persisted).
-    pub panes_to_insert: Vec<Pane>,
-    /// Existing panes whose layout fields (column/row/height/width) changed.
-    pub pane_ids_to_update: Vec<i32>,
-    pub pane_ids_to_delete: Vec<i32>,
-    /// New columns (id <= 0 until persisted).
-    pub columns_to_insert: Vec<Column>,
-    /// Existing columns whose position/width changed.
-    pub column_ids_to_update: Vec<i32>,
-    pub column_ids_to_delete: Vec<i32>,
-}
-
-impl LayoutDiff {
-    pub fn mark_pane_updated(&mut self, id: i32) {
-        if id > 0 && !self.pane_ids_to_update.contains(&id) {
-            self.pane_ids_to_update.push(id);
-        }
-    }
-
-    pub fn mark_column_updated(&mut self, id: i32) {
-        if id > 0 && !self.column_ids_to_update.contains(&id) {
-            self.column_ids_to_update.push(id);
-        }
-    }
-
-    /// Fold another diff into this one — a compound operation (float, then
-    /// minimize) produces several.
-    pub fn merge(&mut self, other: LayoutDiff) {
-        self.panes_to_insert.extend(other.panes_to_insert);
-        for id in other.pane_ids_to_update {
-            self.mark_pane_updated(id);
-        }
-        for id in other.pane_ids_to_delete {
-            if !self.pane_ids_to_delete.contains(&id) {
-                self.pane_ids_to_delete.push(id);
+impl Presentation {
+    pub fn successor(&self, leaving: i32) -> Option<i32> {
+        if let Some(idx) = self.order.iter().position(|id| *id == leaving) {
+            if let Some(next) = self
+                .order
+                .get(idx + 1)
+                .or_else(|| idx.checked_sub(1).and_then(|i| self.order.get(i)))
+            {
+                return Some(*next);
             }
         }
-        self.columns_to_insert.extend(other.columns_to_insert);
-        for id in other.column_ids_to_update {
-            self.mark_column_updated(id);
-        }
-        for id in other.column_ids_to_delete {
-            if !self.column_ids_to_delete.contains(&id) {
-                self.column_ids_to_delete.push(id);
-            }
-        }
+        self.order.iter().copied().find(|id| *id != leaving)
     }
 }
 
-/// Error produced by layout operations (invalid pane/column, boundary move…).
+/// An engine command: `{ op, payload }`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EngineCommand {
+    pub op: String,
+    #[serde(default)]
+    pub payload: Value,
+}
+
+/// Error produced by layout operations.
 #[derive(Debug)]
 pub struct LayoutError(pub String);
 
@@ -260,3 +95,261 @@ impl std::fmt::Display for LayoutError {
 impl std::error::Error for LayoutError {}
 
 pub type LayoutResult<T> = std::result::Result<T, LayoutError>;
+
+/// Collect every integer that looks like a pane id from a document. Used to
+/// validate addon engine output: referenced ids must belong to the tab.
+pub fn pane_ids_in_document(value: &Value) -> Vec<i32> {
+    let mut ids = Vec::new();
+    collect_ids(value, &mut ids, false);
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+fn collect_ids(value: &Value, ids: &mut Vec<i32>, in_pane_slot: bool) {
+    match value {
+        Value::Number(n) => {
+            if in_pane_slot {
+                push_id(n.as_i64(), ids);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_ids(item, ids, in_pane_slot);
+            }
+        }
+        Value::Object(map) => {
+            if in_pane_slot {
+                if let Some(id) = map.get("id").and_then(|v| v.as_i64()) {
+                    push_id(Some(id), ids);
+                }
+            }
+            for (key, child) in map {
+                if matches!(
+                    key.as_str(),
+                    "pane_id" | "paneId" | "focused" | "focused_pane_id"
+                ) {
+                    collect_ids(child, ids, true);
+                } else if key == "panes" || key == "windows" || key == "order" || key == "hidden" {
+                    collect_ids(child, ids, true);
+                } else if key == "detached" {
+                    if let Some(detached) = child.as_object() {
+                        for pane_key in detached.keys() {
+                            if let Ok(id) = pane_key.parse::<i32>() {
+                                push_id(Some(id as i64), ids);
+                            }
+                        }
+                    }
+                    collect_ids(child, ids, false);
+                } else if key != "id" {
+                    collect_ids(child, ids, false);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn push_id(id: Option<i64>, ids: &mut Vec<i32>) {
+    if let Some(id) = id {
+        if id > 0 && id <= i32::MAX as i64 {
+            ids.push(id as i32);
+        }
+    }
+}
+
+/// Validate an engine document against the tab's pane set.
+pub fn validate_document(
+    document: &Value,
+    pane_ids: &[i32],
+    presentation: &Presentation,
+) -> LayoutResult<()> {
+    let encoded = serde_json::to_vec(document)
+        .map_err(|e| LayoutError(format!("layout document is not serializable: {e}")))?;
+    if encoded.len() > MAX_DOCUMENT_BYTES {
+        return Err(LayoutError("layout document is too large".into()));
+    }
+
+    let known: std::collections::HashSet<i32> = pane_ids.iter().copied().collect();
+    for id in pane_ids_in_document(document) {
+        if !known.contains(&id) {
+            return Err(LayoutError(format!(
+                "layout document references unknown pane {id}"
+            )));
+        }
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    for id in presentation.order.iter().chain(presentation.hidden.iter()) {
+        if !known.contains(id) {
+            return Err(LayoutError(format!(
+                "presentation references unknown pane {id}"
+            )));
+        }
+        if !seen.insert(*id) {
+            return Err(LayoutError(format!(
+                "presentation lists pane {id} more than once"
+            )));
+        }
+    }
+    for id in pane_ids {
+        if !seen.contains(id) {
+            return Err(LayoutError(format!("presentation omitted pane {id}")));
+        }
+    }
+    Ok(())
+}
+
+/// Rewrite pane ids inside an engine document after a clone or preset load.
+pub fn remap_pane_ids(value: &Value, map: &std::collections::HashMap<i32, i32>) -> Value {
+    remap_ids(value, map, false)
+}
+
+fn remap_ids(
+    value: &Value,
+    map: &std::collections::HashMap<i32, i32>,
+    in_pane_slot: bool,
+) -> Value {
+    match value {
+        Value::Number(n) if in_pane_slot => {
+            if let Some(id) = n.as_i64() {
+                if let Some(mapped) = map.get(&(id as i32)) {
+                    return Value::from(*mapped);
+                }
+            }
+            value.clone()
+        }
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| remap_ids(item, map, in_pane_slot))
+                .collect(),
+        ),
+        Value::Object(obj) => {
+            let mut next = serde_json::Map::new();
+            for (key, child) in obj {
+                if let Ok(old) = key.parse::<i32>() {
+                    if let Some(mapped) = map.get(&old) {
+                        next.insert(mapped.to_string(), remap_ids(child, map, false));
+                        continue;
+                    }
+                }
+                if in_pane_slot && key == "id" {
+                    next.insert(key.clone(), remap_ids(child, map, true));
+                } else if matches!(
+                    key.as_str(),
+                    "pane_id" | "paneId" | "focused" | "focused_pane_id"
+                ) {
+                    next.insert(key.clone(), remap_ids(child, map, true));
+                } else if key == "panes" || key == "windows" || key == "order" || key == "hidden" {
+                    next.insert(key.clone(), remap_ids(child, map, true));
+                } else {
+                    next.insert(key.clone(), remap_ids(child, map, false));
+                }
+            }
+            Value::Object(next)
+        }
+        _ => value.clone(),
+    }
+}
+
+/// Built-in engine dispatch. Addon engines are handled by [`host`].
+pub fn builtin_init(layout_type: &str, pane_ids: &[i32]) -> LayoutResult<Value> {
+    match layout_type {
+        LAYOUT_TYPE_TILING => tiling::init(pane_ids),
+        LAYOUT_TYPE_FLOATING => floating::init(pane_ids),
+        other => Err(LayoutError(format!("unsupported layout type '{other}'"))),
+    }
+}
+
+pub fn builtin_apply(
+    layout_type: &str,
+    document: &Value,
+    flags: &[(i32, HostPaneFlags)],
+    command: &EngineCommand,
+) -> LayoutResult<Value> {
+    match layout_type {
+        LAYOUT_TYPE_TILING => tiling::apply(document, flags, command),
+        LAYOUT_TYPE_FLOATING => floating::apply(document, flags, command),
+        other => Err(LayoutError(format!("unsupported layout type '{other}'"))),
+    }
+}
+
+pub fn builtin_place(
+    layout_type: &str,
+    document: &Value,
+    pane_id: i32,
+    hint: &Value,
+) -> LayoutResult<Value> {
+    match layout_type {
+        LAYOUT_TYPE_TILING => tiling::place(document, pane_id, hint),
+        LAYOUT_TYPE_FLOATING => floating::place(document, pane_id, hint),
+        other => Err(LayoutError(format!("unsupported layout type '{other}'"))),
+    }
+}
+
+pub fn builtin_remove(layout_type: &str, document: &Value, pane_id: i32) -> LayoutResult<Value> {
+    match layout_type {
+        LAYOUT_TYPE_TILING => tiling::remove(document, pane_id),
+        LAYOUT_TYPE_FLOATING => floating::remove(document, pane_id),
+        other => Err(LayoutError(format!("unsupported layout type '{other}'"))),
+    }
+}
+
+pub fn builtin_present(
+    layout_type: &str,
+    document: &Value,
+    flags: &[(i32, HostPaneFlags)],
+) -> LayoutResult<Presentation> {
+    match layout_type {
+        LAYOUT_TYPE_TILING => tiling::present(document, flags),
+        LAYOUT_TYPE_FLOATING => floating::present(document, flags),
+        other => Err(LayoutError(format!("unsupported layout type '{other}'"))),
+    }
+}
+
+pub fn empty_document(layout_type: &str) -> Value {
+    builtin_init(layout_type, &[]).unwrap_or_else(|_| serde_json::json!({}))
+}
+
+pub use host::fallback_present;
+
+// Re-exports used by the tiling engine's in-memory working state.
+pub use tiling::{
+    DockSlot, DropTarget, DropZone, FloatRect, LayoutDiff, MoveDirection, PaneLayoutState,
+    TabLayout,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn tiling_column_ids_are_not_pane_ids() {
+        let document = json!({
+            "columns": [{ "id": 1, "width": 0.5, "panes": [{ "id": 67, "height": 1.0 }] }],
+            "detached": { "68": { "float": { "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.4, "z": 1 } } },
+            "next_column_id": 2
+        });
+        assert_eq!(pane_ids_in_document(&document), vec![67, 68]);
+        let presentation = Presentation {
+            order: vec![67],
+            hidden: vec![68],
+        };
+        validate_document(&document, &[67, 68], &presentation).unwrap();
+    }
+
+    #[test]
+    fn remap_rewrites_pane_ids_and_keeps_column_ids() {
+        let document = json!({
+            "columns": [{ "id": 1, "width": 0.5, "panes": [{ "id": 10, "height": 1.0 }] }],
+            "detached": {}
+        });
+        let mut map = std::collections::HashMap::new();
+        map.insert(10, 20);
+        let remapped = remap_pane_ids(&document, &map);
+        assert_eq!(remapped["columns"][0]["id"], 1);
+        assert_eq!(remapped["columns"][0]["panes"][0]["id"], 20);
+    }
+}

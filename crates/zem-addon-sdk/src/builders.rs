@@ -71,6 +71,97 @@ pub(crate) type SubscribeOutput = Arc<
         + Sync,
 >;
 
+pub(crate) type LayoutHandler = Arc<
+    dyn Fn(&serde_json::Value, &AddonContext) -> BoxFuture<Result<serde_json::Value, AddonError>>
+        + Send
+        + Sync,
+>;
+
+/// A layout engine contributed by an addon. The host owns pane ids and
+/// persistence; the engine owns the tab document.
+#[derive(Clone)]
+pub struct Layout {
+    pub name: String,
+    pub title: String,
+    pub(crate) on_init: Option<LayoutHandler>,
+    pub(crate) on_apply: Option<LayoutHandler>,
+    pub(crate) on_place: Option<LayoutHandler>,
+    pub(crate) on_remove: Option<LayoutHandler>,
+    pub(crate) on_present: Option<LayoutHandler>,
+}
+
+impl Layout {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            title: String::new(),
+            on_init: None,
+            on_apply: None,
+            on_place: None,
+            on_remove: None,
+            on_present: None,
+        }
+    }
+
+    pub fn title(mut self, title: &str) -> Self {
+        self.title = title.to_string();
+        self
+    }
+
+    fn handler<F, Fut>(f: F) -> LayoutHandler
+    where
+        F: Fn(&serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        Arc::new(move |params, ctx| Box::pin(f(params, ctx)))
+    }
+
+    pub fn on_init<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(&serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.on_init = Some(Self::handler(f));
+        self
+    }
+
+    pub fn on_apply<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(&serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.on_apply = Some(Self::handler(f));
+        self
+    }
+
+    pub fn on_place<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(&serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.on_place = Some(Self::handler(f));
+        self
+    }
+
+    pub fn on_remove<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(&serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.on_remove = Some(Self::handler(f));
+        self
+    }
+
+    pub fn on_present<F, Fut>(mut self, f: F) -> Self
+    where
+        F: Fn(&serde_json::Value, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.on_present = Some(Self::handler(f));
+        self
+    }
+}
+
 // ---------------------------------------------------------------------------
 // OperationKind distinguishes read-only queries from mutating mutations.
 // ---------------------------------------------------------------------------
@@ -569,6 +660,7 @@ pub struct Addon {
     pub platforms: Vec<String>,
     pub required_zem_capabilities: Vec<String>,
     pub panes: Vec<Pane>,
+    pub layouts: Vec<Layout>,
     pub collections: Vec<AddonCollection>,
     pub app_events: Vec<Event>,
     pub actions: Vec<Action>,
@@ -596,6 +688,7 @@ impl Addon {
             platforms: vec!["macos".into(), "linux".into()],
             required_zem_capabilities: Vec::new(),
             panes: Vec::new(),
+            layouts: Vec::new(),
             collections: Vec::new(),
             app_events: Vec::new(),
             actions: Vec::new(),
@@ -652,6 +745,12 @@ impl Addon {
     }
     pub fn pane(mut self, pane: Pane) -> Self {
         self.panes.push(pane);
+        self
+    }
+
+    /// Declare a layout engine. The host addresses it as `<addon id>:<name>`.
+    pub fn layout(mut self, layout: Layout) -> Self {
+        self.layouts.push(layout);
         self
     }
 

@@ -96,6 +96,22 @@ impl AddonPane {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct AddonLayout {
+    /// Layout name, unique within its addon. The engine id is
+    /// `<addon id>:<name>`, e.g. `com.example.wm:i3`.
+    pub name: String,
+    #[serde(default)]
+    pub title: String,
+}
+
+impl AddonLayout {
+    pub fn id(&self, addon_id: &str) -> String {
+        crate::types::pane_id(addon_id, &self.name)
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AddonCollection {
     pub id: String,
     #[serde(default)]
@@ -196,6 +212,8 @@ pub struct AddonManifest {
     pub required_zem_capabilities: Vec<String>,
     #[serde(default)]
     pub pane: Vec<AddonPane>,
+    #[serde(default)]
+    pub layout: Vec<AddonLayout>,
     #[serde(default)]
     pub collection: Vec<AddonCollection>,
     #[serde(default)]

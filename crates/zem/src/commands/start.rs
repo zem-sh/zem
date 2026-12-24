@@ -3,18 +3,18 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::reload::Layer as ReloadLayer;
 use tracing_subscriber::util::SubscriberInitExt;
+use tracing_subscriber::EnvFilter;
 
 use crate::addon_manager::AddonManager;
 use crate::api;
-use crate::api::AppContext;
 use crate::api::addon_db::{self, AddonDbServiceImpl};
-use crate::api::context::{LogRecord, MAX_CONCURRENT_TASKS, PresenceRegistry};
+use crate::api::context::{LogRecord, PresenceRegistry, MAX_CONCURRENT_TASKS};
 use crate::api::log_layer::BroadcastLayer;
-use crate::constant::paths::{DATABASE_FILE, get_admin_socket_path, get_log_file, get_pid_file};
+use crate::api::AppContext;
+use crate::constant::paths::{get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE};
 use crate::db::open_database;
 use crate::registry::Registry;
 use crate::task_runner::TaskRunner;
@@ -313,8 +313,8 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         let ctx = ctx.clone();
         tokio::spawn(async move {
             let status = crate::remote::detect().await;
-            let published = status.connected
-                && crate::remote::serving_port(ctx.access.bind_port()).await;
+            let published =
+                status.connected && crate::remote::serving_port(ctx.access.bind_port()).await;
             let dns_name = status.dns_name.clone().filter(|_| published);
             *ctx.tailscale.write().await = crate::remote::TailscaleStatus {
                 serve_url: dns_name.as_ref().map(|d| format!("https://{d}")),

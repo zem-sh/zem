@@ -157,7 +157,10 @@ mod tests {
     async fn environment_falls_back_to_development_without_active_env() {
         let db = test_db().await;
         let session = seed_session(&db).await;
-        let name = db.resolve_environment_for_session(session.id).await.unwrap();
+        let name = db
+            .resolve_environment_for_session(session.id)
+            .await
+            .unwrap();
         assert_eq!(name, "development");
     }
 
@@ -169,7 +172,10 @@ mod tests {
         let mut session = session.clone();
         session.active_environment_id = Some(env.id);
         db.upsert_session(&mut session).await.unwrap();
-        let name = db.resolve_environment_for_session(session.id).await.unwrap();
+        let name = db
+            .resolve_environment_for_session(session.id)
+            .await
+            .unwrap();
         assert_eq!(name, "staging");
     }
 
@@ -182,7 +188,10 @@ mod tests {
         session.active_environment_id = Some(env.id);
         db.upsert_session(&mut session).await.unwrap();
         db.delete_environment(env.id).await.unwrap();
-        let name = db.resolve_environment_for_session(session.id).await.unwrap();
+        let name = db
+            .resolve_environment_for_session(session.id)
+            .await
+            .unwrap();
         assert_eq!(name, "development");
     }
 
@@ -196,7 +205,10 @@ mod tests {
         db.set_variable(session.id, "staging", "A", "staging-a")
             .await
             .unwrap();
-        let dev = db.resolve_variable(session.id, "development").await.unwrap();
+        let dev = db
+            .resolve_variable(session.id, "development")
+            .await
+            .unwrap();
         assert_eq!(dev.get("A").unwrap(), "dev-a");
         let staging = db.resolve_variable(session.id, "staging").await.unwrap();
         assert_eq!(staging.get("A").unwrap(), "staging-a");

@@ -111,6 +111,7 @@ pub(crate) struct JsonServer {
     pub pane_lifecycle: HashMap<String, PaneLifecycle>,
     pub pane_collections: HashMap<String, String>,
     pub app_events: HashMap<String, AppEventHandler>,
+    pub layouts: HashMap<String, crate::builders::Layout>,
     pub ctx: AddonContext,
     pub panes: Arc<Mutex<HashMap<i32, String>>>,
     pub log_level_handle: tracing_subscriber::reload::Handle<
@@ -132,6 +133,9 @@ impl JsonServer {
             "on_destroy" => self.handle_on_destroy(&params).await,
             "on_resize" => self.handle_on_resize(&params).await,
             "on_app_event" => self.handle_on_app_event(&params).await,
+            "layout_init" | "layout_apply" | "layout_place" | "layout_remove" | "layout_present" => {
+                self.handle_layout(method, &params).await
+            }
             "execute_pane_operation" => self.handle_execute_pane_operation(&params).await,
             "execute_action" => self.handle_execute_action(&params).await,
             "write_input" => self.handle_write_input(&params).await,
@@ -251,6 +255,29 @@ impl JsonServer {
         }
 
         Ok(serde_json::Value::Null)
+    }
+
+    async fn handle_layout(
+        &self,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        let name = json_str(params, "layout");
+        let layout = self.layouts.get(&name).ok_or_else(|| {
+            AddonError::not_supported(format!("layout engine '{name}' is not registered"))
+        })?;
+        let handler = match method {
+            "layout_init" => layout.on_init.clone(),
+            "layout_apply" => layout.on_apply.clone(),
+            "layout_place" => layout.on_place.clone(),
+            "layout_remove" => layout.on_remove.clone(),
+            "layout_present" => layout.on_present.clone(),
+            _ => None,
+        };
+        let handler = handler.ok_or_else(|| {
+            AddonError::not_supported(format!("{method} is not implemented for layout '{name}'"))
+        })?;
+        catch_panic(handler(params, &self.ctx)).await
     }
 
     async fn handle_execute_pane_operation(

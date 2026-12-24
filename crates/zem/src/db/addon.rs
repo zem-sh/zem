@@ -150,6 +150,11 @@ mod tests {
         db
     }
 
+    async fn insert_test_pane(db: &Database, tab_id: i32, kind: &str, name: &str) -> i32 {
+        let pane = crate::Pane::new(tab_id, kind.into(), name.into());
+        db.upsert_pane(&pane).await.unwrap().id
+    }
+
     /// Seed a user → session → tab and return the tab id.
     async fn seed_tab(db: &Database) -> (i32, i32) {
         let user = db.add_user("addon-test", UserRole::User).await.unwrap();
@@ -184,7 +189,11 @@ mod tests {
         db.upsert_addon_collection("sh.zem.base", "Explorer", "Explorer", false)
             .await
             .unwrap();
-        let col = db.get_collection("sh.zem.base:Explorer").await.unwrap().unwrap();
+        let col = db
+            .get_collection("sh.zem.base:Explorer")
+            .await
+            .unwrap()
+            .unwrap();
         assert!(!col.enabled);
 
         // A user toggling it on must survive later manifest syncs.
@@ -194,7 +203,11 @@ mod tests {
         db.upsert_addon_collection("sh.zem.base", "Explorer", "Explorer", false)
             .await
             .unwrap();
-        let col = db.get_collection("sh.zem.base:Explorer").await.unwrap().unwrap();
+        let col = db
+            .get_collection("sh.zem.base:Explorer")
+            .await
+            .unwrap()
+            .unwrap();
         assert!(col.enabled);
     }
 
@@ -203,7 +216,9 @@ mod tests {
         let db = test_db().await;
         let (tab_id, _session_id) = seed_tab(&db).await;
 
-        db.install_addon(&sample_entry("com.example.demo")).await.unwrap();
+        db.install_addon(&sample_entry("com.example.demo"))
+            .await
+            .unwrap();
 
         // Addon-managed collections (one declared via [[collection]], one via
         // a pane default) plus a user collection that must survive.
@@ -230,12 +245,7 @@ mod tests {
 
         // Create a pane with the addon's collection as its legacy default and
         // an explicit pane_collections membership row.
-        let mut layout = crate::layout::TabLayout::new(tab_id);
-        let (diff, temp_id) =
-            crate::layout::tiling::new_pane(&mut layout, "demo", "a", None, serde_json::json!({}), None)
-                .unwrap();
-        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
-        let pane_id = *map.get(&temp_id).unwrap();
+        let pane_id = insert_test_pane(&db, tab_id, "demo", "a").await;
         db.set_pane_collection_membership(pane_id, "com.example.demo:Demo", true)
             .await
             .unwrap();
@@ -249,9 +259,22 @@ mod tests {
             .unwrap();
 
         // Sanity: everything is present before uninstall.
-        assert!(db.get_collection("com.example.demo:Demo").await.unwrap().is_some());
-        assert_eq!(db.list_collection_rules("com.example.demo:Demo").await.unwrap().len(), 1);
-        assert_eq!(db.get_pane_collections(pane_id).await.unwrap(), vec!["com.example.demo:Demo"]);
+        assert!(db
+            .get_collection("com.example.demo:Demo")
+            .await
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            db.list_collection_rules("com.example.demo:Demo")
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            db.get_pane_collections(pane_id).await.unwrap(),
+            vec!["com.example.demo:Demo"]
+        );
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert_eq!(pane.collection.as_deref(), Some("Demo"));
 
@@ -259,11 +282,27 @@ mod tests {
         // legacy pane default is cleared, the user collection stays.
         db.uninstall_addon("com.example.demo").await.unwrap();
 
-        assert!(db.get_installed_addon("com.example.demo").await.unwrap().is_none());
-        assert!(db.get_collection("com.example.demo:Demo").await.unwrap().is_none());
-        assert!(db.get_collection("com.example.demo:agent").await.unwrap().is_none());
+        assert!(db
+            .get_installed_addon("com.example.demo")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(db
+            .get_collection("com.example.demo:Demo")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(db
+            .get_collection("com.example.demo:agent")
+            .await
+            .unwrap()
+            .is_none());
         assert!(db.get_collection(&user_col.id).await.unwrap().is_some());
-        assert!(db.list_collection_rules("com.example.demo:Demo").await.unwrap().is_empty());
+        assert!(db
+            .list_collection_rules("com.example.demo:Demo")
+            .await
+            .unwrap()
+            .is_empty());
         assert!(db.get_pane_collections(pane_id).await.unwrap().is_empty());
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert!(pane.collection.is_none());
@@ -274,8 +313,12 @@ mod tests {
         let db = test_db().await;
         let (tab_id, _) = seed_tab(&db).await;
 
-        db.install_addon(&sample_entry("com.example.alpha")).await.unwrap();
-        db.install_addon(&sample_entry("com.example.beta")).await.unwrap();
+        db.install_addon(&sample_entry("com.example.alpha"))
+            .await
+            .unwrap();
+        db.install_addon(&sample_entry("com.example.beta"))
+            .await
+            .unwrap();
         db.upsert_addon_collection("com.example.alpha", "Shared", "Alpha Shared", true)
             .await
             .unwrap();
@@ -284,12 +327,7 @@ mod tests {
             .unwrap();
 
         // A pane whose legacy default references the shared source id.
-        let mut layout = crate::layout::TabLayout::new(tab_id);
-        let (diff, temp_id) =
-            crate::layout::tiling::new_pane(&mut layout, "alpha", "a", None, serde_json::json!({}), None)
-                .unwrap();
-        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
-        let pane_id = *map.get(&temp_id).unwrap();
+        let pane_id = insert_test_pane(&db, tab_id, "alpha", "a").await;
         sqlx::query("UPDATE panes SET collection = 'Shared' WHERE id = ?1")
             .bind(pane_id)
             .execute(db.pool())
@@ -301,8 +339,16 @@ mod tests {
         // still declares the source.
         db.uninstall_addon("com.example.alpha").await.unwrap();
 
-        assert!(db.get_collection("com.example.alpha:Shared").await.unwrap().is_none());
-        assert!(db.get_collection("com.example.beta:Shared").await.unwrap().is_some());
+        assert!(db
+            .get_collection("com.example.alpha:Shared")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(db
+            .get_collection("com.example.beta:Shared")
+            .await
+            .unwrap()
+            .is_some());
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert_eq!(pane.collection.as_deref(), Some("Shared"));
     }
@@ -315,8 +361,12 @@ mod tests {
         // Two addons installed; only one remains on disk (simulated by the
         // active set passed to the prune — as when the folder was deleted
         // directly from the addons dir, bypassing uninstall).
-        db.install_addon(&sample_entry("com.example.gone")).await.unwrap();
-        db.install_addon(&sample_entry("com.example.here")).await.unwrap();
+        db.install_addon(&sample_entry("com.example.gone"))
+            .await
+            .unwrap();
+        db.install_addon(&sample_entry("com.example.here"))
+            .await
+            .unwrap();
         db.upsert_addon_collection("com.example.gone", "Gone", "Gone Col", true)
             .await
             .unwrap();
@@ -336,12 +386,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let mut layout = crate::layout::TabLayout::new(tab_id);
-        let (diff, temp_id) =
-            crate::layout::tiling::new_pane(&mut layout, "gone", "a", None, serde_json::json!({}), None)
-                .unwrap();
-        let map = db.save_tab_layout(&mut layout, &diff).await.unwrap();
-        let pane_id = *map.get(&temp_id).unwrap();
+        let pane_id = insert_test_pane(&db, tab_id, "gone", "a").await;
         db.set_pane_collection_membership(pane_id, "com.example.gone:Gone", true)
             .await
             .unwrap();
@@ -363,9 +408,21 @@ mod tests {
         // Gone addon's collection + dependents are removed; the surviving
         // addon's and the user's collections stay; the legacy pane default
         // is cleared; the seeded core collection is untouched.
-        assert!(db.get_collection("com.example.gone:Gone").await.unwrap().is_none());
-        assert!(db.get_collection("com.example.here:Here").await.unwrap().is_some());
-        assert!(db.get_collection("sh.zem.base:agent").await.unwrap().is_some());
+        assert!(db
+            .get_collection("com.example.gone:Gone")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(db
+            .get_collection("com.example.here:Here")
+            .await
+            .unwrap()
+            .is_some());
+        assert!(db
+            .get_collection("sh.zem.base:agent")
+            .await
+            .unwrap()
+            .is_some());
         assert_eq!(
             db.list_collection_rules("sh.zem.base:agent")
                 .await
@@ -374,14 +431,22 @@ mod tests {
             1
         );
         assert!(db.get_collection(&user_col.id).await.unwrap().is_some());
-        assert!(db.list_collection_rules("com.example.gone:Gone").await.unwrap().is_empty());
+        assert!(db
+            .list_collection_rules("com.example.gone:Gone")
+            .await
+            .unwrap()
+            .is_empty());
         assert!(db.get_pane_collections(pane_id).await.unwrap().is_empty());
         let pane = db.get_pane(pane_id).await.unwrap().unwrap();
         assert!(pane.collection.is_none());
 
         // The registry row remains (folder deletion bypassed uninstall) — the
         // prune only handles collections.
-        assert!(db.get_installed_addon("com.example.gone").await.unwrap().is_some());
+        assert!(db
+            .get_installed_addon("com.example.gone")
+            .await
+            .unwrap()
+            .is_some());
 
         // Idempotent: a second prune removes nothing new.
         let pruned = db.prune_stale_addon_collections(&active).await.unwrap();

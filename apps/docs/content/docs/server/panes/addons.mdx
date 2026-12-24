@@ -82,6 +82,7 @@ label = "Backlog"
 | Block | Fields |
 | --- | --- |
 | `[[pane]]` | `name` (required), `icon`, `collection`, then `[[pane.query]]` / `[[pane.mutation]]` with `name` (required), `description`, `title`, `icon` |
+| `[[layout]]` | `name` (required), `title` — layout engine addressed as `<addon id>:<name>` |
 | `[[collection]]` | `id` (required), `name`, `default_enabled` (default `true`, applied only when first registered) |
 | `[[event]]` | `type` (required) — an app event such as `cwd_changed`, `file_changed`, `pane_*`, `session_*`, `server_started`/`server_stopped`, `settings_changed` |
 | `[[action]]` | `id` (required), `title`, `icon`, `description`, `location`, `executable`, `requires_write` (default `true`) |
@@ -96,7 +97,7 @@ action is a static `view` the client renders from the action's stored elements.
 ### Compatibility
 
 `min_zem_version` is checked against the running server's version, `min_zem_protocol_version`
-against the protocol constant (currently `1`), and `platforms` against `std::env::consts::OS`
+against the protocol constant (currently `3`), and `platforms` against `std::env::consts::OS`
 (`macos`, `linux`, …). Any mismatch refuses the install with an explanatory error. The only
 capability Zem currently offers is `notification.unfocused`; declare it to be allowed to send
 notifications that only fire when the user is away from the pane.
@@ -190,6 +191,10 @@ style = "./pane.css"
 `com.example.kanban:board` lines up on both sides. `entry` is an ES module; `style` is an optional
 stylesheet. Both resolve relative to the manifest, and one bundle can render several kinds by
 repeating `[[pane]]`.
+
+A layout extension also declares `[[layout]]` with `name` (and optional `title` / `entry`). The
+bundle registers a renderer with `layoutRegistry.register("<extension id>:<name>", Renderer)`.
+The renderer draws the tab `document`, hit-tests, and issues engine commands.
 
 Bundles load from `~/.zem/extensions/<id>/`; the client externalises React and the UI packages
 (`shared-runtime.json`) so a pane shares the app's React instance instead of loading a second copy.

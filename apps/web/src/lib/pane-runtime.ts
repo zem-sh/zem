@@ -189,6 +189,18 @@ export async function loadPaneExtensions(): Promise<boolean> {
   return coreLoaded
 }
 
+/** Load client bundles that render addon layout engines (`com.example.wm:i3`). */
+export async function loadLayoutExtensions(engineIds: string[]): Promise<void> {
+  const needed = new Set<string>()
+  for (const engineId of engineIds) {
+    const separator = engineId.lastIndexOf(':')
+    if (separator > 0) needed.add(engineId.slice(0, separator))
+  }
+  for (const extensionId of [...needed].sort()) {
+    await loadExtension(extensionId)
+  }
+}
+
 async function loadExtension(extensionId: string): Promise<boolean> {
   const cached = modulesByExtension.get(extensionId)
   if (cached) {

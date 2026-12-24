@@ -76,10 +76,12 @@ function draggedRect(drag: FloatDrag, dx: number, dy: number): FloatRect {
  * pane is docked or floating, so the tile — and whatever the pane is showing
  * inside it — survives the toggle. `rect` is server-owned (fractions of the
  * tab viewport), so the drag and resize only preview locally and commit one
- * rectangle on release. The grip in the header still starts the tiling drag,
- * which docks the pane where it is dropped.
+ * rectangle on release. Docked tiling panes keep a header grip for reorder;
+ * floating windows move by the title bar.
  *
  * Pass `null` for a docked tile: the hook then reports nothing to attach.
+ * On a tiling tab the header grip is left alone so a floated pane can be
+ * dragged back onto a column or row.
  */
 export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = false) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -89,20 +91,30 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
 
   useEffect(() => {
     if (!dragging) return
+    let frame = 0
+
+    const flush = () => {
+      frame = 0
+      const next = latestRef.current
+      if (next) useLayoutStore.getState().applyFloatRect(paneId, next)
+    }
 
     const onMove = (e: PointerEvent) => {
       const drag = dragRef.current
       if (!drag) return
-      const next = draggedRect(
+      latestRef.current = draggedRect(
         drag,
         (e.clientX - drag.startX) / drag.width,
         (e.clientY - drag.startY) / drag.height,
       )
-      latestRef.current = next
-      useLayoutStore.getState().applyFloatRect(paneId, next)
+      if (!frame) frame = requestAnimationFrame(flush)
     }
 
     const onUp = () => {
+      if (frame) {
+        cancelAnimationFrame(frame)
+        flush()
+      }
       const final = latestRef.current
       dragRef.current = null
       latestRef.current = null
@@ -119,6 +131,7 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     return () => {
+      if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
@@ -133,20 +146,24 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
     const wrapper = rootRef.current
     // The box the rectangle is a fraction of — the tile's own percentages
     // resolve against it, so pixel deltas have to be measured against it too.
-    const container = wrapper?.offsetParent as HTMLElement | null
+    // Floats live in the tab overlay, or on mobile in the tab itself.
+    const container = wrapper?.closest<HTMLElement>('[data-tiling-float-layer]')
+      ?? wrapper?.closest<HTMLElement>('[data-tiling-scroll-container]')
+      ?? (wrapper?.offsetParent as HTMLElement | null)
     if (!wrapper || !container) return
     const width = container.clientWidth
     const height = container.clientHeight
     if (!width || !height) return
 
-    // The edges and corners resize; the title bar moves. Buttons and the grip
-    // keep their own behaviour (the grip starts the tiling drag, which docks
-    // this pane wherever it is dropped).
+    // The edges and corners resize; the title bar moves. Buttons keep their
+    // own behaviour. The tiling drag handle docks a floated pane back into
+    // the grid, so it must not start a window move.
     const target = e.target as HTMLElement
     const edge = target.closest('[data-float-resize]')?.getAttribute('data-float-resize')
     const mode: DragMode | null = edge
       ? (edge as ResizeEdge)
-      : !target.closest('button, [data-drag-handle]') &&
+      : !target.closest('button') &&
+          !target.closest('[data-drag-handle]') &&
           e.clientY - wrapper.getBoundingClientRect().top <= TITLE_BAR_HEIGHT
         ? 'move'
         : null
@@ -163,6 +180,7 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
     latestRef.current = rect
     setDragging(true)
     useLayoutStore.getState().beginFloatDrag(paneId)
+    useLayoutStore.getState().focusPaneById(paneId)
     useLayoutStore.getState().raisePane(paneId)
   }
 

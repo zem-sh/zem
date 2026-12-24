@@ -7,13 +7,16 @@ import { useShallow } from 'zustand/react/shallow'
 import { useRegisteredPanes } from '@zem-sh/pane'
 import { useSidebar } from '@/components/sidebar'
 import { useDialogStore } from '@/store/dialog-store'
-import { useLayoutStore, getActivePanes } from '@/store/layout-store'
+import { useLayoutStore, getActivePanes, getActiveTab } from '@/store/layout-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import {
   createSession,
   deletePane,
+  deletePanes,
   deleteSession,
+  runLayoutOp,
+  setPanesMinimized,
   movePaneToTab,
   updatePane,
   updateSession,
@@ -219,6 +222,10 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
       })
     }
 
+    const focusedSession = sessions[focusedWs]
+    const tiling = ((focusedSession ? getActiveTab(focusedSession)?.layoutType : undefined) ?? 'tiling') === 'tiling'
+
+    if (tiling) {
     for (const pane of registeredPanes) {
       const t = pane.title.toLowerCase()
       items.push({
@@ -250,6 +257,7 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
         },
       })
     }
+    }
 
     for (const pane of registeredPanes.filter((p) => p.launchSchema)) {
       const t = pane.title.toLowerCase()
@@ -265,21 +273,138 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
       })
     }
 
-    items.push(
-      {
-        id: 'float-pane',
-        title: 'Float pane',
-        description: 'Detach the focused pane from the grid into a floating window',
-        keywords: ['float pane', 'floating', 'detach pane', 'pop out pane', 'undock pane'],
-        icon: glyph(AppWindowIcon),
-        shortcut: deps.shortcut('layout:float-pane'),
-        run: () => {
-          const state = useLayoutStore.getState()
-          const session = state.sessions[state.focusedWs]
-          const pane = session ? getActivePanes(session).find((p) => p.id === state.focusedPaneId) : undefined
-          if (pane) void state.setPaneState(pane.id, { floating: !pane.layoutState?.float })
+    if (!tiling) {
+      const tabId = focusedSession?.focusedTabId ?? focusedSession?.tabs[0]?.id
+      items.push(
+        {
+          id: 'cascade-windows',
+          title: 'Cascade windows',
+          description: 'Stack floating windows in a cascade',
+          keywords: ['cascade', 'stack windows', 'arrange windows'],
+          icon: glyph(AppWindowIcon),
+          run: () => { if (tabId) void runLayoutOp(tabId, 'cascade') },
         },
-      },
+        {
+          id: 'tile-windows',
+          title: 'Tile windows',
+          description: 'Arrange floating windows in a grid',
+          keywords: ['tile windows', 'grid windows', 'arrange windows'],
+          icon: glyph(LayoutGridIcon),
+          run: () => { if (tabId) void runLayoutOp(tabId, 'tile') },
+        },
+      )
+    }
+
+    if (tiling) {
+      items.push(
+        {
+          id: 'float-pane',
+          title: 'Float pane',
+          description: 'Detach the focused pane from the grid into a floating window',
+          keywords: ['float pane', 'floating', 'detach pane', 'pop out pane', 'undock pane'],
+          icon: glyph(AppWindowIcon),
+          shortcut: deps.shortcut('layout:float-pane'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const pane = session ? getActivePanes(session).find((p) => p.id === state.focusedPaneId) : undefined
+            if (pane) void state.setPaneState(pane.id, { floating: !pane.layoutState?.float })
+          },
+        },
+        {
+          id: 'split-down',
+          title: 'Split pane down',
+          description: 'Split focused pane horizontally',
+          keywords: ['split pane', 'split down', 'split terminal', 'horizontal split'],
+          icon: glyph(SquareSplitHorizontalIcon),
+          shortcut: deps.shortcut('layout:split-down'),
+          run: () => {
+            window.dispatchEvent(new CustomEvent('pane:split-down', { detail: {} }))
+          },
+        },
+        {
+          id: 'close-column',
+          title: 'Delete column',
+          description: 'Delete the focused column and all its panes',
+          keywords: ['close column', 'remove column', 'delete column', 'close session tab'],
+          icon: glyph(ArrowUpFromLineIcon),
+          shortcut: deps.shortcut('layout:close-column'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            if (!session) return
+            const pane = getActivePanes(session).find((p) => p.id === state.focusedPaneId)
+            if (!pane) return
+            const colPanes = getActivePanes(session).filter((p) => p.columnId === pane.columnId)
+            const tabId = session.focusedTabId ?? session.tabs[0]?.id
+            if (tabId) void deletePanes(tabId, colPanes.map(p => p.id))
+          },
+        },
+        {
+          id: 'equalize-layout',
+          title: 'Equalize layout',
+          description: 'Give every column the same width and every pane the same height',
+          keywords: ['equalize', 'balance', 'even columns', 'even panes'],
+          icon: glyph(LayoutGridIcon),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const tabId = session?.focusedTabId ?? session?.tabs[0]?.id
+            if (tabId) void runLayoutOp(tabId, 'equalize')
+          },
+        },
+        {
+          id: 'move-pane-up',
+          title: 'Move pane up',
+          description: 'Move focused pane up in the tile',
+          keywords: ['move pane up', 'pane up', 'reorder pane'],
+          icon: glyph(ArrowUp01Icon),
+          shortcut: deps.shortcut('layout:move-pane-up'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            if (state.focusedPaneId) state.movePaneUp(state.focusedWs, state.focusedPaneId)
+          },
+        },
+        {
+          id: 'move-pane-down',
+          title: 'Move pane down',
+          description: 'Move focused pane down in the tile',
+          keywords: ['move pane down', 'pane down', 'reorder pane'],
+          icon: glyph(ArrowDown01Icon),
+          shortcut: deps.shortcut('layout:move-pane-down'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            if (state.focusedPaneId) state.movePaneDown(state.focusedWs, state.focusedPaneId)
+          },
+        },
+        {
+          id: 'move-pane-left',
+          title: 'Move pane left',
+          description: 'Move focused pane to the left tile',
+          keywords: ['move pane left', 'pane left', 'reorder pane'],
+          icon: glyph(ArrowLeft01Icon),
+          shortcut: deps.shortcut('layout:move-pane-left'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            if (state.focusedPaneId) state.movePaneLeft(state.focusedWs, state.focusedPaneId)
+          },
+        },
+        {
+          id: 'move-pane-right',
+          title: 'Move pane right',
+          description: 'Move focused pane to the right tile',
+          keywords: ['move pane right', 'pane right', 'reorder pane'],
+          icon: glyph(ArrowRight01Icon),
+          shortcut: deps.shortcut('layout:move-pane-right'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            if (state.focusedPaneId) state.movePaneRight(state.focusedWs, state.focusedPaneId)
+          },
+        },
+      )
+    }
+
+    items.push(
       {
         id: 'minimize-pane',
         title: 'Minimize pane',
@@ -295,14 +420,18 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
         },
       },
       {
-        id: 'split-down',
-        title: 'Split pane down',
-        description: 'Split focused pane horizontally',
-        keywords: ['split pane', 'split down', 'split terminal', 'horizontal split'],
-        icon: glyph(SquareSplitHorizontalIcon),
-        shortcut: deps.shortcut('layout:split-down'),
+        id: 'minimize-all-panes',
+        title: 'Minimize all panes',
+        description: 'Park every visible pane in the tab bar',
+        keywords: ['minimize all', 'park all panes', 'hide all panes'],
+        icon: glyph(MinusSignIcon),
         run: () => {
-          window.dispatchEvent(new CustomEvent('pane:split-down', { detail: {} }))
+          const state = useLayoutStore.getState()
+          const session = state.sessions[state.focusedWs]
+          const tab = session ? getActiveTab(session) : undefined
+          if (!tab) return
+          const ids = tab.panes.filter(p => !p.layoutState?.minimized).map(p => p.id)
+          void setPanesMinimized(tab.id, ids, true)
         },
       },
       {
@@ -315,71 +444,6 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
         run: () => {
           const state = useLayoutStore.getState()
           if (state.focusedPaneId) deletePane(state.focusedPaneId).catch(() => {})
-        },
-      },
-      {
-        id: 'close-column',
-        title: 'Delete column',
-        description: 'Delete the focused column and all its panes',
-        keywords: ['close column', 'remove column', 'delete column', 'close session tab'],
-        icon: glyph(ArrowUpFromLineIcon),
-        shortcut: deps.shortcut('layout:close-column'),
-        run: () => {
-          const state = useLayoutStore.getState()
-          const session = state.sessions[state.focusedWs]
-          if (!session) return
-          const pane = getActivePanes(session).find((p) => p.id === state.focusedPaneId)
-          if (!pane) return
-          const colPanes = getActivePanes(session).filter((p) => p.columnId === pane.columnId)
-          for (const p of colPanes) deletePane(p.id).catch(() => {})
-        },
-      },
-      {
-        id: 'move-pane-up',
-        title: 'Move pane up',
-        description: 'Move focused pane up in the tile',
-        keywords: ['move pane up', 'pane up', 'reorder pane'],
-        icon: glyph(ArrowUp01Icon),
-        shortcut: deps.shortcut('layout:move-pane-up'),
-        run: () => {
-          const state = useLayoutStore.getState()
-          if (state.focusedPaneId) state.movePaneUp(state.focusedWs, state.focusedPaneId)
-        },
-      },
-      {
-        id: 'move-pane-down',
-        title: 'Move pane down',
-        description: 'Move focused pane down in the tile',
-        keywords: ['move pane down', 'pane down', 'reorder pane'],
-        icon: glyph(ArrowDown01Icon),
-        shortcut: deps.shortcut('layout:move-pane-down'),
-        run: () => {
-          const state = useLayoutStore.getState()
-          if (state.focusedPaneId) state.movePaneDown(state.focusedWs, state.focusedPaneId)
-        },
-      },
-      {
-        id: 'move-pane-left',
-        title: 'Move pane left',
-        description: 'Move focused pane to the left tile',
-        keywords: ['move pane left', 'pane left', 'reorder pane'],
-        icon: glyph(ArrowLeft01Icon),
-        shortcut: deps.shortcut('layout:move-pane-left'),
-        run: () => {
-          const state = useLayoutStore.getState()
-          if (state.focusedPaneId) state.movePaneLeft(state.focusedWs, state.focusedPaneId)
-        },
-      },
-      {
-        id: 'move-pane-right',
-        title: 'Move pane right',
-        description: 'Move focused pane to the right tile',
-        keywords: ['move pane right', 'pane right', 'reorder pane'],
-        icon: glyph(ArrowRight01Icon),
-        shortcut: deps.shortcut('layout:move-pane-right'),
-        run: () => {
-          const state = useLayoutStore.getState()
-          if (state.focusedPaneId) state.movePaneRight(state.focusedWs, state.focusedPaneId)
         },
       },
     )

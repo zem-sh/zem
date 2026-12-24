@@ -20,9 +20,9 @@ mod session;
 mod tab;
 mod task;
 mod token;
+pub mod trust;
 mod user;
 mod variable;
-pub mod trust;
 mod ws;
 
 use std::net::SocketAddr;
@@ -79,15 +79,15 @@ pub use trust::{AccessPolicy, Transport};
         pane::get_pane_status,
         pane::get_pane_collections,
         pane::update_pane_collections,
+        layout::list_engines,
         layout::get_layout,
         layout::create_pane,
-        layout::split_pane,
         layout::close_pane,
-        layout::move_pane,
+        layout::close_panes,
+        layout::set_minimized,
+        layout::set_minimized_panes,
+        layout::run_command,
         layout::move_pane_to_tab,
-        layout::resize_pane,
-        layout::resize_column,
-        layout::drop_pane,
         layout::focus_pane,
         environment::list_environments,
         environment::create_environment,
@@ -279,8 +279,8 @@ mod tests {
     #[test]
     #[ignore]
     fn write_openapi_snapshot() {
-        let path = std::env::var("ZEM_OPENAPI_OUT")
-            .expect("set ZEM_OPENAPI_OUT to the output path");
+        let path =
+            std::env::var("ZEM_OPENAPI_OUT").expect("set ZEM_OPENAPI_OUT to the output path");
         std::fs::write(path, ApiDoc::openapi().to_pretty_json().unwrap()).unwrap();
     }
 

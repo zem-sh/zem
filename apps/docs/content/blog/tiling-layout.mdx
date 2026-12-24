@@ -30,5 +30,5 @@ Each tab has its own layout. Cycle between panes with the tab bar's navigation b
 Cmd+scroll anywhere in the tiling area — both walk the same ordered list of active panes.
 
 Because the layout is server state, it's also API state. Create, split, move and focus panes
-over REST — `POST /api/layout/{tab_id}/pane`, `POST /api/layout/{tab_id}/pane/{pane_id}/split`,
+over REST — `POST /api/layout/{tab_id}/pane`, `POST /api/layout/{tab_id}/command`,
 `POST /api/layout/{tab_id}/focus` — and every client sees the result.

@@ -2,8 +2,8 @@ pub mod addon;
 pub mod clone;
 pub mod connect;
 pub mod connection;
-pub mod environment;
 pub mod env;
+pub mod environment;
 pub mod event;
 pub mod focus;
 pub mod logs;
@@ -49,8 +49,10 @@ pub enum Commands {
     Version,
 
     /// Servers this machine knows about, and which one is focused
-    #[command(long_about = "Servers this machine knows about, and which one is focused.\n\
-`ls`, `add`, `delete` and `status` are local bookkeeping of ~/.zem/connections.json; `connect` and `focus` reach a server.")]
+    #[command(
+        long_about = "Servers this machine knows about, and which one is focused.\n\
+`ls`, `add`, `delete` and `status` are local bookkeeping of ~/.zem/connections.json; `connect` and `focus` reach a server."
+    )]
     Connection {
         #[command(subcommand)]
         command: connection::ConnectionCommand,

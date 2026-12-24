@@ -1,7 +1,8 @@
-import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, memo } from 'react'
+import { useRef, useEffect, useLayoutEffect, useCallback, useMemo, memo, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
 import { cn } from '@/lib/utils'
-import { useLayoutStore, type DragState, type DropZone, type Pane, type PaneDragTarget, type Session, getActivePanes, getActiveColumns, cycleFocusedPane } from '@/store/layout-store'
+import { useLayoutStore, type DragState, type DropZone, type Pane, type PaneDragTarget, type Session, type Tab, getActivePanes, cycleFocusedPane } from '@/store/layout-store'
 import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
 import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
@@ -23,13 +24,15 @@ import { MobileTilingLayout } from './mobile-tiling-layout'
 import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
 import { useSidebar } from '@/components/sidebar'
 import { ZemDotGlyph } from '@/components/zem-dot-glyph'
+import { LayoutFallback } from '@/components/layout-fallback'
+import { layoutRegistry } from '@zem-sh/pane'
 
 export default function TilingLayout() {
   // Select only what this component reads: unrelated store writes (presence,
   // overview, other sessions' focus) no longer re-render the layout.
   const {
     sessions, focusedWs, focusedPaneId,
-    paneResizeDrag, columnResizeDrag,
+    paneResizeDrag, columnResizeDrag, resizingPaneIds,
     dragState, dragTarget,
     focusPaneById,
     setPaneResizeDrag, setColumnResizeDrag, applyPaneResize, applyColumnResize, commitResize,
@@ -39,6 +42,7 @@ export default function TilingLayout() {
     focusedPaneId: s.focusedPaneId,
     paneResizeDrag: s.paneResizeDrag,
     columnResizeDrag: s.columnResizeDrag,
+    resizingPaneIds: s.resizingPaneIds,
     dragState: s.dragState,
     dragTarget: s.dragTarget,
     focusPaneById: s.focusPaneById,
@@ -53,6 +57,7 @@ export default function TilingLayout() {
     activePaneOpacity, inactivePaneOpacity,
     borderSize, showPaneHeaders,
     layoutAnimations, singlePaneFullWidth,
+    floatingDefaultWidth, floatingDefaultHeight,
   } = useSettingsStore()
   const { resolvedTheme } = useTheme()
   const themeId = useThemeStore(s => s.theme)
@@ -60,6 +65,7 @@ export default function TilingLayout() {
   const overrides = useThemeStore(s => s.overrides)
   const viewer = !useConnectionStore((s) => s.canEdit)
   const { isMobile } = useSidebar()
+  useSyncExternalStore(layoutRegistry.subscribe, layoutRegistry.version, layoutRegistry.version)
 
   // The tiling layout owns the `app` scope while it's mounted: layout
   // bindings and pane-kind commands fire only when a session is actually on
@@ -70,7 +76,6 @@ export default function TilingLayout() {
   useDomPaneFocusSync(focusedPaneId)
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const pendingPaneKindsRef = useRef(new Set<string>())
 
   const theme: PaneTheme = useMemo(() => ({
     activePaneOpacity,
@@ -169,11 +174,16 @@ export default function TilingLayout() {
     if (!drag) return
     const container = containerRef.current
     if (!container) return
-    const tile = container.querySelector<HTMLElement>(`[data-column-id="${drag.columnId}"]`)
-    const scroller = tile?.closest<HTMLElement>('[data-tiling-scroll-container]')
+    // Docked tiles only: a float is not part of the grid.
+    const tile = container.querySelector<HTMLElement>(`[data-column-id="${drag.columnId}"]:not([data-float-pane-id])`)
+    // Tiles are drawn in the layer above the scroller, so the scroller comes
+    // from the tile's tab rather than from the tile's own ancestors.
+    const scroller = tile?.closest<HTMLElement>('[data-tab-id]')?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
     if (!tile || !scroller) return
 
-    const overflowRight = tile.offsetLeft + tile.offsetWidth - (scroller.scrollLeft + scroller.clientWidth)
+    // A docked tile's offset is already in the tab's own space — its `left`
+    // subtracts the grid's scroll — so the scroll position cancels out here.
+    const overflowRight = tile.offsetLeft + tile.offsetWidth - scroller.clientWidth
     if (overflowRight > 0) {
       scroller.scrollLeft += overflowRight
       return
@@ -181,49 +191,14 @@ export default function TilingLayout() {
     // A column wider than the viewport cannot show both edges, so only reveal
     // the left one when the whole column fits — otherwise the two corrections
     // would fight each other frame by frame.
-    const overflowLeft = scroller.scrollLeft - tile.offsetLeft
+    const overflowLeft = -tile.offsetLeft
     if (overflowLeft > 0 && tile.offsetWidth <= scroller.clientWidth) {
       scroller.scrollLeft -= overflowLeft
     }
   }, [sessions, columnResizeDrag])
 
-  // ── Pane creation from custom events ────────────────────────────────────────
+  // ── Tiling-only pane creation from custom events ────────────────────────────
   useEffect(() => {
-    const onNewTile = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown; wsId?: unknown } | undefined
-      const kind = detail?.kind
-      if (typeof kind !== 'string' || !kind) return
-      const isPlainOpen = !detail?.params && !detail?.name
-      if (isPlainOpen && pendingPaneKindsRef.current.has(kind)) return
-      const paneId = corePaneId(kind)
-      const params = detail?.params && typeof detail.params === 'object' ? detail.params : undefined
-      const name = typeof detail?.name === 'string' ? detail.name : ''
-
-      const state = useLayoutStore.getState()
-      // An optional wsId targets a specific session (e.g. the sidebar's
-      // per-session new-pane button); otherwise the focused one.
-      const session = typeof detail?.wsId === 'number'
-        ? state.sessions.find(s => s.id === detail.wsId)
-        : state.sessions[state.focusedWs]
-      if (!session) return
-
-      const tabId = session.focusedTabId ?? session.tabs[0]?.id
-      if (!tabId) return
-      if (isPlainOpen) pendingPaneKindsRef.current.add(kind)
-      const newWidth = useSettingsStore.getState().defaultPaneWidth
-      createPane({
-        tab_id: tabId,
-        kind: paneId,
-        name,
-        width: newWidth,
-        extra: params ? JSON.stringify(params) : undefined,
-      }).then(created => {
-        useLayoutStore.getState().focusNewPane(session.id, 0, 0, created.id)
-      }).catch(() => { }).finally(() => {
-        if (isPlainOpen) pendingPaneKindsRef.current.delete(kind)
-      })
-    }
-
     // Create a pane in a new column immediately to the right of the focused
     // pane's column (server inserts the column beside it).
     const onNewTileRight = (e: Event) => {
@@ -273,21 +248,11 @@ export default function TilingLayout() {
       }).catch(() => { })
     }
 
-    const onClosePane = (e: Event) => {
-      const paneId = (e as CustomEvent).detail?.paneId
-      if (typeof paneId !== 'number') return
-      import('@/lib/queries').then(({ deletePane }) => deletePane(paneId).catch(() => { }))
-    }
-
-    window.addEventListener('pane:new-tile', onNewTile)
     window.addEventListener('pane:new-tile-right', onNewTileRight)
     window.addEventListener('pane:split-down', onSplitDown)
-    window.addEventListener('pane:close', onClosePane)
     return () => {
-      window.removeEventListener('pane:new-tile', onNewTile)
       window.removeEventListener('pane:new-tile-right', onNewTileRight)
       window.removeEventListener('pane:split-down', onSplitDown)
-      window.removeEventListener('pane:close', onClosePane)
     }
   }, [])
 
@@ -512,27 +477,37 @@ export default function TilingLayout() {
         </div>
       )}
       {sessions.map((w, wsIdx) => (
-        <SessionTiling
-          key={w.id}
-          session={w}
-          wsIdx={wsIdx}
-          isActive={wsIdx === focusedWs}
-          focusedPaneId={focusedPaneId}
-          theme={theme}
-          appTheme={appTheme}
-          dragState={dragState}
-          dragTarget={dragTarget}
-          isResizing={isResizing}
-          showPaneHeaders={showPaneHeaders}
-          layoutAnimations={layoutAnimations}
-          singlePaneFullWidth={singlePaneFullWidth}
-          isMobile={isMobile}
-          viewer={viewer}
-          onContextMenu={handleContextMenu}
-          onPaneResizeStart={handlePaneResizeStart}
-          onColumnResizeStart={handleColumnResizeStart}
-          onFocus={focusPaneById}
-        />
+        w.tabs.map(tab => {
+          const isActive = wsIdx === focusedWs && tab.id === (w.focusedTabId ?? w.tabs[0]?.id)
+          return (
+            <SessionTiling
+              key={tab.id}
+              session={w}
+              tab={tab}
+              wsIdx={wsIdx}
+              isActive={isActive}
+              focusedPaneId={isActive ? focusedPaneId : null}
+              theme={theme}
+              appTheme={appTheme}
+              dragState={isActive ? dragState : null}
+              dragTarget={isActive ? dragTarget : null}
+              isResizing={isActive && isResizing}
+              resizingPaneIds={isActive ? resizingPaneIds : EMPTY_RESIZE_IDS}
+              columnResizeId={isActive ? (columnResizeDrag?.columnId ?? null) : null}
+              showPaneHeaders={showPaneHeaders}
+              layoutAnimations={layoutAnimations}
+              singlePaneFullWidth={singlePaneFullWidth}
+              floatingDefaultWidth={floatingDefaultWidth}
+              floatingDefaultHeight={floatingDefaultHeight}
+              isMobile={isMobile}
+              viewer={viewer}
+              onContextMenu={handleContextMenu}
+              onPaneResizeStart={handlePaneResizeStart}
+              onColumnResizeStart={handleColumnResizeStart}
+              onFocus={focusPaneById}
+            />
+          )
+        })
       ))}
       {/* While a resize is in flight, keep the pointer on this document. A
           browser pane is an iframe: without a shield over it, moving the
@@ -557,6 +532,7 @@ export default function TilingLayout() {
  * itself from its own rectangle — but the prop is required.
  */
 const FLOAT_TILE_RECT: PaneRect = { left: 0, top: 0, width: 100, height: 100, isLastInColumn: true }
+const EMPTY_RESIZE_IDS = new Set<number>()
 
 /**
  * One session's tiles. Memoized so a drag or resize in the focused session
@@ -565,6 +541,7 @@ const FLOAT_TILE_RECT: PaneRect = { left: 0, top: 0, width: 100, height: 100, is
  */
 const SessionTiling = memo(function SessionTiling({
   session,
+  tab,
   wsIdx,
   isActive,
   focusedPaneId,
@@ -573,9 +550,13 @@ const SessionTiling = memo(function SessionTiling({
   dragState,
   dragTarget,
   isResizing,
+  resizingPaneIds,
+  columnResizeId,
   showPaneHeaders,
   layoutAnimations,
   singlePaneFullWidth,
+  floatingDefaultWidth,
+  floatingDefaultHeight,
   isMobile,
   viewer,
   onContextMenu,
@@ -584,6 +565,7 @@ const SessionTiling = memo(function SessionTiling({
   onFocus,
 }: {
   session: Session
+  tab: Tab
   wsIdx: number
   isActive: boolean
   focusedPaneId: number | null
@@ -592,9 +574,13 @@ const SessionTiling = memo(function SessionTiling({
   dragState: DragState | null
   dragTarget: PaneDragTarget | null
   isResizing: boolean
+  resizingPaneIds: Set<number>
+  columnResizeId: number | null
   showPaneHeaders: boolean
   layoutAnimations: boolean
   singlePaneFullWidth: boolean
+  floatingDefaultWidth: number
+  floatingDefaultHeight: number
   isMobile: boolean
   viewer: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
@@ -602,8 +588,10 @@ const SessionTiling = memo(function SessionTiling({
   onColumnResizeStart: (e: React.PointerEvent, wsIdx: number, columnId: number, startWidth: number) => void
   onFocus: (paneId: number) => void
 }) {
-  const columns = useMemo(() => getActiveColumns(session), [session])
-  const allPanes = useMemo(() => getActivePanes(session), [session])
+  const layoutType = tab.layoutType ?? 'tiling'
+  const floatingEngine = layoutType === 'floating'
+  const columns = tab.columns
+  const allPanes = tab.panes
   // Floating panes are drawn in their own layer; minimized ones are out of the
   // layout entirely — the tab bar parks them until they are restored.
   const floatingPanes = useMemo(
@@ -631,19 +619,108 @@ const SessionTiling = memo(function SessionTiling({
     () => computePaneLayout(columns, panes, singlePaneFullWidth),
     [columns, panes, singlePaneFullWidth],
   )
+  const defaultFloat = useMemo(
+    () => ({ x: 0.08, y: 0.08, w: floatingDefaultWidth, h: floatingDefaultHeight, z: 1 }),
+    [floatingDefaultWidth, floatingDefaultHeight],
+  )
+  // The grid's own width, in percent of the tab. The tiles are drawn above the
+  // scroller, so the scroller needs a box this wide to keep its scroll range.
+  const gridWidthPct = useMemo(() => {
+    let max = 100
+    for (const rect of layout.values()) max = Math.max(max, rect.left + rect.width)
+    return max
+  }, [layout])
+  // Every tile portals into the layer, docked and floating alike, so a pane
+  // that floats or docks keeps its element: the layout transition animates it
+  // and the pane inside is never remounted. The hosts mount with the grid.
+  const [scrollerEl, setScrollerEl] = useState<HTMLDivElement | null>(null)
+  const [floatHost, setFloatHost] = useState<HTMLDivElement | null>(null)
+
+  // Which panes were floating on the last commit, so a dock can be told apart
+  // from a pane that was closed while floating.
+  const floatingIdsRef = useRef<Set<number>>(new Set())
+  // The scroll position a dock reveal just jumped to, so the scroll handler
+  // below can tell that one jump from a scroll the user is making.
+  const revealScrollRef = useRef<number | null>(null)
+
+  // Docked tiles and the grid chrome follow the scroller's horizontal scroll
+  // through `--grid-scroll-x`, written straight to the layer so a scroll never
+  // re-renders React. `data-grid-scrolling` turns the layout transition off
+  // while it lasts, or every docked tile would ease after the scroll.
+  useEffect(() => {
+    if (!scrollerEl || !floatHost) return
+    floatHost.style.setProperty('--grid-scroll-x', `${scrollerEl.scrollLeft}px`)
+    let idle = 0
+    const onScroll = () => {
+      floatHost.style.setProperty('--grid-scroll-x', `${scrollerEl.scrollLeft}px`)
+      // A dock reveal is one instant jump made while its tile is animating into
+      // the grid; switching the transition off would snap that tile.
+      const revealed = revealScrollRef.current !== null && scrollerEl.scrollLeft === revealScrollRef.current
+      revealScrollRef.current = null
+      if (revealed) return
+      floatHost.setAttribute('data-grid-scrolling', '')
+      window.clearTimeout(idle)
+      idle = window.setTimeout(() => floatHost.removeAttribute('data-grid-scrolling'), 150)
+    }
+    scrollerEl.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      scrollerEl.removeEventListener('scroll', onScroll)
+      window.clearTimeout(idle)
+    }
+  }, [scrollerEl, floatHost])
+
+  // A pane that docks lands at its tiling position, which the grid may have
+  // scrolled past. When it is the focused pane the grid jumps there before the
+  // tile's own transition starts, so the pane glides into view; any other dock
+  // leaves the scroll where it is.
+  useLayoutEffect(() => {
+    const previous = floatingIdsRef.current
+    const current = new Set<number>()
+    for (const pane of allPanes) if (pane.layoutState?.float) current.add(pane.id)
+    floatingIdsRef.current = current
+    if (!scrollerEl || !floatHost) return
+    for (const id of previous) {
+      if (current.has(id) || id !== focusedPaneId) continue
+      const pos = layout.get(id)
+      if (!pos) continue
+      const width = scrollerEl.clientWidth
+      const left = (pos.left / 100) * width
+      const right = ((pos.left + pos.width) / 100) * width
+      let next = scrollerEl.scrollLeft
+      if (left < next) next = left
+      else if (right > next + width) next = right - width
+      if (next === scrollerEl.scrollLeft) continue
+      scrollerEl.scrollLeft = next
+      // Read back: the scroller clamps the position to its own range.
+      revealScrollRef.current = scrollerEl.scrollLeft
+      floatHost.style.setProperty('--grid-scroll-x', `${scrollerEl.scrollLeft}px`)
+    }
+  }, [allPanes, focusedPaneId, layout, scrollerEl, floatHost])
 
   return (
     <div
       data-p-idx={wsIdx}
+      data-tab-id={tab.id}
       className={cn(
         'w-full h-full relative',
-        layoutAnimations && 'transition-all duration-200',
         !isActive && 'pointer-events-none hidden',
       )}
     >
-      {isMobile ? (
+      {layoutType !== 'tiling' && layoutType !== 'floating' ? (
+        (() => {
+          const Renderer = layoutRegistry.get(layoutType)
+          if (Renderer) return <Renderer tabId={tab.id} />
+          return (
+            <LayoutFallback
+              reason={`This tab uses the “${layoutType}” layout. Install the matching layout extension to render it.`}
+            />
+          )
+        })()
+      ) : isMobile && !floatingEngine ? (
         <MobileTilingLayout
           session={session}
+          tab={tab}
+          isActive={isActive}
           focusedPaneId={focusedPaneId}
           theme={theme}
           appTheme={appTheme}
@@ -656,7 +733,12 @@ const SessionTiling = memo(function SessionTiling({
           viewer={viewer}
         />
       ) : (
-        <div data-tiling-scroll-container className="absolute inset-0 rounded-lg overflow-x-hidden overflow-y-clip">
+        <>
+        <div
+          ref={setScrollerEl}
+          data-tiling-scroll-container
+          className="absolute inset-0 rounded-lg overflow-x-hidden overflow-y-clip"
+        >
           {/* overflow-y-clip (not hidden): hidden boxes are still scrollable
               programmatically, so a pane's scrollIntoView could move the grid.
               x stays scrollable for scrollFocusedColumnIntoView. */}
@@ -666,89 +748,114 @@ const SessionTiling = memo(function SessionTiling({
             </div>
           )}
 
-          {tiles.map(pane => {
-            const float = pane.layoutState?.float ?? null
-            const pos = float ? FLOAT_TILE_RECT : layout.get(pane.id)
-            if (!pos) return null
-            // A floating pane is not a drop target: it owns no column to dock
-            // into.
-            const drop = float ? null : paneDropState(pane, dragState, dragTarget)
-
-            return (
-              <PaneItem
-                key={pane.id}
-                pane={pane}
-                pos={pos}
-                float={float}
-                wsId={session.id}
-                isActive={isActive}
-                isFocused={pane.id === focusedPaneId}
-                theme={theme}
-                appTheme={appTheme}
-                showDropIndicators={drop?.showIndicators ?? false}
-                dropZone={drop?.dropZone ?? null}
-                isResizing={isResizing}
-                // A floating pane always keeps its header: it is the only way
-                // to move, dock or restore it.
-                showHeader={float ? true : showPaneHeaders}
-                onContextMenu={onContextMenu}
-                onPaneResizeStart={onPaneResizeStart}
-                onFocus={onFocus}
-                viewer={viewer}
-              />
-            )
-          })}
-
-          {/* Full-height left/right drop zone indicators */}
-          {dragState && dragTarget && dragTarget.wsIdx === wsIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (() => {
-            const targetColIdx = columns.findIndex(c => c.id === dragTarget.columnId)
-            const targetColPanes = panes.filter(p => p.columnId === dragTarget.columnId)
-            if (targetColPanes.length === 0) return null
-            const targetPos = layout.get(targetColPanes[0]!.id)
-            if (!targetPos) return null
-            const xStart = columns.slice(0, targetColIdx).reduce((s, c) => s + c.width, 0) * 100
-            const xEnd = xStart + targetPos.width
-
-            return (
-              <div
-                key={`drop-${dragTarget.columnId}-${dragTarget.zone}`}
-                className={cn(
-                  cn(
-                    'absolute top-0 bottom-0 z-30 pointer-events-none bg-primary/5',
-                    layoutAnimations && 'transition-all duration-100',
-                  ),
-                  dragTarget.zone === 'left' ? 'w-1/4' : 'w-1/4',
-                )}
-                style={{
-                  left: dragTarget.zone === 'left' ? `${xStart}%` : undefined,
-                  right: dragTarget.zone === 'right' ? `${100 - xEnd}%` : undefined,
-                }}
-              />
-            )
-          })()}
-
-          {/* Column resize handles. A lone full-width pane has no width to
-              drag — its stored column width is ignored while it is stretched. */}
-          {!fullWidthSinglePane && columns.map((col, i) => {
-            const x = columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
-            return (
-              <ColumnResizeHandle
-                key={`resize-${col.id}`}
-                leftPct={x}
-                wsIdx={wsIdx}
-                columnId={col.id}
-                startWidth={col.width}
-                onResizeStart={onColumnResizeStart}
-              />
-            )
-          })}
+          {/* The tiles are drawn in the layer below, so the scroller keeps its
+              horizontal range through a box as wide as the grid. */}
+          <div aria-hidden className="pointer-events-none h-full" style={{ width: `${gridWidthPct}%` }} />
         </div>
+
+        {/* Every tile lives in this layer, docked and floating alike: a pane
+            that floats or docks keeps its element, so the layout transition
+            animates it and the pane inside is never remounted. Docked tiles
+            subtract the grid's scroll; floats stay at the same screen fraction
+            while the grid scrolls underneath them. */}
+        <div
+          ref={setFloatHost}
+          data-tiling-float-layer
+          className="pointer-events-none absolute inset-0 z-40 overflow-visible rounded-lg"
+        >
+          {/* Grid chrome: drop zones and column handles. It scrolls with the
+              grid, and sits above docked tiles (z-20) but below floats. */}
+          <div
+            className="pointer-events-none absolute inset-0 z-20"
+            style={{ transform: 'translateX(calc(-1 * var(--grid-scroll-x, 0px)))' }}
+          >
+            {/* Full-height left/right drop zone indicators */}
+            {dragState && dragTarget && dragTarget.wsIdx === wsIdx && (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (() => {
+              const targetColIdx = columns.findIndex(c => c.id === dragTarget.columnId)
+              const targetColPanes = panes.filter(p => p.columnId === dragTarget.columnId)
+              if (targetColPanes.length === 0) return null
+              const targetPos = layout.get(targetColPanes[0]!.id)
+              if (!targetPos) return null
+              const xStart = columns.slice(0, targetColIdx).reduce((s, c) => s + c.width, 0) * 100
+              const xEnd = xStart + targetPos.width
+
+              return (
+                <div
+                  key={`drop-${dragTarget.columnId}-${dragTarget.zone}`}
+                  className={cn(
+                    'absolute top-0 bottom-0 z-30 pointer-events-none bg-primary/5',
+                    layoutAnimations && 'transition-opacity duration-100',
+                    dragTarget.zone === 'left' ? 'w-1/4' : 'w-1/4',
+                  )}
+                  style={{
+                    left: dragTarget.zone === 'left' ? `${xStart}%` : undefined,
+                    right: dragTarget.zone === 'right' ? `${100 - xEnd}%` : undefined,
+                  }}
+                />
+              )
+            })()}
+
+            {/* Column resize handles. A lone full-width pane has no width to
+                drag — its stored column width is ignored while it is stretched. */}
+            {!floatingEngine && !fullWidthSinglePane && columns.map((col, i) => {
+              const x = columns.slice(0, i + 1).reduce((s, c) => s + c.width, 0) * 100
+              return (
+                <ColumnResizeHandle
+                  key={`resize-${col.id}`}
+                  leftPct={x}
+                  wsIdx={wsIdx}
+                  columnId={col.id}
+                  startWidth={col.width}
+                  onResizeStart={onColumnResizeStart}
+                />
+              )
+            })}
+          </div>
+        </div>
+
+        {scrollerEl && floatHost && tiles.map(pane => {
+          const float = floatingEngine
+            ? (pane.layoutState?.float ?? defaultFloat)
+            : (pane.layoutState?.float ?? null)
+          const pos = float ? FLOAT_TILE_RECT : layout.get(pane.id)
+          if (!pos) return null
+          // A floating pane is not a drop target: it owns no column to dock
+          // into.
+          const drop = float ? null : paneDropState(pane, dragState, dragTarget)
+          const paneResizing = resizingPaneIds.has(pane.id) || (columnResizeId != null && pane.columnId === columnResizeId)
+          return createPortal(
+            <PaneItem
+              pane={pane}
+              pos={pos}
+              float={float}
+              flush={floatingEngine}
+              wsId={session.id}
+              isActive={isActive}
+              isFocused={pane.id === focusedPaneId}
+              theme={theme}
+              appTheme={appTheme}
+              showDropIndicators={drop?.showIndicators ?? false}
+              dropZone={drop?.dropZone ?? null}
+              isResizing={paneResizing}
+              // A floating pane always keeps its header: it is the only way
+              // to move, dock or restore it.
+              showHeader={float ? true : showPaneHeaders}
+              onContextMenu={onContextMenu}
+              onPaneResizeStart={onPaneResizeStart}
+              onFocus={onFocus}
+              viewer={viewer}
+            />,
+            floatHost,
+            String(pane.id),
+          )
+        })}
+        </>
       )}
 
       {/* Floating panes sit above the mobile column pages, positioned by their
           own server-owned rectangle. The desktop grid draws them in its own
           tile list, so a pane keeps its element through a float toggle. */}
-      {isMobile && floatingPanes.map(pane => (
+      {isMobile && !floatingEngine && floatingPanes.map(pane => (
         <PaneItem
           key={pane.id}
           pane={pane}

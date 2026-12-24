@@ -75,14 +75,7 @@ struct ApiResponse<T> {
 }
 
 pub async fn connect_run(args: ConnectArgs, json: bool) -> anyhow::Result<()> {
-    connect(
-        args.address,
-        args.code,
-        args.name,
-        args.focus,
-        json,
-    )
-    .await
+    connect(args.address, args.code, args.name, args.focus, json).await
 }
 
 pub async fn pair_run(args: PairArgs, json: bool) -> anyhow::Result<()> {
@@ -136,11 +129,17 @@ async fn connect(
         return Ok(());
     }
 
-    println!("{} Connected to '{}' ({})", "✓".green().bold(), name.cyan(), url);
+    println!(
+        "{} Connected to '{}' ({})",
+        "✓".green().bold(),
+        name.cyan(),
+        url
+    );
     match &token {
         Some(_) => println!(
             "  {}",
-            "paired with a bearer token — revoke it later with `zem server devices -r <id>`".dimmed()
+            "paired with a bearer token — revoke it later with `zem server devices -r <id>`"
+                .dimmed()
         ),
         None => println!("  {}", "local server, no credential needed".dimmed()),
     }
@@ -190,7 +189,7 @@ async fn redeem(url: &str, code: &str) -> anyhow::Result<String> {
 /// a server bound only to a LAN or wildcard address, where this machine is not
 /// loopback and therefore has no ambient identity yet. Same approach as
 /// headless `--host 0.0.0.0` install, where this machine is not loopback and so
-    /// has no ambient identity to use.
+/// has no ambient identity to use.
 async fn pair(
     ttl: i64,
     note: Option<String>,
@@ -211,7 +210,12 @@ async fn pair(
         .ok_or_else(|| anyhow::anyhow!("server has no owner identity yet — start it once"))?;
 
     let (code, info) = db
-        .create_pairing_code(&owner.uuid, &owner.username, note.as_deref().unwrap_or(""), Some(ttl))
+        .create_pairing_code(
+            &owner.uuid,
+            &owner.username,
+            note.as_deref().unwrap_or(""),
+            Some(ttl),
+        )
         .await?;
 
     // The address a client should pair against, if one is configured.
@@ -236,7 +240,10 @@ async fn pair(
     println!("  Valid:   {} minutes (until {})", ttl, info.expires_at);
     println!("  Single use. On the other machine:");
     match &address {
-        Some(url) => println!("    {}", format!("zem connection connect {url} --code {code}").white()),
+        Some(url) => println!(
+            "    {}",
+            format!("zem connection connect {url} --code {code}").white()
+        ),
         None => println!(
             "    {}",
             format!("zem connection connect <server-address> --code {code}").white()
@@ -252,11 +259,7 @@ async fn devices(revoke: Option<String>, server: String, json: bool) -> anyhow::
         // Revoking the token you are authenticating with does succeed, and then
         // nothing else in this command can run. Worth saying so up front.
         if let Some(current) = crate::resolver::token(&server)? {
-            let listing = match client
-                .get(format!("{url}/api/admin/tokens"))
-                .send()
-                .await
-            {
+            let listing = match client.get(format!("{url}/api/admin/tokens")).send().await {
                 Ok(resp) => resp.json::<serde_json::Value>().await.ok(),
                 Err(_) => None,
             };
@@ -276,7 +279,10 @@ async fn devices(revoke: Option<String>, server: String, json: bool) -> anyhow::
             anyhow::bail!("could not revoke device {id}: {}", resp.status());
         }
         if json {
-            println!("{}", serde_json::to_string(&serde_json::json!({"revoked": id}))?);
+            println!(
+                "{}",
+                serde_json::to_string(&serde_json::json!({"revoked": id}))?
+            );
         } else {
             println!("{} Revoked device {}", "✓".green().bold(), id.cyan());
         }
@@ -288,7 +294,10 @@ async fn devices(revoke: Option<String>, server: String, json: bool) -> anyhow::
         anyhow::bail!("could not list devices: {}", resp.status());
     }
     let body: serde_json::Value = resp.json().await?;
-    let items = body["data"]["items"].as_array().cloned().unwrap_or_default();
+    let items = body["data"]["items"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
 
     if json {
         println!("{}", serde_json::to_string(&items)?);
@@ -318,7 +327,8 @@ async fn devices(revoke: Option<String>, server: String, json: bool) -> anyhow::
         ]);
     }
 
-    let mut table = crate::table::DockerTable::new(vec!["ID", "LABEL", "USER", "TOKEN", "LAST USED"]);
+    let mut table =
+        crate::table::DockerTable::new(vec!["ID", "LABEL", "USER", "TOKEN", "LAST USED"]);
     for row in rows {
         table.add_row(row);
     }
@@ -366,7 +376,10 @@ fn default_name(url: &str) -> String {
         .split('/')
         .next()
         .unwrap_or("server");
-    let authority = authority.rsplit_once('@').map(|(_, h)| h).unwrap_or(authority);
+    let authority = authority
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(authority);
     let host = strip_port(authority);
 
     if let Some(device) = host.strip_suffix(".ts.net") {
@@ -432,7 +445,10 @@ mod tests {
 
     #[test]
     fn loopback_addresses_are_stored_without_a_scheme() {
-        assert_eq!(strip_scheme("http://127.0.0.1:50051", true), "127.0.0.1:50051");
+        assert_eq!(
+            strip_scheme("http://127.0.0.1:50051", true),
+            "127.0.0.1:50051"
+        );
         // A tailnet address must keep https or the certificate is unusable.
         assert_eq!(
             strip_scheme("https://mbp.tail1234.ts.net", false),

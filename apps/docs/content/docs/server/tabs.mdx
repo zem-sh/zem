@@ -21,7 +21,7 @@ zem session tab delete <tab-id>
 
 ## What a tab owns
 
-- **Layout** — the tiling engine state: columns, ordered panes, focus. See the
+- **Layout** — the tab’s engine (`layout_type`), opaque `layout_document`, revision, and focus. Switching engines restores that engine’s last document. See the
   [layout](/docs/server/layout) section.
 - **Panes** — every pane in the tab, with its kind and `extra` state.
 - **Pin state** — tabs can be pinned. The flag is stored and returned by the API, but it does not

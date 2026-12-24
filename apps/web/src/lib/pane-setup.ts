@@ -1,11 +1,12 @@
 import { bootMark, bootSpan } from './boot-log'
 import { syncRegisteredPaneConfigs, getConfig } from './config'
 import { updatePaneConfig } from './zoom'
-import { addonApi, paneApi, queryApi, mutationApi } from './api'
+import { addonApi, layoutApi, paneApi, queryApi, mutationApi } from './api'
 import { paneRegistry, setPaneVariableTransport } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid, authHeaders } from './api-client'
 import {
   loadPaneExtensions,
+  loadLayoutExtensions,
   setPaneAddonApi,
   setPaneTokenProvider,
   setPaneServerUrl,
@@ -169,6 +170,12 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
   bootMark('panes: shared deps injected')
   const endBundles = bootSpan('panes: load extension bundles')
   const coreExtensionLoaded = await loadPaneExtensions()
+  try {
+    const engines = await layoutApi.engines()
+    await loadLayoutExtensions(engines.filter(engine => !engine.builtin).map(engine => engine.id))
+  } catch (err) {
+    console.warn('[pane-setup] failed to load layout extensions:', err)
+  }
   endBundles(coreExtensionLoaded ? 'core bundle loaded' : 'core bundle missing')
   if (!isCurrentGeneration(generation) || !isCurrentServer(expectedServer)) return false
 

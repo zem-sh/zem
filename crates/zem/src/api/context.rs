@@ -91,18 +91,20 @@ impl PresenceRegistry {
         role: String,
     ) -> Vec<PresenceUser> {
         let mut inner = self.inner.write().await;
-        let entry = inner.entry(user_id.clone()).or_insert_with(|| PresenceEntry {
-            info: PresenceUser {
-                user_id,
-                username,
-                role,
-                connected_at: std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs() as i64,
-            },
-            connections: 0,
-        });
+        let entry = inner
+            .entry(user_id.clone())
+            .or_insert_with(|| PresenceEntry {
+                info: PresenceUser {
+                    user_id,
+                    username,
+                    role,
+                    connected_at: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs() as i64,
+                },
+                connections: 0,
+            });
         entry.connections += 1;
         inner.values().map(|e| e.info.clone()).collect()
     }

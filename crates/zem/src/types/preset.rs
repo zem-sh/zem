@@ -48,6 +48,10 @@ pub struct PresetSession {
     pub tasks: Vec<PresetTask>,
 }
 
+fn default_layout_type() -> String {
+    crate::layout::LAYOUT_TYPE_TILING.to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PresetTab {
     pub name: String,
@@ -57,12 +61,22 @@ pub struct PresetTab {
     pub position: u32,
     #[serde(default)]
     pub pinned: bool,
+    #[serde(default = "default_layout_type")]
+    pub layout_type: String,
+    #[serde(default)]
+    pub layout_document: serde_json::Value,
+    /// Inactive engine documents keyed by `layout_type`.
+    #[serde(default)]
+    pub layout_stash: serde_json::Value,
     #[serde(default)]
     pub panes: Vec<PresetPane>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PresetPane {
+    /// Source pane id, used to remap `layout_document` onto newly created panes.
+    #[serde(default)]
+    pub id: i32,
     pub kind: String,
     #[serde(default)]
     pub name: String,
@@ -73,18 +87,6 @@ pub struct PresetPane {
     #[serde(default)]
     pub cwd: Option<String>,
     #[serde(default)]
-    pub width: Option<f64>,
-    #[serde(default)]
-    pub height: Option<f64>,
-    #[serde(default)]
-    pub position: u32,
-    /// The pane's column position. `column_idx` is still accepted when
-    /// reading presets saved before the column_idx column was dropped.
-    #[serde(default, alias = "column_idx")]
-    pub column_position: u32,
-    #[serde(default)]
-    pub row_idx: u32,
-    #[serde(default)]
     pub extra: Option<String>,
     #[serde(default)]
     pub collection: Option<String>,
@@ -92,6 +94,9 @@ pub struct PresetPane {
     /// save time. Restored as explicit assignments when the preset is loaded.
     #[serde(default)]
     pub collections: Vec<String>,
+    /// Host-owned flags (`{ "minimized": true }`).
+    #[serde(default)]
+    pub layout_state: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

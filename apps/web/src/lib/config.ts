@@ -59,6 +59,10 @@ export interface ZemConfig {
     single_pane_full_width: boolean
     /** Animate tiling layout changes. */
     layout_animations: boolean
+    /** Fractional width (0.1–1) for a newly-created floating window. */
+    floating_default_width: number
+    /** Fractional height (0.1–1) for a newly-created floating window. */
+    floating_default_height: number
     /** Tab bar presentation. */
     tab_bar_mode: 'normal' | 'floating'
     /** Status bar presentation. */
@@ -117,6 +121,8 @@ const defaultConfig: ZemConfig = {
     width_presets: [0.33, 0.5, 0.66],
     single_pane_full_width: false,
     layout_animations: true,
+    floating_default_width: 0.46,
+    floating_default_height: 0.52,
     tab_bar_mode: 'normal',
     status_bar_mode: 'normal',
   },

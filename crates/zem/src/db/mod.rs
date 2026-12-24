@@ -14,8 +14,8 @@ pub(crate) mod environment;
 pub(crate) mod layout;
 pub(crate) mod notification;
 pub(crate) mod pane;
-pub(crate) mod session;
 pub(crate) mod rows;
+pub(crate) mod session;
 pub(crate) mod settings;
 pub(crate) mod tab;
 pub(crate) mod task;
@@ -57,7 +57,7 @@ impl Database {
     pub async fn migrate(&self) -> Result<()> {
         let migrator = sqlx::migrate!("./migrations");
         match migrator.run(&self.pool).await {
-            Ok(_) => Ok(()),
+            Ok(_) => {}
             Err(e)
                 if e.to_string()
                     .contains("previously applied but has been modified") =>
@@ -75,10 +75,13 @@ impl Database {
                     .run(&self.pool)
                     .await
                     .context("failed to run migrations after checksum fix")?;
-                Ok(())
             }
-            Err(e) => Err(e).context("failed to run migrations"),
+            Err(e) => return Err(e).context("failed to run migrations"),
         }
+        self.migrate_layout_documents()
+            .await
+            .context("failed to convert legacy layouts into documents")?;
+        Ok(())
     }
 }
 

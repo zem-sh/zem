@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invalidatePaneVariables } from '@zem-sh/pane'
-import { useLayoutStore, getActivePanes, getActiveColumns, applyLayoutSnapshot } from '@/store/layout-store'
+import { useLayoutStore, applyLayoutSnapshot } from '@/store/layout-store'
 import {
   sessionApi,
   paneApi,
@@ -23,6 +23,7 @@ import { playNotificationSound } from './notification-sound'
 import { getConfig } from './config'
 import { resolvePaneTitle } from './pane-title'
 import { registerPanes } from './pane-setup'
+import { viewFromSnapshot } from './layout-document'
 import { useConnectionStore } from '@/store/connection-store'
 import { usePresenceStore } from '@/store/presence-store'
 
@@ -152,7 +153,7 @@ export function useEventsWatcher(serverId?: string) {
                   const payload = JSON.parse(event.payload)
                   if (payload.tab_id) {
                     applyLayoutSnapshot(payload as LayoutSnapshot)
-                    qc.invalidateQueries({ queryKey: queryKeys.layout(payload.tab_id) })
+                    qc.setQueryData(queryKeys.layout(payload.tab_id), payload)
                   }
                 } catch { /* ignore malformed payload */ }
                 return
@@ -197,11 +198,18 @@ export function useEventsWatcher(serverId?: string) {
                   const payload = JSON.parse(event.payload)
                   if (payload.tab_id) {
                     qc.invalidateQueries({ queryKey: ['panes', payload.tab_id] })
-                    qc.invalidateQueries({ queryKey: queryKeys.layout(payload.tab_id) })
+                    // Layout mutations already arrive as `layout_changed`.
+                    // Pane metadata updates still need a fresh snapshot so
+                    // titles, icons and status land in the tree.
+                    if (eventType === 'pane_updated') {
+                      layoutApi.get(payload.tab_id).then(snap => {
+                        applyLayoutSnapshot(snap)
+                        qc.setQueryData(queryKeys.layout(payload.tab_id), snap)
+                      }).catch(() => {})
+                    }
                   }
                 } catch {
                   qc.invalidateQueries({ queryKey: ['panes'] })
-                  qc.invalidateQueries({ queryKey: ['layout'] })
                 }
               }
 
@@ -415,6 +423,7 @@ export async function createPane(args: CreatePaneArgs) {
     width: args.width,
     extra: args.extra,
     afterPaneId: args.afterPaneId,
+    hint: args.hint,
   })
   applyLayoutSnapshot(snapshot)
   return { id: snapshotCreatedPaneId(snapshot) }
@@ -436,6 +445,30 @@ export async function movePaneToTab(paneId: number, targetTabId: number) {
       layoutApi.get(tabId).then(applyLayoutSnapshot).catch(() => {})
     }
   }
+}
+
+export async function setPanesMinimized(tabId: number, paneIds: number[], minimized: boolean) {
+  if (paneIds.length === 0) return
+  const snapshot = paneIds.length === 1
+    ? await layoutApi.setMinimized(tabId, paneIds[0]!, minimized)
+    : await layoutApi.setMinimizedPanes(tabId, paneIds, minimized)
+  applyLayoutSnapshot(snapshot)
+}
+
+export async function runLayoutOp(tabId: number, op: string) {
+  const snapshot = await layoutApi.command(tabId, op)
+  applyLayoutSnapshot(snapshot)
+}
+
+export async function deletePanes(tabId: number, paneIds: number[]) {
+  if (paneIds.length === 0) return
+  if (paneIds.length === 1) {
+    await deletePane(paneIds[0]!)
+    return
+  }
+  const snapshot = await layoutApi.closePanes(tabId, paneIds)
+  applyLayoutSnapshot(snapshot)
+  invalidateQueries({ queryKey: ['panes'] })
 }
 
 export async function deletePane(id: number) {
@@ -578,6 +611,9 @@ export interface TreeTab {
   focusedTile: number
   /** The pane this tab had focused last. */
   focusedPaneId: number | null
+  layoutType: string
+  revision: number
+  document: unknown
 }
 
 export interface TreeSession {
@@ -593,10 +629,8 @@ export interface TreeSession {
   activeEnvironmentId: number | null
 }
 
-export function useSessionsTree() {
+function useSessionsTreeQuery() {
   const { data: allSessions, isLoading: sessionsLoading } = useSessions()
-  const focusedWs = useLayoutStore(s => s.focusedWs)
-  const focusedTabId = useLayoutStore(s => s.sessions[s.focusedWs]?.focusedTabId)
 
   const wsIds = useMemo(() => (allSessions ?? []).map((w: any) => w.id), [allSessions])
 
@@ -612,35 +646,33 @@ export function useSessionsTree() {
 
   const tabQueries = useQueries({ queries: tabQueryConfigs })
 
-  const tabsByWs = new Map<number, typeof allSessions extends (infer T)[] | undefined ? T[] : never>()
-  for (let i = 0; i < wsIds.length; i++) {
-    const tabs = tabQueries[i]?.data ?? []
-    tabsByWs.set(wsIds[i]!, tabs as any)
-  }
+  const tabDataStamp = tabQueries.map(q => `${q.dataUpdatedAt}:${q.data?.length ?? 0}`).join('|')
+  const tabsByWs = useMemo(() => {
+    const map = new Map<number, any[]>()
+    for (let i = 0; i < wsIds.length; i++) {
+      map.set(wsIds[i]!, (tabQueries[i]?.data ?? []) as any[])
+    }
+    return map
+  }, [wsIds, tabDataStamp])
 
-  const allTabs = Array.from(tabsByWs.values()).flat()
+  const tabIds = useMemo(
+    () => Array.from(tabsByWs.values()).flatMap(tabs => tabs.map((tab: any) => tab.id as number)),
+    [tabsByWs],
+  )
 
-  // The layout snapshot is the authoritative source for a tab's columns and
-  // panes. Load the selected tab for each session so expanding another
-  // session in the sidebar doesn't wait for it to become the active session.
+  // Every tab's snapshot is loaded so hidden tabs can stay mounted and the
+  // sidebar can list panes that are not on the focused tab.
   const layoutQueryConfigs = useMemo(() => {
-    return (allSessions ?? []).flatMap((session: any, sessionIndex: number) => {
-      const tabs = tabsByWs.get(session.id) ?? []
-      const selectedTabId = sessionIndex === focusedWs
-        ? focusedTabId ?? session.focused_tab_id ?? tabs[0]?.id
-        : session.focused_tab_id ?? tabs[0]?.id
-      if (selectedTabId == null) return []
-      return [{
-        queryKey: queryKeys.layout(selectedTabId),
-        queryFn: () => layoutApi.get(selectedTabId),
-        enabled: !!getBaseUrl(),
-        staleTime: 30_000,
-        refetchOnMount: false,
-        refetchOnWindowFocus: false,
-        refetchOnReconnect: false,
-      }]
-    })
-  }, [allSessions, tabsByWs, focusedWs, focusedTabId])
+    return tabIds.map(tabId => ({
+      queryKey: queryKeys.layout(tabId),
+      queryFn: () => layoutApi.get(tabId),
+      enabled: !!getBaseUrl(),
+      staleTime: 30_000,
+      refetchOnMount: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    }))
+  }, [tabIds])
 
   const layoutQueries = useQueries({ queries: layoutQueryConfigs })
   const snapshotsCacheRef = useRef(new Map<number, LayoutSnapshot>())
@@ -650,74 +682,63 @@ export function useSessionsTree() {
   }
 
   const snapshotByTab = snapshotsCacheRef.current
+  const snapshotStamp = layoutQueries.map(q => `${q.data?.tab_id ?? 0}:${q.data?.revision ?? 0}:${q.dataUpdatedAt}`).join('|')
 
   const isReady = !sessionsLoading
     && tabQueries.every(q => !q.isLoading)
     && layoutQueries.every(q => !q.isLoading)
 
-  const treeSessions = (allSessions ?? []).map((session: any) => {
+  const treeSessions = useMemo(() => (allSessions ?? []).map((session: any) => {
     const wsTabs = tabsByWs.get(session.id) ?? []
 
     const treeTabs: TreeTab[] = (wsTabs as any[]).map(tab => {
       const snap = snapshotByTab.get(tab.id)
-      const tabPanes = snap?.panes ?? []
-      const columns = snap?.columns ?? []
+      const view = snap ? viewFromSnapshot(snap) : { columns: [], panes: [] }
+      const metaById = new Map((snap?.panes ?? []).map(p => [p.id, p]))
 
-      // Group panes by their real column id; unplaced panes (future floating
-      // engine) fall back to a synthetic tile keyed off the negative pane id.
-      const paneGroups = new Map<number, any[]>()
-      for (const p of tabPanes) {
-        const key = p.column_id ?? -p.id
-        const list = paneGroups.get(key) ?? []
-        list.push(p)
-        paneGroups.set(key, list)
+      const toTreePane = (p: (typeof view.panes)[number]): TreePane => {
+        const meta = metaById.get(p.id)
+        return {
+          id: p.id,
+          kind: p.kind,
+          title: resolvePaneTitle({ title: p.title, kind: p.kind }),
+          icon: p.icon ?? null,
+          cwd: p.cwd || null,
+          description: meta?.description ?? null,
+          collections: meta?.collections ?? [],
+          pinned: meta?.pinned ?? false,
+          status: p.status || 'unknown',
+          extra: p.extra,
+          layout_state: p.layoutState,
+          updated_at: meta?.updated_at || '',
+        }
       }
-      for (const list of paneGroups.values()) {
-        list.sort((a: any, b: any) => (a.row_idx ?? 0) - (b.row_idx ?? 0))
-      }
-
-      const toTreePane = (p: any): TreePane => ({
-        id: p.id,
-        kind: p.kind,
-        // The server resolves the effective display name/icon (manual
-        // user value → addon-set temp value → kind fallback); the client
-        // only ever sees the resolved result, never the temp fields
-        // themselves, and does no resolution of its own.
-        title: resolvePaneTitle({ title: p.resolved_name, kind: p.kind }),
-        icon: p.resolved_icon ?? p.icon ?? null,
-        cwd: p.cwd || null,
-        description: p.description ?? null,
-        collections: p.collections ?? [],
-        pinned: p.pinned ?? false,
-        status: p.status || 'unknown',
-        extra: p.extra && typeof p.extra === 'object' ? p.extra : undefined,
-        layout_state: p.layout_state,
-        updated_at: p.updated_at || p.updatedAt || '',
-      })
 
       const tiles: TreeTile[] = []
       const tileWidths: number[] = []
-      const columnIds = new Set(columns.map(c => c.id))
-      for (const col of columns) {
-        const panesInTile = paneGroups.get(col.id) ?? []
+      const placed = new Set<number>()
+      for (const col of view.columns) {
+        const panesInTile = view.panes
+          .filter(p => p.columnId === col.id && !p.layoutState?.minimized && !p.layoutState?.float)
+          .sort((a, b) => a.rowIndex - b.rowIndex)
+        panesInTile.forEach(p => placed.add(p.id))
         tiles.push({
           id: col.id,
           panes: panesInTile.map(toTreePane),
           focusedPane: 0,
-          paneHeights: panesInTile.map((p: any) => p.height ?? 1),
+          paneHeights: panesInTile.map(p => p.height ?? 1),
         })
         tileWidths.push(col.width)
       }
-      // Unplaced panes (no column yet) get a synthetic trailing tile.
-      for (const [key, panesInTile] of paneGroups) {
-        if (columnIds.has(key)) continue
+      for (const pane of view.panes) {
+        if (placed.has(pane.id)) continue
         tiles.push({
-          id: key,
-          panes: panesInTile.map(toTreePane),
+          id: -pane.id,
+          panes: [toTreePane(pane)],
           focusedPane: 0,
-          paneHeights: panesInTile.map((p: any) => p.height ?? 1),
+          paneHeights: [1],
         })
-        tileWidths.push(panesInTile[0]?.width ?? 0.5)
+        tileWidths.push(0.5)
       }
 
       return {
@@ -726,7 +747,10 @@ export function useSessionsTree() {
         tiles,
         tileWidths,
         focusedTile: 0,
-        focusedPaneId: tab.focused_pane_id ?? null,
+        focusedPaneId: snap?.focused_pane_id ?? tab.focused_pane_id ?? null,
+        layoutType: snap?.layout_type ?? tab.layout_type ?? 'tiling',
+        revision: snap?.revision ?? tab.layout_revision ?? 0,
+        document: snap?.document ?? tab.layout_document ?? {},
       }
     })
 
@@ -742,9 +766,22 @@ export function useSessionsTree() {
       focusedTabId: session.focused_tab_id ?? treeTabs[0]?.id ?? 0,
       activeEnvironmentId: session.active_environment_id ?? null,
     }
-  })
+  }), [allSessions, tabsByWs, snapshotByTab, snapshotStamp])
 
   return { tree: treeSessions, isReady }
+}
+
+const SessionsTreeContext = createContext<ReturnType<typeof useSessionsTreeQuery> | null>(null)
+
+export function SessionsTreeStateProvider({ children }: { children: ReactNode }) {
+  const value = useSessionsTreeQuery()
+  return createElement(SessionsTreeContext.Provider, { value }, children)
+}
+
+export function useSessionsTree() {
+  const ctx = useContext(SessionsTreeContext)
+  if (!ctx) throw new Error('useSessionsTree requires SessionsTreeStateProvider')
+  return ctx
 }
 
 // ─── Session Mutations ──────────────────────────────────────────────────────

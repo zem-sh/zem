@@ -152,11 +152,7 @@ pub async fn generate_ws_token(
                 .map(|pane| pane.is_some())
                 .unwrap_or(false);
             if !exists {
-                return Err((
-                    StatusCode::NOT_FOUND,
-                    format!("no pane {pane_id}"),
-                )
-                    .into_response());
+                return Err((StatusCode::NOT_FOUND, format!("no pane {pane_id}")).into_response());
             }
         }
         "task" => {
@@ -220,7 +216,9 @@ mod tests {
     #[tokio::test]
     async fn a_token_can_only_be_consumed_once() {
         let registry = TokenRegistry::new();
-        let id = registry.insert(token("pane", Some(7), WsToken::lifetime())).await;
+        let id = registry
+            .insert(token("pane", Some(7), WsToken::lifetime()))
+            .await;
         assert!(registry.consume(&id).await.is_some());
         assert!(registry.consume(&id).await.is_none(), "replay must fail");
     }
@@ -244,8 +242,14 @@ mod tests {
                 .await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-        registry.insert(token("events", None, WsToken::lifetime())).await;
-        assert_eq!(registry.len().await, 1, "abandoned tokens must not accumulate");
+        registry
+            .insert(token("events", None, WsToken::lifetime()))
+            .await;
+        assert_eq!(
+            registry.len().await,
+            1,
+            "abandoned tokens must not accumulate"
+        );
     }
 
     #[test]

@@ -75,6 +75,13 @@ pub fn bad_request(msg: impl std::fmt::Display) -> AppError {
     }
 }
 
+pub fn service_unavailable(msg: impl std::fmt::Display) -> AppError {
+    AppError {
+        error: anyhow::anyhow!(msg.to_string()),
+        status: StatusCode::SERVICE_UNAVAILABLE,
+    }
+}
+
 pub fn internal_error(msg: impl std::fmt::Display) -> AppError {
     AppError {
         error: anyhow::anyhow!(msg.to_string()),
@@ -158,7 +165,11 @@ pub async fn resolve_pane_cwd(db: &crate::db::Database, pane_id: i32) -> Option<
 mod tests {
     use super::*;
 
-    fn session_with(cwd: Option<&str>, temp_cwd: Option<&str>, base: Option<&str>) -> crate::Session {
+    fn session_with(
+        cwd: Option<&str>,
+        temp_cwd: Option<&str>,
+        base: Option<&str>,
+    ) -> crate::Session {
         let mut p = crate::Session::new("test".to_string());
         p.cwd = cwd.map(|s| s.to_string());
         p.temp_cwd = temp_cwd.map(|s| s.to_string());

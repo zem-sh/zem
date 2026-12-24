@@ -84,7 +84,9 @@ async fn status(json: bool) -> anyhow::Result<()> {
             "enabled on the tailnet".green().to_string()
         } else {
             // Serve cannot issue a URL without it.
-            "not enabled — `tailscale serve` will offer to turn it on".yellow().to_string()
+            "not enabled — `tailscale serve` will offer to turn it on"
+                .yellow()
+                .to_string()
         }
     );
     match serve_url {
@@ -132,7 +134,10 @@ async fn enable(port: Option<u16>, json: bool) -> anyhow::Result<()> {
     println!("{} Published on the tailnet", "✓".green().bold());
     println!("  URL:   {}", serve_url.cyan());
     println!("  Code:  {}", code.white().bold());
-    println!("  Valid: {}", data["code_expires_at"].as_str().unwrap_or(""));
+    println!(
+        "  Valid: {}",
+        data["code_expires_at"].as_str().unwrap_or("")
+    );
     println!();
     println!(
         "  On another device on the same tailnet, open {} and enter the code.",
@@ -164,7 +169,10 @@ async fn disable(json: bool) -> anyhow::Result<()> {
         anyhow::bail!("could not stop publishing: {status}");
     }
     if json {
-        println!("{}", serde_json::to_string(&serde_json::json!({"published": false}))?);
+        println!(
+            "{}",
+            serde_json::to_string(&serde_json::json!({"published": false}))?
+        );
         return Ok(());
     }
     println!(

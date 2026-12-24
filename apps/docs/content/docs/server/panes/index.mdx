@@ -159,13 +159,14 @@ Because the server only declares panes and the host only serves them, the two ca
 | `GET` | `/api/pane/{id}/status` | Pane status string |
 | `POST` | `/api/pane/{id}/clone` | Duplicate a pane in its tab |
 | `GET` / `PUT` | `/api/pane/{id}/collections` | Pinned collection membership |
-| `GET` | `/api/layout/{tab_id}` | Tab layout snapshot (columns + ordered panes) |
-| `POST` | `/api/layout/{tab_id}/pane` | Create a pane |
-| `POST` | `/api/layout/{tab_id}/pane/{id}/split` | Split a pane's column |
-| `DELETE` / `PUT` | `/api/layout/{tab_id}/pane/{id}` | Close / resize a pane |
-| `POST` | `/api/layout/{tab_id}/pane/{id}/move/{direction}` | Move a pane |
-| `PUT` | `/api/layout/{tab_id}/column/{column_id}` | Resize a column |
-| `POST` | `/api/layout/{tab_id}/drop` | Drag-and-drop a pane |
+| `GET` | `/api/layout/{tab_id}` | Tab layout snapshot (`document` + `presentation` + panes) |
+| `GET` | `/api/layout/engines` | Built-in and addon layout engines |
+| `POST` | `/api/layout/{tab_id}/pane` | Create a pane; the tab engine places it |
+| `DELETE` | `/api/layout/{tab_id}/pane/{id}` | Close a pane |
+| `POST` | `/api/layout/{tab_id}/panes/close` | Close many panes; one snapshot |
+| `PUT` | `/api/layout/{tab_id}/pane/{id}/minimized` | Minimize or restore a pane |
+| `PUT` | `/api/layout/{tab_id}/panes/minimized` | Minimize or restore many panes |
+| `POST` | `/api/layout/{tab_id}/command` | Engine command `{ op, payload }` |
 | `POST` | `/api/layout/{tab_id}/focus` | Focus a pane |
 | `WS` | `/ws/panes/{id}/stream` | Live pane stream (input / output / resize) |
 

@@ -4,7 +4,7 @@ import { useSettingsStore } from './settings-store'
 // ─── Re-export types & helpers for backward compatibility ─────────────────────
 export type { PaneKind, Column, Pane, Tab, Session, DropZone, PaneDragTarget, DragState, PaneResizeDrag, ColumnResizeDrag } from './layout-types'
 export type { OverviewSelection } from './layout-types'
-export { getActiveTab, getActiveColumns, getActivePanes, paneAtSameRow } from './layout-helpers'
+export { getActiveTab, getActiveColumns, getActivePanes, getActiveLayoutType, isTilingLayout, paneAtSameRow } from './layout-helpers'
 
 /**
  * Focus the pane one step before/after the focused pane in the active session
@@ -36,6 +36,7 @@ import {
 } from './layout-helpers'
 import { layoutApi, sessionApi, tabApi } from '@/lib/api'
 import type { FloatRect, LayoutSnapshot } from '@/lib/api'
+import { viewFromSnapshot } from '@/lib/layout-document'
 import { isMinimized } from '@/types/tiling'
 
 // ─── Snapshot application ────────────────────────────────────────────────────
@@ -77,24 +78,7 @@ function sameItems<T>(a: T[], b: T[]): boolean {
 
 /** Map a server layout snapshot onto the store's session tree. */
 export function applyLayoutSnapshot(snap: LayoutSnapshot) {
-  const columns: Column[] = snap.columns.map(c => ({ id: c.id, width: c.width }))
-  const panes: Pane[] = snap.panes.map(p => ({
-    id: p.id,
-    tabId: p.tab_id,
-    title: p.resolved_name ?? p.name ?? '',
-    kind: p.kind,
-    // The effective icon, resolved server-side (manual icon → addon-set temp
-    // icon). The tree path already stores the resolved value, so the tab bar,
-    // the pane header and the sidebar all show the same icon for a pane.
-    icon: p.resolved_icon ?? p.icon ?? null,
-    cwd: p.cwd ?? undefined,
-    extra: p.extra && typeof p.extra === 'object' ? (p.extra as Record<string, unknown>) : undefined,
-    columnId: p.column_id ?? 0,
-    rowIndex: p.row_idx,
-    height: p.height ?? 1,
-    status: p.status,
-    layoutState: p.layout_state,
-  }))
+  const { columns, panes } = viewFromSnapshot(snap)
 
   useLayoutStore.setState(s => {
     // Locate the tab first: nothing to do when it is not in the tree yet.
@@ -151,10 +135,20 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
       sameItems(nextColumns, prevTab.columns) &&
       sameItems(nextPanes, prevTab.panes) &&
       prevTab.focusedPaneId === tabFocusedPaneId &&
-      prevTab.revision === nextRevision
+      prevTab.revision === nextRevision &&
+      prevTab.layoutType === snap.layout_type &&
+      JSON.stringify(prevTab.document ?? null) === JSON.stringify(snap.document ?? null)
     const nextTab = tabUnchanged
       ? prevTab
-      : { ...prevTab, columns: nextColumns, panes: nextPanes, focusedPaneId: tabFocusedPaneId, revision: nextRevision }
+      : {
+          ...prevTab,
+          columns: nextColumns,
+          panes: nextPanes,
+          focusedPaneId: tabFocusedPaneId,
+          revision: nextRevision,
+          layoutType: snap.layout_type,
+          document: snap.document,
+        }
 
     // Follow server focus only when it points at the focused session's active
     // tab (session focus may reference another tab).
@@ -436,9 +430,15 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         }
         return s
       })
+      // A focused floating window comes to the front, including keyboard and
+      // sidebar focus changes. Clicking an already-focused window still raises
+      // it from the tile itself. Remote focus updates leave stacking alone.
+      const located = findPaneTab(paneId)
+      if (syncServer && located?.tab.panes.find(p => p.id === paneId)?.layoutState?.float) {
+        get().raisePane(paneId)
+      }
       // Mirror focus to the server so remote clients follow (fire-and-forget).
       if (!changed || !syncServer) return
-      const located = findPaneTab(paneId)
       if (located) {
         layoutApi.focus(located.tab.id, paneId).catch(() => {})
       }
@@ -473,7 +473,9 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           const tab = session ? findTabForPane(session, paneId) : undefined
           if (!tab) continue
           const panes = tab.panes.map(p =>
-            p.id === paneId ? { ...p, layoutState: { ...p.layoutState, float: rect } } : p,
+            p.id === paneId
+              ? { ...p, layoutState: { ...p.layoutState, float: { ...rect, z: p.layoutState?.float?.z ?? rect.z } } }
+              : p,
           )
           return {
             sessions: s.sessions.map((w, i) =>
@@ -487,6 +489,31 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     raisePane: (paneId) => {
       const located = findPaneTab(paneId)
       if (!located) return
+      const pane = located.tab.panes.find(p => p.id === paneId)
+      const rect = pane?.layoutState?.float
+      if (!rect) return
+      const maxZ = located.tab.panes.reduce((max, p) => Math.max(max, p.layoutState?.float?.z ?? 0), 0)
+      if (rect.z >= maxZ) return
+      const nextZ = maxZ + 1
+      set(s => ({
+        sessions: s.sessions.map((session, wi) => {
+          if (wi !== located.wsIdx) return session
+          return {
+            ...session,
+            tabs: session.tabs.map(tab => {
+              if (tab.id !== located.tab.id) return tab
+              return {
+                ...tab,
+                panes: tab.panes.map(p =>
+                  p.id === paneId && p.layoutState?.float
+                    ? { ...p, layoutState: { ...p.layoutState, float: { ...p.layoutState.float, z: nextZ } } }
+                    : p,
+                ),
+              }
+            }),
+          }
+        }),
+      }))
       layoutApi.raisePane(located.tab.id, paneId).then(applyLayoutSnapshot).catch(() => {})
     },
 

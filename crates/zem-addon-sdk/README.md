@@ -90,6 +90,7 @@ cp target/release/addon ~/.zem/addon/hello/
 | `min_zem_version`, `min_zem_protocol_version`, `platform` | Compatibility constraints |
 | `require_zem_capability` | Require a host API capability; incompatible addons are rejected before activation |
 | `pane(Pane)` | Declare a pane type |
+| `layout(Layout)` | Declare a layout engine (`layout_init` / `apply` / `place` / `remove` / `present`) |
 | `action(Action)` | Declare a global action (command palette / status bar) |
 | `event(Event)` | Handle a host event (`cwd_changed`, `log_level_changed`, …) |
 | `config(ConfigField)` | Expose a setting to the user |

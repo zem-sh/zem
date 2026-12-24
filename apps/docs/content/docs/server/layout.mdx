@@ -1,87 +1,148 @@
 ---
 title: Layout
-description: The server-side tiling layout engine — columns, rows, focus and drag-and-drop.
+description: Server-authoritative layout engines — per-tab documents, host-owned panes, and generic commands.
 icon: LayoutDashboard
 ---
 
-The layout in Zem is a real **server-side** engine with columns and rows. Every mutation goes
-through the server, so layout state is always authoritative — and every change is broadcast live
-to all connected clients.
+The server is the single source of truth for every tab’s layout. Each tab runs exactly one
+engine. Panes are content; the engine places those panes. Built-in engines and addon engines
+share the same host-owned pane set, persistence, and `layout_changed` broadcast.
+
+The server does **not** compute pixels. Documents use fractions, weights, or tree structure.
+Each client maps that onto its own viewport.
 
 ## The model
 
-A tab's layout is a set of **columns**, each holding an ordered list of panes. A new pane goes
-into a fresh column — at the right of the tab, or immediately to the right of a specific pane's
-column. Splitting a column divides it into rows.
+A session has many tabs. Each tab stores:
 
-## Operations
+- `layout_type` — `tiling` (default), `floating`, or a qualified addon id such as `com.example.wm:i3`
+- `layout_revision` — concurrency token, bumped on every layout write
+- `layout_document` — opaque JSON owned by that tab’s engine
+- inactive engine documents are kept per `layout_type` so switching away and back restores that engine’s last arrangement
+
+The host owns pane identity (`id`, tab, kind, name, extra, cwd, status) and host flags such as
+`{ "minimized": true }` in `panes.layout_state`. The engine never invents pane ids. The host
+never interprets columns or splits.
+
+Built-in tiling stays in-process and works with no addons installed. Floating-as-overlay remains
+a tiling feature (`float` / `dock` / `set_float_rect`). A float stays fixed in the tab viewport while the column grid scrolls. The floating **desktop** engine is a
+separate tab engine where every pane is a window.
+
+## Snapshot
 
 ```http
-GET   /api/layout/{tab_id}                          # layout snapshot (columns + ordered panes)
-POST  /api/layout/{tab_id}/pane                     # create a pane (fresh column)
-POST  /api/layout/{tab_id}/pane/{id}/split          # split a pane's column
-DELETE /api/layout/{tab_id}/pane/{id}               # close a pane
-POST  /api/layout/{tab_id}/pane/{id}/move/{direction}  # move a pane (up/down/left/right)
-POST  /api/layout/pane/{id}/move-to-tab/{tab_id}    # move a pane to another tab
-PUT   /api/layout/{tab_id}/pane/{id}                # resize a pane
-PUT   /api/layout/{tab_id}/column/{column_id}       # resize a column
-POST  /api/layout/{tab_id}/drop                     # drag-and-drop a pane into a zone
-POST  /api/layout/{tab_id}/focus                    # focus a pane
+GET /api/layout/{tab_id}
 ```
 
-Create a pane in a fresh column to the right of a specific pane by passing `after_pane_id`:
+returns:
+
+- `tab_id`, `layout_type`, `revision`, `focused_pane_id`
+- `panes` — content plus host flags
+- `document` — engine JSON
+- `presentation` — host-readable placement: visible `order` and `hidden` panes
+
+Clients that know the engine render `document`. Clients that do not can still list panes, park
+minimized ones, and show “install this layout extension”.
+
+```http
+GET /api/layout/engines
+```
+
+lists built-in engines and any engines declared by loaded addons.
+
+## Mutations
+
+Host commands are the same for every engine:
+
+```http
+POST   /api/layout/{tab_id}/pane                      # host creates the pane, engine places it
+DELETE /api/layout/{tab_id}/pane/{id}                 # close a pane
+POST   /api/layout/{tab_id}/panes/close               # { "pane_ids": [12, 13] }
+PUT    /api/layout/{tab_id}/pane/{id}/minimized       # { "minimized": true }
+PUT    /api/layout/{tab_id}/panes/minimized           # { "pane_ids": [12, 13], "minimized": true }
+POST   /api/layout/{tab_id}/focus                     # { "pane_id": 12 }
+POST   /api/layout/pane/{id}/move-to-tab/{tab_id}     # across tabs, including different engines
+PUT    /api/tab/{id}                                  # { "layout_type": "floating" } switches engines
+```
+
+Engine commands are opaque `{ op, payload }` dispatched to the tab’s engine:
+
+```http
+POST /api/layout/{tab_id}/command
+
+{
+  "op": "split",
+  "payload": { "pane_id": 12, "new_pane_id": 13 }
+}
+```
+
+Tiling ops include `split`, `move`, `drop`, `resize_column`, `resize_pane`, `equalize`, `float`, `dock`,
+and `set_float_rect`. A float stays fixed in the tab viewport while the column grid scrolls.
+Floating desktop ops include `set_rect`, `raise`, `cascade`, and `tile`.
+
+Create a pane, optionally hinting placement:
 
 ```http
 POST /api/layout/{tab_id}/pane
 
 {
   "kind": "sh.zem.base:terminal",
-  "width": 0.5,
-  "after_pane_id": 12
+  "after_pane_id": 12,
+  "split_from": 12,
+  "hint": { "w": 0.46, "h": 0.52 }
 }
 ```
 
-`kind` is the addon-qualified pane id — `<addon id>:<pane name>`, e.g. `sh.zem.base:terminal`.
-Unqualified names are rejected.
+Tiling reads `width`, `after_pane_id`, and `split_from`. Floating reads `w`/`h` (or `width`/`height`) for the new window size.
 
-Without `after_pane_id` the new column is appended at the right of the tab.
+`kind` is the addon-qualified pane id — `<addon id>:<pane name>`. Unqualified names are rejected.
 
-## Constraints
+Unknown `layout_type` is a `400`. A missing addon engine is a `503` for mutations; the last
+persisted document remains readable.
 
-The engine keeps panes usable rather than letting them collapse:
+## Engine switch
 
-- a pane row never gets shorter than `0.1` of its column,
-- a column stays between `0.05` and `1.0` of the tab width, and a new column starts at `0.5`,
-- resizing shifts the difference onto the adjacent column (the last one absorbs it), rather than
-  scaling the whole tab,
-- dropping a pane takes a zone — `top`, `bottom`, `left` or `right` — and `POST …/drop` rejects
-  anything else,
-- each tab names its engine with `layout_type`; an unknown engine is a `400` rather than a silent
-  fallback.
+Switching a tab’s engine is a host operation: lock the tab, stash the current engine document,
+restore the target engine’s last document when one exists, otherwise `init` from the pane list,
+reconcile panes that were added or closed while another engine was active, persist the new
+`layout_type` and document, bump the revision, and broadcast. Tiling columns, floating window
+rects, and addon engine documents all come back as they were left.
 
-## Smart focus
+## Addon engines
 
-Focus is tracked server-wide and broadcast live:
+A layout package has two halves.
 
-- focusing a pane clears its "done" state,
-- closing a focused pane refocuses the nearest neighbor,
-- the tab bar's `<` / `>` buttons and Cmd+scroll cycle through the active panes in order.
+The **server addon** declares `[[layout]]` in `manifest.toml`. The protocol methods are
+`layout_init`, `layout_apply`, `layout_place`, `layout_remove`, and `layout_present`. The host
+sends the current document, host flags, and command. The addon returns the next document. The
+host then validates pane ids, document size, and `present()` output, then persists and
+broadcasts. The addon never writes SQLite and never owns revisions.
+
+The **client extension** declares `[[layout]]` in `extension-manifest.toml` and registers a
+renderer for that engine id. Pane bodies stay in the existing pane registry, so iframes are
+not remounted when the chrome changes.
+
+If the addon process dies, the tab stays visible from the last document and mutations fail
+until the addon is back. If the client lacks the renderer, the host shows the fallback pane
+list.
+
+Layout ids are qualified like pane ids: `sh.zem.base:tiling` is reserved for documentation of
+the split; the built-in engines keep the short ids `tiling` and `floating`. Addon engines use
+`com.example.wm:i3`.
 
 ## Live streaming
 
-Every layout mutation is pushed to all connected clients over the server event stream —
-split a pane in the web client and it appears in the desktop app instantly. Pane input, output
-and resize travel over a per-pane WebSocket:
+Every layout mutation is pushed to all connected clients over the server event stream.
+Pane input, output and resize travel over a per-pane WebSocket:
 
 ```http
 WS /ws/panes/{id}/stream
 ```
 
 The socket needs a one-time token minted for that pane: `POST /api/auth/ws-token` with
-`{"kind":"pane","resource_id":<id>}`, then `?token=<ws-token>` on the connect. A token minted for
-pane 12 cannot open pane 13, and cannot be replayed.
+`{"kind":"pane","resource_id":<id>}`, then `?token=<ws-token>` on the connect.
 
 ## Pane lifecycle
 
-Panes are owned by their addon. See the [panes & addons](/docs/server/panes) section for the full
-lifecycle — `on_create`, `subscribe_output`, `on_resize` / `write_input` and `on_destroy`.
+Panes are owned by their addon. See the [panes & addons](/docs/server/panes) section for the
+full lifecycle — `on_create`, `subscribe_output`, `on_resize` / `write_input` and `on_destroy`.

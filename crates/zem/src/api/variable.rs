@@ -74,7 +74,10 @@ async fn resolve_scope(
 
 /// Replace `[[KEY]]` placeholders with resolved values. Unresolved keys are
 /// left verbatim and reported so callers can show them.
-pub(crate) fn render_text(text: &str, vars: &std::collections::HashMap<String, String>) -> (String, Vec<String>) {
+pub(crate) fn render_text(
+    text: &str,
+    vars: &std::collections::HashMap<String, String>,
+) -> (String, Vec<String>) {
     let mut out = String::with_capacity(text.len());
     let mut unresolved = Vec::new();
     let mut rest = text;
@@ -214,7 +217,8 @@ pub async fn resolve_variables(
     auth: AuthUser,
 ) -> Result<Json<ApiResponse<ResolvedVariables>>> {
     check_access(&auth, &Permission::Read)?;
-    let (session_id, env) = resolve_scope(&ctx, params.pid, params.pane, params.environment).await?;
+    let (session_id, env) =
+        resolve_scope(&ctx, params.pid, params.pane, params.environment).await?;
     let variables = ctx.db.resolve_variable(session_id, &env).await?;
     Ok(Json(ApiResponse {
         data: ResolvedVariables {
@@ -259,13 +263,8 @@ pub async fn render_variables(
             "text exceeds maximum length of {MAX_BODY_LEN}"
         )));
     }
-    let (session_id, env) = resolve_scope(
-        &ctx,
-        None,
-        Some(body.pane_id),
-        body.environment.clone(),
-    )
-    .await?;
+    let (session_id, env) =
+        resolve_scope(&ctx, None, Some(body.pane_id), body.environment.clone()).await?;
     let vars = ctx.db.resolve_variable(session_id, &env).await?;
     let placeholders = body.text.matches("[[").count();
     let largest_value = vars.values().map(|v| v.len()).max().unwrap_or(0);

@@ -59,10 +59,16 @@ pub fn router() -> Router<()> {
         // Paired devices and their credentials.
         .route("/tokens", get(list_tokens).post(create_token))
         .route("/tokens/{id}", delete(revoke_token))
-        .route("/pairing-codes", get(list_pairing_codes).post(create_pairing_code))
+        .route(
+            "/pairing-codes",
+            get(list_pairing_codes).post(create_pairing_code),
+        )
         .route("/pairing-codes/{id}", delete(revoke_pairing_code))
         // Who the tailnet may speak as.
-        .route("/tailnet", get(list_tailnet_identities).delete(deny_tailnet_login))
+        .route(
+            "/tailnet",
+            get(list_tailnet_identities).delete(deny_tailnet_login),
+        )
         .route("/tailnet/approve", post(approve_tailnet_login))
         // Tailscale Serve publishing.
         .route("/remote", get(remote_status))
@@ -175,7 +181,8 @@ async fn handle_admin_logs(socket: WebSocket, ctx: Arc<AppContext>, auth: AuthUs
         }
     });
 
-    let mut recv_task = tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+    let mut recv_task =
+        tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
 
     // The log feed carries server-wide state, so an admin whose account or
     // device is cut off must stop receiving it, not just fail the next request.
@@ -789,9 +796,13 @@ pub async fn remote_status(
     } else {
         status.serve_url = None;
     }
-    ctx
-        .set_tailnet_published(status.dns_name.clone().filter(|_| status.serve_url.is_some()))
-        .await;
+    ctx.set_tailnet_published(
+        status
+            .dns_name
+            .clone()
+            .filter(|_| status.serve_url.is_some()),
+    )
+    .await;
     Ok(Json(ApiResponse {
         data: serde_json::to_value(status).map_err(internal_error)?,
     }))

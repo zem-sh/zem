@@ -55,6 +55,23 @@ function focusedPaneFor(session: Session): number | null {
   return shown[0]?.id ?? null
 }
 
+function sameStorePane(a: Tab['panes'][number], b: Tab['panes'][number]): boolean {
+  return (
+    a.id === b.id &&
+    a.tabId === b.tabId &&
+    a.title === b.title &&
+    a.kind === b.kind &&
+    a.icon === b.icon &&
+    a.cwd === b.cwd &&
+    a.columnId === b.columnId &&
+    a.rowIndex === b.rowIndex &&
+    a.height === b.height &&
+    a.status === b.status &&
+    JSON.stringify(a.extra ?? null) === JSON.stringify(b.extra ?? null) &&
+    JSON.stringify(a.layoutState ?? null) === JSON.stringify(b.layoutState ?? null)
+  )
+}
+
 function treeToStore(
   tree: ReturnType<typeof useSessionsTree>['tree'],
   prevSessions: Session[],
@@ -70,10 +87,11 @@ function treeToStore(
       for (const tile of treeTab.tiles) {
         tile.panes.forEach((p: TreePane, ri: number) => {
           const existing = prevPanes.find(ep => ep.id === p.id)
-          // A floating or minimized pane has no column: the server's `null`
-          // column is what the snapshot path stores, so the tree path matches it.
-          const detached = !!p.layout_state?.float || !!p.layout_state?.minimized
-          panes.push({
+          // A floating or minimized pane has no column: the snapshot
+          // path stores column 0, so the tree path matches it.
+          const detached = !!p.layout_state?.float
+            || !!p.layout_state?.minimized
+          const nextPane = {
             id: p.id,
             tabId: treeTab.id,
             title: p.title,
@@ -86,7 +104,8 @@ function treeToStore(
             height: tile.paneHeights[ri] ?? existing?.height ?? 1,
             status: p.status,
             layoutState: p.layout_state,
-          })
+          }
+          panes.push(existing && sameStorePane(existing, nextPane) ? existing : nextPane)
         })
       }
 
@@ -105,14 +124,38 @@ function treeToStore(
         }
       })
 
+      const layoutType = treeTab.layoutType ?? prevTab?.layoutType ?? 'tiling'
+      const document = treeTab.document ?? prevTab?.document
+      const revision = treeTab.revision ?? prevTab?.revision
+      const focusedPaneId = prevTab?.focusedPaneId ?? treeTab.focusedPaneId ?? null
+      if (
+        prevTab
+        && prevTab.name === treeTab.name
+        && prevTab.layoutType === layoutType
+        && prevTab.revision === revision
+        && prevTab.focusedPaneId === focusedPaneId
+        && prevTab.panes.length === panes.length
+        && prevTab.panes.every((pane, i) => pane === panes[i])
+        && prevTab.columns.length === columns.length
+        && prevTab.columns.every((col, i) => col.id === columns[i]?.id && col.width === columns[i]?.width)
+        && JSON.stringify(prevTab.document ?? null) === JSON.stringify(document ?? null)
+      ) {
+        return prevTab
+      }
+
       return {
         id: treeTab.id,
         name: treeTab.name,
         columns,
         panes,
+        layoutType,
+        document: prevTab && JSON.stringify(prevTab.document ?? null) === JSON.stringify(document ?? null)
+          ? prevTab.document
+          : document,
+        revision,
         // Prefer the in-session remembered pane; the synced value only seeds
         // tabs we have not seen in this session.
-        focusedPaneId: prevTab?.focusedPaneId ?? treeTab.focusedPaneId ?? null,
+        focusedPaneId,
       }
     })
 
@@ -124,16 +167,14 @@ function treeToStore(
 export function SessionsProvider({ children }: { children: React.ReactNode }) {
   const { tree, isReady } = useSessionsTree()
   const isInitialMount = useRef(true)
-  const prevTreeJsonRef = useRef<string>('')
+  const prevTreeRef = useRef<typeof tree | null>(null)
 
   useLayoutEffect(() => {
     if (!isReady) return
 
-    const nextJson = JSON.stringify(tree)
-
     if (isInitialMount.current) {
       isInitialMount.current = false
-      prevTreeJsonRef.current = nextJson
+      prevTreeRef.current = tree
       const store = useLayoutStore.getState()
       const next = treeToStore(tree, store.sessions)
 
@@ -160,8 +201,8 @@ export function SessionsProvider({ children }: { children: React.ReactNode }) {
       return
     }
 
-    if (nextJson === prevTreeJsonRef.current) return
-    prevTreeJsonRef.current = nextJson
+    if (tree === prevTreeRef.current) return
+    prevTreeRef.current = tree
 
     const prevState = useLayoutStore.getState()
     const next = treeToStore(tree, prevState.sessions)

@@ -29,6 +29,8 @@ export type { PaneConfirmOptions } from './confirm-dialog'
 export { PaneViewRenderer } from './pane-view-renderer'
 export { PaneErrorBoundary, PaneError, toPaneError } from './pane-error-boundary'
 export { parseManifest } from './extension-manifest'
+export { layoutRegistry } from './layout-registry'
+export type { LayoutRenderer, LayoutRendererProps } from './layout-registry'
 export {
   MAX_UPLOAD_BYTES,
   usePaneUpload,
@@ -61,5 +63,5 @@ export type {
   PaneLaunchSchema,
 } from './types'
 export type { PaneRendererDescriptor } from './renderer-registry'
-export type { ExtensionManifest, ExtensionManifestPane } from './extension-manifest'
+export type { ExtensionManifest, ExtensionManifestPane, ExtensionManifestLayout } from './extension-manifest'
 export type { StorageBackend, InstalledExtension } from './storage-backend'

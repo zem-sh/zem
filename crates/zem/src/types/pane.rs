@@ -12,17 +12,9 @@ pub struct PaneMeta {
     pub description: Option<String>,
     pub cwd: Option<String>,
     pub status: PaneStatus,
-    pub width: Option<f64>,
-    pub height: Option<f64>,
-    pub position: u32,
-    /// The pane's owning column (`None` for engines that don't tile into
-    /// columns, e.g. a future floating layout).
-    #[serde(default)]
-    pub column_id: Option<i32>,
-    pub row_idx: u32,
     pub extra: serde_json::Value,
-    /// Engine-owned layout state for this pane (minimized, floating rect…).
-    /// Opaque here; `crate::layout::PaneLayoutState` is the typed view.
+    /// Host-owned layout flags for this pane (`{ "minimized": true }`).
+    /// Engine placement lives on the tab's layout document.
     #[serde(default)]
     pub layout_state: serde_json::Value,
     pub collection: Option<String>,
@@ -63,11 +55,6 @@ impl From<Pane> for PaneMeta {
             description: p.description,
             cwd: p.cwd,
             status: p.status,
-            width: p.width,
-            height: p.height,
-            position: p.position,
-            column_id: p.column_id,
-            row_idx: p.row_idx,
             extra: p.extra,
             layout_state: p.layout_state,
             collection: p.collection,
@@ -178,17 +165,9 @@ pub struct Pane {
     pub description: Option<String>,
     pub cwd: Option<String>,
     pub status: PaneStatus,
-    pub width: Option<f64>,
-    pub height: Option<f64>,
-    pub position: u32,
-    /// The pane's owning column (`None` for engines that don't tile into
-    /// columns, e.g. a future floating layout).
-    #[serde(default)]
-    pub column_id: Option<i32>,
-    pub row_idx: u32,
     pub extra: serde_json::Value,
-    /// Engine-owned layout state for this pane (minimized, floating rect…).
-    /// Opaque here; `crate::layout::PaneLayoutState` is the typed view.
+    /// Host-owned layout flags for this pane (`{ "minimized": true }`).
+    /// Engine placement lives on the tab's layout document.
     #[serde(default)]
     pub layout_state: serde_json::Value,
     pub collection: Option<String>,
@@ -276,11 +255,6 @@ impl Pane {
             description: None,
             cwd: None,
             status: PaneStatus::Idle,
-            width: None,
-            height: None,
-            position: 0,
-            column_id: None,
-            row_idx: 0,
             extra: serde_json::Value::Object(serde_json::Map::new()),
             layout_state: serde_json::Value::Object(serde_json::Map::new()),
             collection: None,

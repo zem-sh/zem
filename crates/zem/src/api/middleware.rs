@@ -82,7 +82,10 @@ fn is_public(path: &str) -> bool {
 
 /// Pull a `zem_…` bearer token out of the `Authorization` header.
 pub fn bearer_token(headers: &HeaderMap) -> Option<String> {
-    let value = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    let value = headers
+        .get(axum::http::header::AUTHORIZATION)?
+        .to_str()
+        .ok()?;
     let (scheme, token) = value.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("bearer") {
         return None;
@@ -124,9 +127,11 @@ pub async fn auth_middleware(
         .get(header::ORIGIN)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let allowed_origin = origin
-        .as_deref()
-        .filter(|origin| ctx.access.origin_policy().allows_for(Some(origin), client.transport));
+    let allowed_origin = origin.as_deref().filter(|origin| {
+        ctx.access
+            .origin_policy()
+            .allows_for(Some(origin), client.transport)
+    });
 
     let mut response = if req.method() == Method::OPTIONS {
         preflight(allowed_origin)
@@ -165,7 +170,10 @@ fn preflight(allowed_origin: Option<&str>) -> Response {
         header::ACCESS_CONTROL_ALLOW_HEADERS,
         HeaderValue::from_static("content-type, authorization"),
     );
-    headers.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+    headers.insert(
+        header::ACCESS_CONTROL_MAX_AGE,
+        HeaderValue::from_static("600"),
+    );
     headers.insert(header::VARY, HeaderValue::from_static("Origin"));
     response
 }
@@ -294,11 +302,7 @@ async fn remote_ws_identity(
         Some(token) => token,
         None => {
             tracing::warn!("remote WebSocket token not found or already used: {token_id}");
-            return Err((
-                StatusCode::UNAUTHORIZED,
-                "Invalid or already used token",
-            )
-                .into_response());
+            return Err((StatusCode::UNAUTHORIZED, "Invalid or already used token").into_response());
         }
     };
 
@@ -315,9 +319,7 @@ async fn remote_ws_identity(
         .db
         .get_user(&ws_token.user_uuid)
         .await
-        .map_err(|_| {
-            (StatusCode::INTERNAL_SERVER_ERROR, "Failed to verify user").into_response()
-        })?
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Failed to verify user").into_response())?
         .ok_or_else(|| {
             (StatusCode::UNAUTHORIZED, "Token belongs to a removed user").into_response()
         })?;
@@ -453,7 +455,10 @@ pub async fn resolve_identity(db: &Database, client: &ClientInfo, headers: &Head
                         token_id: None,
                     }
                 }
-                Ok(None) => Identity::UnapprovedTailnet { login, display_name },
+                Ok(None) => Identity::UnapprovedTailnet {
+                    login,
+                    display_name,
+                },
                 Err(_) => Identity::Rejected(Rejection::LookupFailed),
             }
         }
@@ -487,7 +492,10 @@ async fn authorize(
             auth.tailnet_login = client.tailnet_login.clone();
             Ok(auth)
         }
-        Identity::UnapprovedTailnet { login, display_name } => {
+        Identity::UnapprovedTailnet {
+            login,
+            display_name,
+        } => {
             // Surface the attempt so the owner can approve it, instead of the
             // client just seeing a dead 403 with nothing to act on.
             if let Err(e) = ctx.db.record_tailnet_attempt(&login, &display_name).await {
@@ -553,11 +561,7 @@ async fn verify_ws_token(
         Some(token) => token,
         None => {
             tracing::warn!("WebSocket token not found or already used: {token_id}");
-            return Err((
-                StatusCode::UNAUTHORIZED,
-                "Invalid or already used token",
-            )
-                .into_response());
+            return Err((StatusCode::UNAUTHORIZED, "Invalid or already used token").into_response());
         }
     };
 
@@ -588,27 +592,29 @@ async fn verify_ws_token(
     Ok(ws_token)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::Database;
     use crate::api::trust::loopback_addr;
+    use crate::db::Database;
     use axum::http::HeaderMap;
 
     fn headers_with(value: &str) -> HeaderMap {
         let mut h = HeaderMap::new();
-        h.insert(
-            axum::http::header::AUTHORIZATION,
-            value.parse().unwrap(),
-        );
+        h.insert(axum::http::header::AUTHORIZATION, value.parse().unwrap());
         h
     }
 
     #[test]
     fn bearer_accepts_any_case_scheme_and_trims() {
-        assert_eq!(bearer_token(&headers_with("Bearer zem_abc")).as_deref(), Some("zem_abc"));
-        assert_eq!(bearer_token(&headers_with("bearer zem_abc")).as_deref(), Some("zem_abc"));
+        assert_eq!(
+            bearer_token(&headers_with("Bearer zem_abc")).as_deref(),
+            Some("zem_abc")
+        );
+        assert_eq!(
+            bearer_token(&headers_with("bearer zem_abc")).as_deref(),
+            Some("zem_abc")
+        );
         assert_eq!(
             bearer_token(&headers_with("BEARER   zem_abc  ")).as_deref(),
             Some("zem_abc")
@@ -693,10 +699,15 @@ mod tests {
     async fn a_client_supplied_user_header_changes_nothing() {
         let db = test_db().await;
         let owner = db.add_user("local", UserRole::Admin).await.unwrap();
-        db.add_user("someone-else", UserRole::ReadOnly).await.unwrap();
+        db.add_user("someone-else", UserRole::ReadOnly)
+            .await
+            .unwrap();
 
         let mut headers = HeaderMap::new();
-        headers.insert("X-User-UUID", "714587b9-4f7d-4b98-b8e9-1a2b3c4d5e6f".parse().unwrap());
+        headers.insert(
+            "X-User-UUID",
+            "714587b9-4f7d-4b98-b8e9-1a2b3c4d5e6f".parse().unwrap(),
+        );
 
         let identity = resolve_identity(&db, &local(), &headers).await;
         assert!(
@@ -720,7 +731,8 @@ mod tests {
         let db = test_db().await;
         db.add_user("local", UserRole::Admin).await.unwrap();
 
-        let identity = resolve_identity(&db, &tailnet("alice@example.com"), &HeaderMap::new()).await;
+        let identity =
+            resolve_identity(&db, &tailnet("alice@example.com"), &HeaderMap::new()).await;
         assert!(
             matches!(identity, Identity::UnapprovedTailnet { ref login, .. }
                 if login == "alice@example.com"),
@@ -731,10 +743,12 @@ mod tests {
         db.approve_tailnet_login("alice@example.com", "Alice", None)
             .await
             .unwrap();
-        let identity = resolve_identity(&db, &tailnet("alice@example.com"), &HeaderMap::new()).await;
+        let identity =
+            resolve_identity(&db, &tailnet("alice@example.com"), &HeaderMap::new()).await;
         assert!(matches!(identity, Identity::Authenticated { .. }));
 
-        let identity = resolve_identity(&db, &tailnet("mallory@example.com"), &HeaderMap::new()).await;
+        let identity =
+            resolve_identity(&db, &tailnet("mallory@example.com"), &HeaderMap::new()).await;
         assert!(matches!(identity, Identity::UnapprovedTailnet { .. }));
     }
 
@@ -846,7 +860,10 @@ mod tests {
             .await
             .expect("valid token");
         assert!(token.for_resource("pane", 7));
-        assert!(!token.for_resource("pane", 8), "cannot be pointed at another pane");
+        assert!(
+            !token.for_resource("pane", 8),
+            "cannot be pointed at another pane"
+        );
 
         let again = verify_ws_token(&db, &registry, &owner, Some(&format!("token={id}")))
             .await
@@ -943,7 +960,9 @@ mod tests {
         };
         assert!(identity_still_valid(&db, &auth).await);
 
-        db.remove_tailnet_identity("member@example.com").await.unwrap();
+        db.remove_tailnet_identity("member@example.com")
+            .await
+            .unwrap();
         assert!(
             !identity_still_valid(&db, &auth).await,
             "a denied login must end the streams it opened"

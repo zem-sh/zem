@@ -1062,8 +1062,13 @@ async fn handle_update_action(
         .collect();
 
     addon_manager
-        .update_action(&canonical_id, action_id, view, &options_json, action.as_ref())
-        
+        .update_action(
+            &canonical_id,
+            action_id,
+            view,
+            &options_json,
+            action.as_ref(),
+        )
         .await
         .map_err(|e| e.to_string())?;
 
@@ -1139,7 +1144,7 @@ async fn handle_validate_path_access(
 #[cfg(test)]
 mod tests {
     use super::*;
-use crate::types::UserRole;
+    use crate::types::UserRole;
 
     /// Open a fresh temp database with migrations applied.
     async fn test_db() -> (Database, std::path::PathBuf) {

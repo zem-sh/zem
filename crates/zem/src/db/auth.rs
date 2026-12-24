@@ -37,11 +37,13 @@ fn minutes_from_now(minutes: i64) -> String {
     } else {
         Duration::MIN
     });
-    let at = Utc::now().checked_add_signed(delta).unwrap_or(if minutes > 0 {
-        chrono::DateTime::<Utc>::MAX_UTC
-    } else {
-        chrono::DateTime::<Utc>::MIN_UTC
-    });
+    let at = Utc::now()
+        .checked_add_signed(delta)
+        .unwrap_or(if minutes > 0 {
+            chrono::DateTime::<Utc>::MAX_UTC
+        } else {
+            chrono::DateTime::<Utc>::MIN_UTC
+        });
     at.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
@@ -394,13 +396,12 @@ impl Database {
 
     /// Revoke a code by its short id prefix or full digest.
     pub async fn revoke_pairing_code(&self, id: &str) -> Result<bool> {
-        let result = sqlx::query(
-            "DELETE FROM pairing_codes WHERE code_hash = ?1 OR code_hash LIKE ?2",
-        )
-        .bind(id)
-        .bind(format!("{}%", id))
-        .execute(&self.pool)
-        .await?;
+        let result =
+            sqlx::query("DELETE FROM pairing_codes WHERE code_hash = ?1 OR code_hash LIKE ?2")
+                .bind(id)
+                .bind(format!("{}%", id))
+                .execute(&self.pool)
+                .await?;
         Ok(result.rows_affected() > 0)
     }
 }
@@ -521,7 +522,10 @@ impl Database {
 
     pub async fn remove_tailnet_identity(&self, login: &str) -> Result<bool> {
         // Who the login acted as has to be read before the mapping is gone.
-        let mapped_user = self.tailnet_identity(login).await?.and_then(|i| i.user_uuid);
+        let mapped_user = self
+            .tailnet_identity(login)
+            .await?
+            .and_then(|i| i.user_uuid);
 
         let result = sqlx::query("DELETE FROM tailnet_identities WHERE lower(login) = lower(?1)")
             .bind(login)
@@ -735,7 +739,10 @@ mod tests {
         let db = test_db().await;
         let user = db.add_user("device-owner", UserRole::User).await.unwrap();
 
-        let issued = db.create_token(&user.uuid, "work laptop", None).await.unwrap();
+        let issued = db
+            .create_token(&user.uuid, "work laptop", None)
+            .await
+            .unwrap();
         let principal = db
             .principal_for_token(&issued.secret)
             .await
@@ -750,7 +757,10 @@ mod tests {
 
         db.revoke_token(&issued.info.id).await.unwrap();
         assert!(
-            db.principal_for_token(&issued.secret).await.unwrap().is_none(),
+            db.principal_for_token(&issued.secret)
+                .await
+                .unwrap()
+                .is_none(),
             "a revoked token must stop working immediately"
         );
     }
@@ -761,8 +771,16 @@ mod tests {
         let user = db.add_user("target", UserRole::User).await.unwrap();
         let issued = db.create_token(&user.uuid, "x", None).await.unwrap();
 
-        assert!(db.principal_for_token("zem_not_a_real_token").await.unwrap().is_none());
-        assert!(db.principal_for_token(&issued.secret[..20]).await.unwrap().is_none());
+        assert!(db
+            .principal_for_token("zem_not_a_real_token")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(db
+            .principal_for_token(&issued.secret[..20])
+            .await
+            .unwrap()
+            .is_none());
         assert!(db.principal_for_token("").await.unwrap().is_none());
     }
 
@@ -771,13 +789,18 @@ mod tests {
         let db = test_db().await;
         let user = db.add_user("expiring", UserRole::User).await.unwrap();
         // A negative TTL puts `expires_at` in the past.
-        let issued = db
-            .create_token(&user.uuid, "temp", Some(-1))
-            .await
-            .unwrap();
+        let issued = db.create_token(&user.uuid, "temp", Some(-1)).await.unwrap();
 
-        assert!(db.principal_for_token(&issued.secret).await.unwrap().is_none());
-        assert_eq!(db.list_tokens().await.unwrap().len(), 1, "still listed for audit");
+        assert!(db
+            .principal_for_token(&issued.secret)
+            .await
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            db.list_tokens().await.unwrap().len(),
+            1,
+            "still listed for audit"
+        );
 
         db.purge_expired_credentials().await.unwrap();
         assert!(db.list_tokens().await.unwrap().is_empty(), "purge reaps it");
@@ -790,7 +813,11 @@ mod tests {
         let issued = db.create_token(&user.uuid, "phone", None).await.unwrap();
 
         db.remove_user(&user.uuid).await.unwrap();
-        assert!(db.principal_for_token(&issued.secret).await.unwrap().is_none());
+        assert!(db
+            .principal_for_token(&issued.secret)
+            .await
+            .unwrap()
+            .is_none());
         assert!(db.list_tokens().await.unwrap().is_empty());
     }
 
@@ -812,7 +839,11 @@ mod tests {
             db.redeem_pairing_code(&code).await.unwrap().is_none(),
             "a code is single-use, so a second redeem must fail"
         );
-        assert!(db.redeem_pairing_code("WRONG-CODEXX").await.unwrap().is_none());
+        assert!(db
+            .redeem_pairing_code("WRONG-CODEXX")
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]
@@ -851,7 +882,11 @@ mod tests {
         db.record_tailnet_attempt("alice@example.com", "Alice")
             .await
             .unwrap();
-        assert!(db.user_for_tailnet_login("alice@example.com").await.unwrap().is_none());
+        assert!(db
+            .user_for_tailnet_login("alice@example.com")
+            .await
+            .unwrap()
+            .is_none());
 
         let pending = db.list_tailnet_identities().await.unwrap();
         assert_eq!(pending.len(), 1);
@@ -873,9 +908,19 @@ mod tests {
         );
 
         // Approval survives a differently-cased lookup but not a removal.
-        assert!(db.user_for_tailnet_login("ALICE@example.com").await.unwrap().is_some());
-        db.remove_tailnet_identity("alice@example.com").await.unwrap();
-        assert!(db.user_for_tailnet_login("alice@example.com").await.unwrap().is_none());
+        assert!(db
+            .user_for_tailnet_login("ALICE@example.com")
+            .await
+            .unwrap()
+            .is_some());
+        db.remove_tailnet_identity("alice@example.com")
+            .await
+            .unwrap();
+        assert!(db
+            .user_for_tailnet_login("alice@example.com")
+            .await
+            .unwrap()
+            .is_none());
         assert_eq!(
             db.list_users().await.unwrap().len(),
             2,
@@ -918,7 +963,10 @@ mod tests {
         let db = test_db().await;
         let user = db.add_user("departing", UserRole::User).await.unwrap();
 
-        let issued = db.create_token(&user.uuid, "their laptop", None).await.unwrap();
+        let issued = db
+            .create_token(&user.uuid, "their laptop", None)
+            .await
+            .unwrap();
         let (code, _) = db
             .create_pairing_code(&user.uuid, "admin", "", None)
             .await
@@ -930,7 +978,11 @@ mod tests {
         // All three rows point at this user, so one delete should clear them.
         db.remove_user(&user.uuid).await.unwrap();
 
-        assert!(db.principal_for_token(&issued.secret).await.unwrap().is_none());
+        assert!(db
+            .principal_for_token(&issued.secret)
+            .await
+            .unwrap()
+            .is_none());
         assert!(db.redeem_pairing_code(&code).await.unwrap().is_none());
         assert!(db
             .user_for_tailnet_login("they@example.com")
@@ -951,11 +1003,17 @@ mod tests {
         let admin = db.add_user("boss", UserRole::Admin).await.unwrap();
 
         // Fallback picks the admin, and caches it.
-        assert_eq!(db.owner_user().await.unwrap().map(|u| u.uuid), Some(admin.uuid.clone()));
+        assert_eq!(
+            db.owner_user().await.unwrap().map(|u| u.uuid),
+            Some(admin.uuid.clone())
+        );
 
         // An explicit owner wins even when it is not an admin.
         db.set_owner_user(&plain.uuid).await.unwrap();
-        assert_eq!(db.owner_user().await.unwrap().map(|u| u.uuid), Some(plain.uuid));
+        assert_eq!(
+            db.owner_user().await.unwrap().map(|u| u.uuid),
+            Some(plain.uuid)
+        );
     }
 
     #[tokio::test]
@@ -1016,10 +1074,16 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(db.remove_tailnet_identity("remote@example.com").await.unwrap());
+        assert!(db
+            .remove_tailnet_identity("remote@example.com")
+            .await
+            .unwrap());
 
         assert!(
-            db.principal_for_token(&issued.secret).await.unwrap().is_none(),
+            db.principal_for_token(&issued.secret)
+                .await
+                .unwrap()
+                .is_none(),
             "the bearer token minted for that identity must stop working"
         );
         assert!(
@@ -1066,7 +1130,11 @@ mod tests {
         db.remove_user(&user.uuid).await.unwrap();
 
         let after = db.list_scheduled_tasks().await.unwrap();
-        assert_eq!(after.len(), 1, "the schedule row survives for the scheduler to disable");
+        assert_eq!(
+            after.len(),
+            1,
+            "the schedule row survives for the scheduler to disable"
+        );
         assert!(
             after[0].schedule_user_id.is_empty(),
             "a removed user must not leave a schedule that still runs as them"

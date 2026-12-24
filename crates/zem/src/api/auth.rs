@@ -37,7 +37,9 @@ pub fn router() -> Router<()> {
 #[utoipa::path(get, path = "/api/info", tag = "info",
     responses((status = 200, body = ApiResponse<serde_json::Value>))
 )]
-pub async fn server_info(Extension(ctx): Extension<Arc<AppContext>>) -> Json<ApiResponse<serde_json::Value>> {
+pub async fn server_info(
+    Extension(ctx): Extension<Arc<AppContext>>,
+) -> Json<ApiResponse<serde_json::Value>> {
     let tailnet = ctx.tailnet_status().await;
     Json(ApiResponse {
         data: serde_json::json!({

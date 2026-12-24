@@ -4,10 +4,10 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
-use tokio::sync::{Mutex, mpsc, watch};
+use tokio::sync::{mpsc, watch, Mutex};
 
-use crate::TaskRun;
 use crate::db::Database;
+use crate::TaskRun;
 
 type CancelSender = watch::Sender<bool>;
 type ActiveRuns = Arc<Mutex<HashMap<(i32, String), CancelSender>>>;

@@ -24,7 +24,9 @@ impl IntoResponse for GuardError {
             GuardError::Unauthorized => {
                 (StatusCode::UNAUTHORIZED, "Missing user authentication").into_response()
             }
-            GuardError::Forbidden => (StatusCode::FORBIDDEN, "Insufficient permissions").into_response(),
+            GuardError::Forbidden => {
+                (StatusCode::FORBIDDEN, "Insufficient permissions").into_response()
+            }
             GuardError::InternalError => (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to check permissions",
@@ -35,10 +37,7 @@ impl IntoResponse for GuardError {
 }
 
 /// Check the user's server-wide role against the required permission.
-pub fn check_access(
-    auth: &AuthUser,
-    required_permission: &Permission,
-) -> Result<(), GuardError> {
+pub fn check_access(auth: &AuthUser, required_permission: &Permission) -> Result<(), GuardError> {
     let role = auth.role.clone();
     if role_has_permission(&role, required_permission) {
         Ok(())

@@ -59,6 +59,8 @@ export function setupConfigSync(): void {
       : [0.33, 0.5, 0.66]
     updates.singlePaneFullWidth = config.layout.single_pane_full_width === true
     updates.layoutAnimations = config.layout.layout_animations
+    updates.floatingDefaultWidth = Math.max(0.1, Math.min(1, Number(config.layout.floating_default_width) || 0.46))
+    updates.floatingDefaultHeight = Math.max(0.1, Math.min(1, Number(config.layout.floating_default_height) || 0.52))
     updates.tabBarMode = config.layout.tab_bar_mode === 'floating' ? 'floating' : 'normal'
     updates.statusBarMode = config.layout.status_bar_mode === 'floating' ? 'floating' : 'normal'
     updates.activePaneOpacity = a.active_pane_opacity
