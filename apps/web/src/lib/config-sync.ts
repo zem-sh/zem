@@ -73,6 +73,11 @@ export function setupConfigSync(): void {
     updates.backgroundColor = a.sidebar_background_color
     updates.paneBackgroundColor = a.pane_background_color
     updates.layoutBackground = a.background
+    updates.transparentBackground = a.transparent_background === true
+    const alpha = Number(a.transparent_background_alpha)
+    updates.transparentBackgroundAlpha = Number.isFinite(alpha)
+      ? Math.max(0.05, Math.min(1, alpha))
+      : 0.5
     const configuredLeaderHintMode = config.general.leaderHintMode
     updates.leaderHintMode = configuredLeaderHintMode === 'disabled' || configuredLeaderHintMode === 'full'
       ? configuredLeaderHintMode

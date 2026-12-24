@@ -29,8 +29,9 @@ import {
   menuRowHoverClass,
 } from '@zem-sh/ui'
 import { useSidebar } from '@/components/sidebar'
-import { MenuItem } from '@/components/menu-item'
+import { PaneMenuItem } from '@/components/pane-menu-item'
 import { IconPicker } from '@/components/icon-picker'
+import { getPaneVariants, openPane, openPaneVariant, usePaneVariants } from '@/lib/pane-variants'
 
 function paneStatusColor(status: string) {
   switch (status) {
@@ -272,34 +273,34 @@ export function showPaneContextMenu(
 
   const allPanes = paneRegistry.getAll()
 
-  const newPaneChildren = allPanes.map(p => ({
-    type: 'item' as const,
-    label: p.title,
-    description: p.description,
-    onClick: () => {
-      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id } }))
-    },
-  }))
+  const paneEntries = (placement: 'tile' | 'right' | 'split-down', focusFirst: boolean) => allPanes.map(p => {
+    const variants = getPaneVariants(p.id)
+    return {
+      type: 'item' as const,
+      label: p.title,
+      description: p.description,
+      onClick: () => {
+        if (focusFirst) useLayoutStore.getState().focusPaneById(paneId)
+        openPane(p.id, { placement })
+      },
+      chevronChildren: variants.length > 0
+        ? variants.map(v => ({
+          type: 'item' as const,
+          label: v.title,
+          description: v.description,
+          icon: v.icon ? renderIconOrEmoji(v.icon, p.icon) : undefined,
+          onClick: () => {
+            if (focusFirst) useLayoutStore.getState().focusPaneById(paneId)
+            openPaneVariant(p.id, v, { placement })
+          },
+        }))
+        : undefined,
+    }
+  })
 
-  const splitDownChildren = allPanes.map(p => ({
-    type: 'item' as const,
-    label: p.title,
-    description: p.description,
-    onClick: () => {
-      useLayoutStore.getState().focusPaneById(paneId)
-      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.id } }))
-    },
-  }))
-
-  const newPaneRightChildren = allPanes.map(p => ({
-    type: 'item' as const,
-    label: p.title,
-    description: p.description,
-    onClick: () => {
-      useLayoutStore.getState().focusPaneById(paneId)
-      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.id } }))
-    },
-  }))
+  const newPaneChildren = paneEntries('tile', false)
+  const splitDownChildren = paneEntries('split-down', true)
+  const newPaneRightChildren = paneEntries('right', true)
 
   const paneDescriptor = paneRegistry.get(paneKind)
   const paneActions = paneDescriptor?.contextMenuActions?.(paneId) ?? []
@@ -387,12 +388,13 @@ export function showPaneContextMenu(
  */
 function SessionNewPaneButton({ wsId, sessionName }: { wsId: number; sessionName: string }) {
   const allPanes = useRegisteredPanes()
+  const variantsByPane = usePaneVariants()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
           <Button
-            size="icon-sm"
+            size="icon"
             variant="ghost"
             data-flash
             data-flash-action="click"
@@ -405,17 +407,20 @@ function SessionNewPaneButton({ wsId, sessionName }: { wsId: number; sessionName
         <Icon icon={PlusIcon} />
       </DropdownMenuTrigger>
       <DropdownMenuContent sideOffset={10} align="end" className="w-72">
-        {allPanes.map(p => (
-          <MenuItem
-            key={p.id}
-            icon={<Icon icon={p.icon} />}
-            label={p.title}
-            description={p.description}
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id, wsId } }))
-            }}
-          />
-        ))}
+        {allPanes.map(p => {
+          const paneId = p.id ?? p.kind
+          return (
+            <PaneMenuItem
+              key={paneId}
+              pane={p}
+              variants={variantsByPane[paneId]}
+              onSelect={(variant) => {
+                if (variant) openPaneVariant(paneId, variant, { wsId })
+                else openPane(paneId, { wsId })
+              }}
+            />
+          )
+        })}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -571,7 +576,7 @@ function SessionItem({
               <div className='flex items-center'>
                 <SessionNewPaneButton wsId={session.id} sessionName={session.name} />
                 <Button
-                  size="icon-sm"
+                  size="icon"
                   variant="ghost"
                   onClick={e => {
                     e.stopPropagation()
@@ -584,7 +589,7 @@ function SessionItem({
                   aria-label={`Session menu: ${session.name}`}
                   className="opacity-0 scale-95 group-hover/session:opacity-100 group-hover/session:scale-100 group-hover/session:animate-in group-hover/session:fade-in group-hover/session:zoom-in-95 pointer-coarse:opacity-100 pointer-coarse:scale-100 -mr-1"
                 >
-                  <Icon icon={MoreHorizontalIcon} size="2xl" />
+                  <Icon icon={MoreHorizontalIcon} size="xl" />
                 </Button>
               </div>
             </div>

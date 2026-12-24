@@ -65,24 +65,34 @@ pub async fn list_addons(
         .map(|entry| (entry.id.clone(), entry))
         .collect();
 
-    let result: Vec<serde_json::Value> = addons
-        .into_iter()
-        .map(|a| {
-            let registry_entry = registry.get(&a.id);
-            serde_json::json!({
-                "id": a.id,
-                "name": a.name,
-                "version": a.version,
-                "description": a.description,
-                "author": a.author,
-                "repository": a.repository,
-                "panes": a.panes,
-                "is_core": crate::addon_manager::AddonManager::is_core_addon(&a.id),
-                "source": registry_entry.map(|entry| entry.source.clone()),
-                "source_url": registry_entry.map(|entry| entry.source_url.clone()),
-            })
-        })
-        .collect();
+    let mut result: Vec<serde_json::Value> = Vec::with_capacity(addons.len());
+    for mut addon in addons {
+        // Variant configuration lives in the addon's settings on the server
+        // (`pane_variants`): the catalog exposes the effective list — disabled
+        // addon-managed variants removed, custom variants appended.
+        let settings = ctx
+            .db
+            .get_addon_settings(&addon.id)
+            .await
+            .unwrap_or_default();
+        crate::addon_manager::apply_variant_config(&mut addon.panes, &settings);
+        let registry_entry = registry.get(&addon.id);
+        let is_core = crate::addon_manager::AddonManager::is_core_addon(&addon.id);
+        let source = registry_entry.map(|entry| entry.source.clone());
+        let source_url = registry_entry.map(|entry| entry.source_url.clone());
+        result.push(serde_json::json!({
+            "id": addon.id,
+            "name": addon.name,
+            "version": addon.version,
+            "description": addon.description,
+            "author": addon.author,
+            "repository": addon.repository,
+            "panes": addon.panes,
+            "is_core": is_core,
+            "source": source,
+            "source_url": source_url,
+        }));
+    }
 
     Ok(Json(ApiResponse {
         data: serde_json::json!(result),
@@ -208,6 +218,9 @@ pub async fn get_addon_manifest(
                 "type": f.field_type,
                 "default": f.default_value,
                 "description": f.description,
+                "pane": f.pane,
+                "section": f.section,
+                "group": f.group,
                 "choices": f.choices.into_iter().map(|ch| serde_json::json!({
                     "value": ch.value, "label": ch.label,
                 })).collect::<Vec<_>>(),
@@ -779,7 +792,7 @@ pub async fn update_addon_settings(
     // save response.
     let addon_manager = ctx.addon_manager.clone();
     let payload = serde_json::json!({
-        "addon_id": addon_id,
+        "addon_id": addon_id.clone(),
         "settings": body.settings,
     });
     tokio::spawn(async move {
@@ -787,6 +800,13 @@ pub async fn update_addon_settings(
             .fire_app_event("settings_changed", &payload)
             .await;
     });
+
+    // Settings can carry `pane_variants`; clients refresh the catalog so
+    // creation menus and the command palette reflect the effective variants.
+    ctx.broadcast_event(
+        "addon_variants_changed",
+        &serde_json::json!({ "addon_id": addon_id }),
+    );
 
     Ok(axum::http::StatusCode::OK)
 }

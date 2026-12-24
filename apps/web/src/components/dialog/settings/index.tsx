@@ -108,7 +108,6 @@ export function SettingsDialog() {
       onTabChange={setTab}
       searchItems={searchItems}
       searchPlaceholder="Search settings..."
-      className="sm:h-[calc(70vh/var(--app-zoom))]"
     >
       {renderContent()}
     </DialogLayout>

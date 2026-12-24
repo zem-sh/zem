@@ -3,10 +3,11 @@ use std::collections::HashMap;
 use anyhow::{anyhow, Result};
 use base64::Engine;
 
-use super::manifest::{AddonOperation, AddonPane, OperationKind};
+use super::manifest::{AddonConfigField, AddonOperation, AddonPane, OperationKind};
 use super::{
-    ActionInfo, AddonError, AddonInfo, AddonManager, AddonPaneInfo, ConfigFieldChoiceInfo,
-    ConfigFieldInfo, EventInfo, OperationInfo, RuntimeAction, StatusBadge, StatusElement,
+    ActionInfo, AddonError, AddonInfo, AddonManager, AddonPaneInfo, AddonVariantInfo,
+    ConfigFieldChoiceInfo, ConfigFieldInfo, EventInfo, OperationInfo, RuntimeAction, StatusBadge,
+    StatusElement,
 };
 
 pub struct AddonMeta {
@@ -77,6 +78,53 @@ fn operation_info(operation: &AddonOperation, pane: &str, kind: OperationKind) -
         pane: pane.to_string(),
         title: operation.title.clone(),
         icon: operation.icon.clone(),
+    }
+}
+
+fn build_pane_info(addon_id: &str, pane: &AddonPane) -> AddonPaneInfo {
+    AddonPaneInfo {
+        id: pane.id(addon_id),
+        name: pane.name.clone(),
+        variants: pane
+            .variant
+            .iter()
+            .map(|variant| AddonVariantInfo {
+                id: variant.id.clone(),
+                title: if variant.title.is_empty() {
+                    variant.id.clone()
+                } else {
+                    variant.title.clone()
+                },
+                icon: variant.icon.clone(),
+                description: variant.description.clone(),
+                params: variant.params_json(),
+            })
+            .collect(),
+    }
+}
+
+fn build_config_field_info(addon_id: &str, field: &AddonConfigField) -> ConfigFieldInfo {
+    ConfigFieldInfo {
+        name: field.name.clone(),
+        label: field.label.clone(),
+        field_type: field.r#type.clone(),
+        default_value: field.default.clone(),
+        description: field.description.clone(),
+        pane: if field.pane.is_empty() {
+            String::new()
+        } else {
+            crate::types::pane_id(addon_id, &field.pane)
+        },
+        section: field.section.clone(),
+        group: field.group.clone(),
+        choices: field
+            .choice
+            .iter()
+            .map(|choice| ConfigFieldChoiceInfo {
+                value: choice.value.clone(),
+                label: choice.label.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -301,10 +349,7 @@ impl AddonManager {
                     .manifest
                     .pane
                     .iter()
-                    .map(|pane| AddonPaneInfo {
-                        id: pane.id(&entry.manifest.id),
-                        name: pane.name.clone(),
-                    })
+                    .map(|pane| build_pane_info(&entry.manifest.id, pane))
                     .collect(),
             })
             .collect()
@@ -391,10 +436,7 @@ impl AddonManager {
                 .manifest
                 .pane
                 .iter()
-                .map(|pane| AddonPaneInfo {
-                    id: pane.id(&entry.manifest.id),
-                    name: pane.name.clone(),
-                })
+                .map(|pane| build_pane_info(&entry.manifest.id, pane))
                 .collect(),
             events: entry
                 .manifest
@@ -414,21 +456,7 @@ impl AddonManager {
                 .manifest
                 .config
                 .iter()
-                .map(|field| ConfigFieldInfo {
-                    name: field.name.clone(),
-                    label: field.label.clone(),
-                    field_type: field.r#type.clone(),
-                    default_value: field.default.clone(),
-                    description: field.description.clone(),
-                    choices: field
-                        .choice
-                        .iter()
-                        .map(|choice| ConfigFieldChoiceInfo {
-                            value: choice.value.clone(),
-                            label: choice.label.clone(),
-                        })
-                        .collect(),
-                })
+                .map(|field| build_config_field_info(&entry.manifest.id, field))
                 .collect(),
         })
     }
@@ -463,10 +491,7 @@ impl AddonManager {
                         .manifest
                         .pane
                         .iter()
-                        .map(|pane| AddonPaneInfo {
-                            id: pane.id(&entry.manifest.id),
-                            name: pane.name.clone(),
-                        })
+                        .map(|pane| build_pane_info(&entry.manifest.id, pane))
                         .collect(),
                     events: entry
                         .manifest
@@ -488,21 +513,7 @@ impl AddonManager {
                         .manifest
                         .config
                         .iter()
-                        .map(|field| ConfigFieldInfo {
-                            name: field.name.clone(),
-                            label: field.label.clone(),
-                            field_type: field.r#type.clone(),
-                            default_value: field.default.clone(),
-                            description: field.description.clone(),
-                            choices: field
-                                .choice
-                                .iter()
-                                .map(|choice| ConfigFieldChoiceInfo {
-                                    value: choice.value.clone(),
-                                    label: choice.label.clone(),
-                                })
-                                .collect(),
-                        })
+                        .map(|field| build_config_field_info(&entry.manifest.id, field))
                         .collect(),
                 }
             })

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { bootMark, bootSpan } from '@/lib/boot-log'
-import { useConnectionStore, loadFocus, loadFocusIntoStore, setupAutoSave } from '@/store/connection-store'
+import { useConnectionStore, loadFocus, loadFocusIntoStore, resetFocusLoaded, setupAutoSave, type ServerConfig } from '@/store/connection-store'
 import { registerServerCredentials, unregisterServerCredentials, setBaseUrl, setCurrentUserUuid, setDefaultServerId, getDefaultServerId, authHeaders, apiBaseUrl } from '@/lib/api-client'
 import { useSettingsStore } from '@/store/settings-store'
 import { useToast } from '@/components/toast-provider'
@@ -8,7 +7,59 @@ import { useToast } from '@/components/toast-provider'
 interface ServerLoaderProps {
   children: React.ReactNode
   /** Run server-dependent bootstrap after the API base URL and identity are set. */
-  onServerReady?: (server: import('@/store/connection-store').ServerConfig) => Promise<boolean>
+  onServerReady?: (server: ServerConfig) => Promise<boolean>
+}
+
+type WhoamiAnswer =
+  | { kind: 'http'; status: number; ok: boolean; body: { uuid?: unknown; transport?: unknown } | null }
+  | { kind: 'error'; error: unknown }
+
+let whoamiInflight: { key: string; promise: Promise<WhoamiAnswer> } | null = null
+
+function whoamiKey(server: ServerConfig): string {
+  return `${server.id}\0${server.address}\0${server.token ?? ''}`
+}
+
+async function fetchWhoami(server: ServerConfig): Promise<Response> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 5000)
+  try {
+    return await fetch(`${apiBaseUrl(server.address)}/api/auth/whoami`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeaders(server.id),
+      },
+      signal: controller.signal,
+    })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+/** One whoami per server identity, including the retry. StrictMode remounts share it. */
+function whoamiOnce(server: ServerConfig): Promise<WhoamiAnswer> {
+  const key = whoamiKey(server)
+  if (whoamiInflight?.key === key) return whoamiInflight.promise
+  const promise = (async (): Promise<WhoamiAnswer> => {
+    try {
+      let res: Response
+      try {
+        res = await fetchWhoami(server)
+      } catch {
+        await new Promise<void>((resolve) => setTimeout(resolve, 400))
+        res = await fetchWhoami(server)
+      }
+      const payload = await res.json().then(b => b?.data).catch(() => null)
+      return { kind: 'http', status: res.status, ok: res.ok, body: payload }
+    } catch (error) {
+      return { kind: 'error', error }
+    }
+  })().finally(() => {
+    if (whoamiInflight?.promise === promise) whoamiInflight = null
+  })
+  whoamiInflight = { key, promise }
+  return promise
 }
 
 /** Why a connection did not come up, so the UI can say something instead of
@@ -80,7 +131,6 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
    * the overlay's whole tail after the work it is meant to cover.
    */
   const reveal = useCallback(() => {
-    bootMark('server-loader: reveal — overlay starts fading')
     useSettingsStore.getState().hideLoader()
     setReady(true)
   }, [])
@@ -92,7 +142,6 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
   const failureToastId = useRef<string | null>(null)
   const reportFailure = useCallback(
     (failure: ConnectFailure) => {
-      bootMark('server-loader: connect failed', `${failure.reason} — ${failure.detail}`)
       if (failureToastId.current) dismissToast(failureToastId.current)
       failureToastId.current = showToast({
         title: `Cannot connect to ${failure.address}`,
@@ -117,7 +166,6 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
     }
     void (async () => {
       const selectedServer = useConnectionStore.getState().getActiveServer()
-      bootMark('server-loader: connect', selectedServer?.address ?? 'no server selected')
       if (!selectedServer) {
         if (!cancelled) reveal()
         return
@@ -138,61 +186,29 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
       // restarting an addon, or a socket the page's own reload reset, answers
       // the second time. Reporting "is the server running?" for that would send
       // the user looking for a server that is up.
-      const fetchWhoami = async (): Promise<Response> => {
-        const controller = new AbortController()
-        const timeout = setTimeout(() => controller.abort(), 5000)
-        try {
-          return await fetch(`${apiBaseUrl(selectedServer.address)}/api/auth/whoami`, {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              ...authHeaders(selectedServer.id),
-            },
-            signal: controller.signal,
-          })
-        } finally {
-          clearTimeout(timeout)
-        }
+      const answer = await whoamiOnce(selectedServer)
+      if (cancelled) return
+
+      if (answer.kind === 'error') {
+        const aborted = (answer.error as Error)?.name === 'AbortError'
+        reportFailure({
+          reason: 'unreachable',
+          address: selectedServer.address,
+          // A rejected `fetch` is ambiguous: a browser reports a blocked
+          // cross-origin request the same way it reports a dead socket, so
+          // say both rather than sending the user to look for a stopped
+          // server when the real answer is an origin the server rejects.
+          detail: aborted
+            ? 'Timed out — no answer within 5s. Is the server running?'
+            : 'No response. Either the server is not running on this port, or it refused this page as a cross-origin request and the browser hid the reason.',
+        })
+        reveal()
+        return
       }
 
-      let res: Response
-      try {
-        const endWhoami = bootSpan('server-loader: whoami')
-        res = await fetchWhoami()
-        endWhoami(`status ${res.status}`)
-      } catch {
-        bootMark('server-loader: whoami got no answer — retrying in 400ms')
-        await new Promise<void>((resolve) => setTimeout(resolve, 400))
-        if (cancelled) return
-        try {
-          const endRetry = bootSpan('server-loader: whoami (retry)')
-          res = await fetchWhoami()
-          endRetry(`status ${res.status}`)
-        } catch (e) {
-          if (!cancelled) {
-            const aborted = (e as Error)?.name === 'AbortError'
-            reportFailure({
-              reason: 'unreachable',
-              address: selectedServer.address,
-              // A rejected `fetch` is ambiguous: a browser reports a blocked
-              // cross-origin request the same way it reports a dead socket, so
-              // say both rather than sending the user to look for a stopped
-              // server when the real answer is an origin the server rejects.
-              detail: aborted
-                ? 'Timed out — no answer within 5s. Is the server running?'
-                : 'No response. Either the server is not running on this port, or it refused this page as a cross-origin request and the browser hid the reason.',
-            })
-            reveal()
-          }
-          return
-        }
-      }
-
-      if (!res.ok) {
-        if (!cancelled) {
-          reportFailure(describeFailure(res.status, selectedServer.address))
-          reveal()
-        }
+      if (!answer.ok) {
+        reportFailure(describeFailure(answer.status, selectedServer.address))
+        reveal()
         return
       }
 
@@ -202,7 +218,7 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         failureToastId.current = null
       }
 
-      const whoami = await res.json().then(b => b?.data).catch(() => null)
+      const whoami = answer.body
 
       // Establish the API client credentials before any server-dependent
       // bootstrap runs. Calling /api/addon before this point sends the request
@@ -232,7 +248,7 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         transport: typeof whoami?.transport === 'string' ? whoami.transport : undefined,
       })
       useConnectionStore.getState().setConnected(selectedServer.id, true)
-      bootMark('server-loader: connected', `uuid ${uuid || 'none'}, transport ${typeof whoami?.transport === 'string' ? whoami.transport : 'unknown'}`)
+      resetFocusLoaded()
 
       if (onServerReady) {
         // The pane bootstrap fetches the catalog and imports every extension
@@ -241,15 +257,12 @@ export function ServerLoader({ children, onServerReady }: ServerLoaderProps) {
         // descriptor arrives shows a loading state, and the shell is not held
         // behind the overlay for a bundle that can be megabytes.
         void (async () => {
-          const endPanes = bootSpan('server-loader: pane bootstrap (background)')
           try {
             const panesReady = await onServerReady(selectedServer)
-            endPanes(panesReady ? 'panes ready' : 'catalog unavailable')
             if (!cancelled && !panesReady) {
               console.warn('[pane] server pane catalog unavailable; continuing with the app shell')
             }
           } catch (error) {
-            endPanes('failed')
             console.warn('[pane] pane bootstrap failed:', error)
           }
         })()

@@ -3,12 +3,14 @@ import { CheckIcon, Download01Icon, MinusIcon, MonitorIcon, MoonIcon, PlusIcon, 
 import { useToast } from '@/components/toast-provider'
 import { useTheme } from '@/components/theme-provider'
 import { useThemeStore, droppedCustomThemes, type ThemeModeSetting } from '@/store/theme-store'
+import { useSettingsStore } from '@/store/settings-store'
+import { InlineSlider } from '@/components/motion/range-slider-inline'
 import { useDialogStore } from '@/store/dialog-store'
-import { openTextFiles } from '@/lib/platform'
+import { isTauri, openTextFiles } from '@/lib/platform'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, useZoom, zoomBy } from '@/lib/zoom'
 import { findThemes, parseThemeJson, themeChoices, themeForMode, themeToJson, type ThemeDefinition } from '@/lib/theme'
 import { cn } from '@/lib/utils'
-import { DialogSection, DialogRow } from '../shared'
+import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { ThemePreview } from './theme-preview'
 import { Button, Icon, Switch } from '@zem-sh/ui'
 
@@ -175,6 +177,12 @@ export function AppearanceSettings() {
     <>
       <DialogSection title="APPEARANCE" firstSection>
         <ZoomRow />
+        {isTauri() && (
+          <>
+            <DialogSeparator />
+            <TransparentBackgroundRow />
+          </>
+        )}
       </DialogSection>
 
       <DialogSection title="COLOR SCHEME" itemId="settings-appearance-color-scheme">
@@ -277,6 +285,39 @@ export function AppearanceModeCards({ showHints = true }: { showHints?: boolean 
         </PreviewCard>
       ))}
     </div>
+  )
+}
+
+/** Desktop-only: let the desktop show through the app's main background (70% alpha). */
+function TransparentBackgroundRow() {
+  const transparentBackground = useSettingsStore(s => s.transparentBackground)
+  const alpha = useSettingsStore(s => s.transparentBackgroundAlpha)
+  return (
+    <DialogRow
+      label="Transparent Background"
+      itemId="settings-appearance-transparent-background"
+      description="Let the desktop show through the main background. Desktop app only."
+    >
+      <div className="flex items-center gap-2">
+        {transparentBackground && (
+          <div className="w-45">
+            <InlineSlider
+              aria-label="Background Opacity"
+              format={(v) => `${v}%`}
+              value={Math.round(alpha * 100)}
+              onValueChange={(v) => useSettingsStore.getState().setTransparentBackgroundAlpha(v / 100)}
+              min={10}
+              max={100}
+              step={5}
+            />
+          </div>
+        )}
+        <Switch
+          checked={transparentBackground}
+          onCheckedChange={v => useSettingsStore.getState().setTransparentBackground(v)}
+        />
+      </div>
+    </DialogRow>
   )
 }
 

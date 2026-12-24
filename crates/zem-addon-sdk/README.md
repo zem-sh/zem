@@ -110,6 +110,28 @@ cp target/release/addon ~/.zem/addon/hello/
 - `.on_create(f)` / `.on_destroy(f)` / `.on_resize(f)` — pane lifecycle.
 - `.subscribe_output(f)` — return an `mpsc::Receiver<OutputEvent>` to stream
   process output to the pane.
+- `.variant(PaneVariant)` — declare a named launch variant of the pane.
+
+### Pane variants
+
+A variant is a preset of launch parameters offered beside its pane:
+
+```rust
+Pane::new("terminal").variant(
+    PaneVariant::new("claude", "Claude Code")
+        .icon("nerd:sparkle")
+        .description("Run Claude Code")
+        .params(json!({ "command": "claude" })),
+)
+```
+
+In the client, a pane with variants keeps its normal row (clicking creates the
+plain pane) and gains a chevron that opens the variant submenu on hover; each
+variant is also a command-palette entry. Picking a variant creates a pane of
+the owning kind with the variant's `params` stored as `extra.launch`, the same
+shape launch presets use, so the addon's own code handles them (`on_create`
+receives `extra`, the pane component receives `params`). Panes that declare
+variants ask for addon protocol version 4.
 
 `OperationRequest` carries `pane_id`, `pane`, `cwd` (resolved through
 pane → tab → session), the parsed `payload`, and the raw bytes.

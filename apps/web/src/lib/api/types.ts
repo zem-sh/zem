@@ -221,12 +221,24 @@ export interface Notification {
   created_at: string
 }
 
+/** A launch variant declared by an addon for one of its panes. */
+export interface AddonPaneVariant {
+  id: string
+  title: string
+  icon: string
+  description: string
+  /** Launch parameters stored as `extra.launch` on the created pane. */
+  params: Record<string, unknown>
+}
+
 /** A pane an addon provides, addressed by its qualified id. */
 export interface AddonPaneRef {
   /** `<addon id>:<pane name>`, e.g. `sh.zem.base:terminal`. */
   id: string
   /** The pane name, unique within its addon. */
   name: string
+  /** Launch variants offered beside the pane in creation menus and the palette. */
+  variants?: AddonPaneVariant[]
 }
 
 export interface AddonMeta {
@@ -308,6 +320,12 @@ export interface AddonConfigField {
   type: string
   default: string
   description: string
+  /** Qualified pane id this setting is scoped to; absent/empty means addon-level. */
+  pane?: string
+  /** Accordion section title; absent/empty means General. */
+  section?: string
+  /** Optional labelled group inside the section (e.g. one coding agent). */
+  group?: string
   choices: Array<{ value: string; label: string }>
 }
 

@@ -143,7 +143,7 @@ export function TasksTab({ tasks, loading, onAdd, onRemove, onSave, onRun }: Tas
                   {runningTask === item.name ? <Icon icon={Loading01Icon} className="animate-spin" /> : <Icon icon={PlayIcon} />}
                 </Button>
                 <DropdownMenu>
-                <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`More actions for ${item.name}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`More actions for ${item.name}`} />}><Icon icon={MoreHorizontalIcon} /></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={() => onRemove(idx)} className="text-destructive">Delete</DropdownMenuItem>
                 </DropdownMenuContent>

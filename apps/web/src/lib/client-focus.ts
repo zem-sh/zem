@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { apiPut } from './api-client'
+import { apiFetch, getBaseUrl, onBaseUrlChange } from './api-client'
 import { initWindowFocus, windowIsFocused } from './window-focus'
 
 const HEARTBEAT_MS = 10_000
@@ -18,7 +18,16 @@ export function useClientFocus() {
 
     const report = () => {
       if (stopped) return
-      void apiPut('/api/client/focus', { active: isActive() }).catch(() => {})
+      // Before the first connection is restored (or after it is gone) there is
+      // no server to report to.
+      if (!getBaseUrl()) return
+      // keepalive lets a heartbeat finish across a reload instead of being
+      // cancelled, which Safari reports as an access-control failure.
+      void apiFetch('/api/client/focus', {
+        method: 'PUT',
+        body: JSON.stringify({ active: isActive() }),
+        keepalive: true,
+      }).catch(() => {})
     }
 
     const start = () => {
@@ -33,11 +42,15 @@ export function useClientFocus() {
         clearInterval(timer)
         timer = undefined
       }
-      void apiPut('/api/client/focus', { active: false }).catch(() => {})
+      // No request on teardown: the page is unloading, and the server already
+      // treats a client as inactive once heartbeats stop (CLIENT_ACTIVE_WINDOW_MS).
     }
 
     void initWindowFocus()
     start()
+    const unsubBaseUrl = onBaseUrlChange((url) => {
+      if (url) report()
+    })
     document.addEventListener('visibilitychange', report)
     window.addEventListener('focus', report)
     window.addEventListener('blur', report)
@@ -45,6 +58,7 @@ export function useClientFocus() {
 
     return () => {
       stopped = true
+      unsubBaseUrl()
       document.removeEventListener('visibilitychange', report)
       window.removeEventListener('focus', report)
       window.removeEventListener('blur', report)

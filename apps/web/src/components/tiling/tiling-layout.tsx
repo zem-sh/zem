@@ -229,8 +229,10 @@ export default function TilingLayout() {
     }
 
     const onSplitDown = (e: Event) => {
-      const detail = (e as CustomEvent).detail as { kind?: unknown } | undefined
+      const detail = (e as CustomEvent).detail as { kind?: unknown; params?: Record<string, unknown>; name?: unknown } | undefined
       const kind = corePaneId(typeof detail?.kind === 'string' && detail.kind ? detail.kind : paneRegistry.defaultPaneId)
+      const params = detail?.params && typeof detail.params === 'object' ? detail.params : undefined
+      const name = typeof detail?.name === 'string' ? detail.name : ''
 
       const state = useLayoutStore.getState()
       const session = state.sessions[state.focusedWs]
@@ -243,7 +245,7 @@ export default function TilingLayout() {
       const colId = focusedPane.columnId
       const colPanes = getActivePanes(session).filter(p => p.columnId === colId)
 
-      splitPane(tabId, focusedPane.id, kind).then(created => {
+      splitPane(tabId, focusedPane.id, kind, name, params ? JSON.stringify(params) : undefined).then(created => {
         useLayoutStore.getState().focusNewPane(session.id, colId, colPanes.length, created.id)
       }).catch(() => { })
     }

@@ -23,6 +23,8 @@ interface SettingsState {
   activeBorderColor: string
   inactiveBorderColor: string
   layoutBackground: string
+  transparentBackground: boolean
+  transparentBackgroundAlpha: number
 
   setBackgroundColor: (v: string) => void
   setPaneBackgroundColor: (v: string) => void
@@ -31,6 +33,8 @@ interface SettingsState {
   setActiveBorderColor: (v: string) => void
   setInactiveBorderColor: (v: string) => void
   setLayoutBackground: (v: string) => void
+  setTransparentBackground: (v: boolean) => void
+  setTransparentBackgroundAlpha: (v: number) => void
 
   borderSize: number
   showPaneHeaders: boolean
@@ -84,6 +88,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   activeBorderColor: '',
   inactiveBorderColor: '',
   layoutBackground: '',
+  transparentBackground: false,
+  transparentBackgroundAlpha: 0.5,
 
   setBackgroundColor: (v) => { updateConfig('appearance', 'sidebar_background_color', v); set({ backgroundColor: v }) },
   setPaneBackgroundColor: (v) => { updateConfig('appearance', 'pane_background_color', v); set({ paneBackgroundColor: v }) },
@@ -92,6 +98,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setActiveBorderColor: (v) => { updateConfig('appearance', 'active_border_color', v); set({ activeBorderColor: v }) },
   setInactiveBorderColor: (v) => { updateConfig('appearance', 'inactive_border_color', v); set({ inactiveBorderColor: v }) },
   setLayoutBackground: (v) => { updateConfig('appearance', 'background', v); set({ layoutBackground: v }) },
+  setTransparentBackground: (v) => { updateConfig('appearance', 'transparent_background', v); set({ transparentBackground: v }) },
+  setTransparentBackgroundAlpha: (v) => {
+    const value = Math.max(0.05, Math.min(1, v))
+    updateConfig('appearance', 'transparent_background_alpha', value)
+    set({ transparentBackgroundAlpha: value })
+  },
 
   borderSize: 1,
   showPaneHeaders: true,

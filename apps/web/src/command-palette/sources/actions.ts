@@ -10,6 +10,7 @@ import { useDialogStore } from '@/store/dialog-store'
 import { useLayoutStore, getActivePanes, getActiveTab } from '@/store/layout-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { resolvePaneTitle } from '@/lib/pane-title'
+import { openPaneVariant, usePaneVariants } from '@/lib/pane-variants'
 import {
   createSession,
   deletePane,
@@ -55,6 +56,7 @@ const NEW_PANE_PRIORITY = { plain: 0.02, right: 0.01, split: 0 } as const
 export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
   // Rebuild the pane commands when panes register late (core extension install).
   const registeredPanes = useRegisteredPanes()
+  const variantsByPane = usePaneVariants()
   const deleteTab = useDeleteTab()
   const { toggleSidebar } = useSidebar()
   const { sessions, focusedWs, focusedPaneId } = useLayoutStore(
@@ -220,6 +222,32 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
           window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: pane.id } }))
         },
       })
+    }
+
+    for (const pane of registeredPanes) {
+      const paneId = pane.id ?? pane.kind
+      const t = pane.title.toLowerCase()
+      for (const variant of variantsByPane[paneId] ?? []) {
+        const vt = variant.title.toLowerCase()
+        items.push({
+          id: `new-${paneId}-variant-${variant.id}`,
+          title: `New ${pane.title}: ${variant.title}`,
+          description: variant.description || `Open ${pane.title} with ${variant.title}`,
+          keywords: [
+            `new ${t} ${vt}`,
+            `open ${t} ${vt}`,
+            `new ${t} with ${vt}`,
+            vt,
+            t,
+            variant.id,
+            variant.description,
+          ].filter(Boolean),
+          icon: variant.icon ? { kind: 'addon', value: variant.icon } : glyph(pane.icon),
+          priority: NEW_PANE_PRIORITY.plain,
+          leadSubject: t,
+          run: () => openPaneVariant(paneId, variant),
+        })
+      }
     }
 
     const focusedSession = sessions[focusedWs]
@@ -503,5 +531,5 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
     )
 
     return items
-  }, [deps, registeredPanes, deleteTab, toggleSidebar, sessions, focusedWs, focusedPaneId])
+  }, [deps, registeredPanes, variantsByPane, deleteTab, toggleSidebar, sessions, focusedWs, focusedPaneId])
 }

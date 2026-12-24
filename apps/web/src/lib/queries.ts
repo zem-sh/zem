@@ -22,7 +22,7 @@ import { showHostNotification } from './notifications'
 import { playNotificationSound } from './notification-sound'
 import { getConfig } from './config'
 import { resolvePaneTitle } from './pane-title'
-import { registerPanes } from './pane-setup'
+import { refreshPaneVariants, registerPanes } from './pane-setup'
 import { viewFromSnapshot } from './layout-document'
 import { useConnectionStore } from '@/store/connection-store'
 import { usePresenceStore } from '@/store/presence-store'
@@ -266,6 +266,15 @@ export function useEventsWatcher(serverId?: string) {
                 } catch {
                   window.dispatchEvent(new CustomEvent('addon_action_updated', { detail: {} }))
                 }
+              }
+
+              // Addon settings can change the effective pane variants
+              // (`pane_variants`); re-sync the catalog so menus and the palette
+              // pick up disabled/custom variants without a page reload.
+              if (eventType === 'addon_variants_changed') {
+                void refreshPaneVariants()
+                qc.invalidateQueries({ queryKey: ['addons'] })
+                qc.invalidateQueries({ queryKey: ['addon-settings'] })
               }
 
               // Handle addon list changes (install/uninstall/update) - refresh the lightweight list and manifests

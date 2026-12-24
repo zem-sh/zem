@@ -21,6 +21,7 @@ interface MenuContext {
 function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext }) {
   const [submenuOpen, setSubmenuOpen] = useState(false)
   const hasChildren = !!item.children?.length
+  const hasChevronMenu = !!item.chevronChildren?.length
   const shortcut = item.binding ? ctx.shortcuts.get(item.binding) : item.shortcut
 
   return (
@@ -30,7 +31,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         if (hasChildren) setSubmenuOpen(true)
       }}
       onMouseLeave={() => {
-        if (hasChildren) setSubmenuOpen(false)
+        if (hasChildren || hasChevronMenu) setSubmenuOpen(false)
       }}
     >
       <button
@@ -38,6 +39,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         className={cn(
           menuRowClass,
           menuRowHoverClass,
+          hasChevronMenu && "pr-9",
           item.danger && "text-destructive hover:text-destructive",
           item.disabled && "pointer-events-none opacity-50",
         )}
@@ -69,9 +71,23 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         )}
         {hasChildren && <Icon icon={ChevronRightIcon} className={menuChevronClass} />}
       </button>
-      {hasChildren && submenuOpen && (
+      {hasChevronMenu && (
+        <button
+          type="button"
+          aria-label={`${item.label} variants`}
+          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground"
+          onMouseEnter={() => setSubmenuOpen(true)}
+          onClick={(e) => {
+            e.stopPropagation()
+            setSubmenuOpen(open => !open)
+          }}
+        >
+          <Icon icon={ChevronRightIcon} className={menuChevronClass} />
+        </button>
+      )}
+      {(hasChildren || hasChevronMenu) && submenuOpen && (
         <div data-slot="context-menu-content" className="absolute left-full top-0 z-50 min-w-72 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
-          {item.children!.map((child, i) => (
+          {(hasChildren ? item.children! : item.chevronChildren!).map((child, i) => (
             <ContextMenuEntryRow key={i} entry={child} ctx={ctx} />
           ))}
         </div>

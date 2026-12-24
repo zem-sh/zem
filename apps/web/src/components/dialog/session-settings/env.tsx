@@ -154,7 +154,7 @@ export function EnvVarsTab({ vars, loading, onAdd, onUpdate, onRemove, onSave, e
             </span>
             <span className="truncate text-xs text-muted-foreground">{variable.environment}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`Actions for ${variable.key}`} />}><Icon icon={MoreHorizontalIcon} /></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => openEdit(idx, variable)}>Edit</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onRemove(idx)} className="text-destructive">Delete</DropdownMenuItem>

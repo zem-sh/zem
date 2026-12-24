@@ -5,7 +5,7 @@ description      = "Zem base panes: terminal, explorer, stats, version control, 
 author           = "zem"
 repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.0.2-alpha"
-min_zem_protocol_version = 3
+min_zem_protocol_version = 6
 platforms        = ["macos", "linux"]
 required_zem_capabilities = ["notification.unfocused"]
 
@@ -15,6 +15,55 @@ icon = "nerd:terminal"
 
 [[pane.mutation]]
 name = "kill"
+
+[[pane.variant]]
+id = "claude"
+title = "Claude Code"
+icon = "nerd:robot"
+description = "Open a terminal running Claude Code"
+params = "{\"command\":\"claude\"}"
+
+[[pane.variant]]
+id = "codex"
+title = "Codex"
+icon = "nerd:robot"
+description = "Open a terminal running Codex"
+params = "{\"command\":\"codex\"}"
+
+[[pane.variant]]
+id = "gemini"
+title = "Gemini CLI"
+icon = "nerd:robot"
+description = "Open a terminal running Gemini CLI"
+params = "{\"command\":\"gemini\"}"
+
+[[pane.variant]]
+id = "agy"
+title = "Antigravity"
+icon = "nerd:robot"
+description = "Open a terminal running Antigravity"
+params = "{\"command\":\"agy\"}"
+
+[[pane.variant]]
+id = "opencode"
+title = "OpenCode"
+icon = "nerd:robot"
+description = "Open a terminal running OpenCode"
+params = "{\"command\":\"opencode\"}"
+
+[[pane.variant]]
+id = "grok"
+title = "Grok"
+icon = "nerd:robot"
+description = "Open a terminal running Grok"
+params = "{\"command\":\"grok\"}"
+
+[[pane.variant]]
+id = "pi"
+title = "Pi"
+icon = "nerd:robot"
+description = "Open a terminal running Pi"
+params = "{\"command\":\"pi\"}"
 
 [[pane]]
 name = "explorer"
@@ -67,6 +116,20 @@ name = "save_connections"
 
 [[pane.mutation]]
 name = "save_state"
+
+[[pane.variant]]
+id = "session"
+title = "Session directory"
+icon = "nerd:folder-open"
+description = "Open the session working directory"
+params = "{\"dir\":\"session\"}"
+
+[[pane.variant]]
+id = "home"
+title = "Home directory"
+icon = "nerd:home"
+description = "Open your home directory"
+params = "{\"dir\":\"home\"}"
 
 [[pane]]
 name = "general"
@@ -370,6 +433,7 @@ location = "statusbar-right"
 
 [[config]]
 name = "time_format"
+section = "Clock"
 label = "Time Format"
 type = "string"
 default = "24h"
@@ -385,6 +449,7 @@ label = "12 Hour (AM/PM)"
 
 [[config]]
 name = "date_format"
+section = "Clock"
 label = "Date Format"
 type = "string"
 default = "long"
@@ -404,6 +469,8 @@ label = "ISO (2024-01-20)"
 
 [[config]]
 name = "max_scrollback_size"
+pane = "terminal"
+section = "Scrollback"
 label = "Max Scrollback Size (MB)"
 type = "number"
 default = "10"
@@ -411,6 +478,8 @@ description = "Maximum scrollback buffer size in megabytes. Default is 10MB."
 
 [[config]]
 name = "autosave_interval_seconds"
+pane = "terminal"
+section = "Scrollback"
 label = "Scrollback Autosave Interval (s)"
 type = "number"
 default = "10"
@@ -418,6 +487,8 @@ description = "How often to save terminal scrollback to disk. Default is 10 seco
 
 [[config]]
 name = "temp_cwd"
+pane = "terminal"
+section = "General"
 label = "Use git repo name for title"
 type = "boolean"
 default = "false"
@@ -425,6 +496,8 @@ description = "When enabled, a pane inside a git repository shows the repo name 
 
 [[config]]
 name = "notify_duration_seconds"
+pane = "terminal"
+section = "Notifications"
 label = "Completion Notification Threshold (s)"
 type = "number"
 default = "30"
@@ -432,6 +505,8 @@ description = "Commands running at least this many seconds get a completion noti
 
 [[config]]
 name = "notify_success"
+pane = "terminal"
+section = "Notifications"
 label = "Notify on Successful Commands"
 type = "boolean"
 default = "false"
@@ -439,6 +514,8 @@ description = "Send a success notification when a command finishes successfully 
 
 [[config]]
 name = "agents.enabled"
+pane = "terminal"
+section = "Detect"
 label = "Detect coding agents"
 type = "boolean"
 default = "true"
@@ -446,273 +523,399 @@ description = "Master switch for coding agent detection. When off, agents are no
 
 [[config]]
 name = "agents.pi.enabled"
-label = "Detect Pi"
+pane = "terminal"
+section = "Detect"
+group = "Pi"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Pi. Disable to ignore it in the Agents collection."
+description = "Detect Pi and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.pi.blocked"
-label = "Pi — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Pi"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Pi is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.claude.enabled"
-label = "Detect Claude Code"
+pane = "terminal"
+section = "Detect"
+group = "Claude Code"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Claude Code. Disable to ignore it in the Agents collection."
+description = "Detect Claude Code and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.claude.blocked"
-label = "Claude Code — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Claude Code"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Claude Code is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.codex.enabled"
-label = "Detect Codex"
+pane = "terminal"
+section = "Detect"
+group = "Codex"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Codex. Disable to ignore it in the Agents collection."
+description = "Detect Codex and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.codex.blocked"
-label = "Codex — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Codex"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Codex is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.gemini.enabled"
-label = "Detect Gemini CLI"
+pane = "terminal"
+section = "Detect"
+group = "Gemini CLI"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Gemini CLI. Disable to ignore it in the Agents collection."
+description = "Detect Gemini CLI and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.gemini.blocked"
-label = "Gemini CLI — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Gemini CLI"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Gemini CLI is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.cursor.enabled"
-label = "Detect Cursor"
+pane = "terminal"
+section = "Detect"
+group = "Cursor"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Cursor. Disable to ignore it in the Agents collection."
+description = "Detect Cursor and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.cursor.blocked"
-label = "Cursor — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Cursor"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Cursor is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.devin.enabled"
-label = "Detect Devin"
+pane = "terminal"
+section = "Detect"
+group = "Devin"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Devin. Disable to ignore it in the Agents collection."
+description = "Detect Devin and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.devin.blocked"
-label = "Devin — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Devin"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Devin is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.agy.enabled"
-label = "Detect Antigravity"
+pane = "terminal"
+section = "Detect"
+group = "Antigravity"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Antigravity. Disable to ignore it in the Agents collection."
+description = "Detect Antigravity and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.agy.blocked"
-label = "Antigravity — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Antigravity"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Antigravity is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.cline.enabled"
-label = "Detect Cline"
+pane = "terminal"
+section = "Detect"
+group = "Cline"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Cline. Disable to ignore it in the Agents collection."
+description = "Detect Cline and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.cline.blocked"
-label = "Cline — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Cline"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Cline is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.omp.enabled"
-label = "Detect OMP"
+pane = "terminal"
+section = "Detect"
+group = "OMP"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for OMP. Disable to ignore it in the Agents collection."
+description = "Detect OMP and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.omp.blocked"
-label = "OMP — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "OMP"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean OMP is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.mastracode.enabled"
-label = "Detect Mastra Code"
+pane = "terminal"
+section = "Detect"
+group = "Mastra Code"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Mastra Code. Disable to ignore it in the Agents collection."
+description = "Detect Mastra Code and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.mastracode.blocked"
-label = "Mastra Code — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Mastra Code"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Mastra Code is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.opencode.enabled"
-label = "Detect OpenCode"
+pane = "terminal"
+section = "Detect"
+group = "OpenCode"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for OpenCode. Disable to ignore it in the Agents collection."
+description = "Detect OpenCode and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.opencode.blocked"
-label = "OpenCode — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "OpenCode"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean OpenCode is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.copilot.enabled"
-label = "Detect GitHub Copilot"
+pane = "terminal"
+section = "Detect"
+group = "GitHub Copilot"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for GitHub Copilot. Disable to ignore it in the Agents collection."
+description = "Detect GitHub Copilot and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.copilot.blocked"
-label = "GitHub Copilot — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "GitHub Copilot"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean GitHub Copilot is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.kimi.enabled"
-label = "Detect Kimi Code"
+pane = "terminal"
+section = "Detect"
+group = "Kimi Code"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Kimi Code. Disable to ignore it in the Agents collection."
+description = "Detect Kimi Code and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.kimi.blocked"
-label = "Kimi Code — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Kimi Code"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Kimi Code is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.kiro.enabled"
-label = "Detect Kiro"
+pane = "terminal"
+section = "Detect"
+group = "Kiro"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Kiro. Disable to ignore it in the Agents collection."
+description = "Detect Kiro and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.kiro.blocked"
-label = "Kiro — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Kiro"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Kiro is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.droid.enabled"
-label = "Detect Droid"
+pane = "terminal"
+section = "Detect"
+group = "Droid"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Droid. Disable to ignore it in the Agents collection."
+description = "Detect Droid and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.droid.blocked"
-label = "Droid — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Droid"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Droid is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.amp.enabled"
-label = "Detect Amp"
+pane = "terminal"
+section = "Detect"
+group = "Amp"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Amp. Disable to ignore it in the Agents collection."
+description = "Detect Amp and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.amp.blocked"
-label = "Amp — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Amp"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Amp is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.grok.enabled"
-label = "Detect Grok"
+pane = "terminal"
+section = "Detect"
+group = "Grok"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Grok. Disable to ignore it in the Agents collection."
+description = "Detect Grok and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.grok.blocked"
-label = "Grok — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Grok"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Grok is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.hermes.enabled"
-label = "Detect Hermes"
+pane = "terminal"
+section = "Detect"
+group = "Hermes"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Hermes. Disable to ignore it in the Agents collection."
+description = "Detect Hermes and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.hermes.blocked"
-label = "Hermes — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Hermes"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Hermes is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.kilo.enabled"
-label = "Detect Kilo Code"
+pane = "terminal"
+section = "Detect"
+group = "Kilo Code"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Kilo Code. Disable to ignore it in the Agents collection."
+description = "Detect Kilo Code and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.kilo.blocked"
-label = "Kilo Code — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Kilo Code"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Kilo Code is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.qodercli.enabled"
-label = "Detect Qoder"
+pane = "terminal"
+section = "Detect"
+group = "Qoder"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Qoder. Disable to ignore it in the Agents collection."
+description = "Detect Qoder and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.qodercli.blocked"
-label = "Qoder — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Qoder"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Qoder is waiting for your input. Empty uses built-in defaults."
 
 [[config]]
 name = "agents.maki.enabled"
-label = "Detect Maki"
+pane = "terminal"
+section = "Detect"
+group = "Maki"
+label = "Enabled"
 type = "boolean"
 default = "true"
-description = "Enable detection for Maki. Disable to ignore it in the Agents collection."
+description = "Detect Maki and include running panes in the Agents collection."
 
 [[config]]
 name = "agents.maki.blocked"
-label = "Maki — waiting markers"
+pane = "terminal"
+section = "Detect"
+group = "Maki"
+label = "Waiting markers"
 type = "string"
 description = "Comma-separated output phrases that mean Maki is waiting for your input. Empty uses built-in defaults."

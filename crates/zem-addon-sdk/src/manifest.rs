@@ -71,6 +71,139 @@ mod tests {
     }
 
     #[test]
+    fn pane_variants_are_written_under_their_pane_and_ask_for_protocol_four() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .pane(
+                    crate::builders::Pane::new("terminal").variant(
+                        crate::builders::PaneVariant::new("claude", "Claude Code")
+                            .icon("nerd:sparkle")
+                            .description("Run Claude Code")
+                            .params(serde_json::json!({ "command": "claude" })),
+                    ),
+                )
+                .pane(crate::builders::Pane::new("notes")),
+        );
+        let terminal = toml
+            .split("[[pane]]")
+            .find(|section| section.starts_with("\nname = \"terminal\""))
+            .expect("terminal pane present");
+        assert!(terminal.contains("[[pane.variant]]"));
+        assert!(terminal.contains("id = \"claude\""));
+        assert!(terminal.contains("title = \"Claude Code\""));
+        assert!(terminal.contains("icon = \"nerd:sparkle\""));
+        assert!(terminal.contains("description = \"Run Claude Code\""));
+        assert!(terminal.contains("params = \"{\\\"command\\\":\\\"claude\\\"}\""));
+        let notes = toml
+            .split("[[pane]]")
+            .find(|section| section.starts_with("\nname = \"notes\""))
+            .expect("notes pane present");
+        assert!(!notes.contains("[[pane.variant]]"));
+        assert!(toml.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
+    }
+
+    #[test]
+    fn variants_without_params_omit_the_key_and_plain_panes_stay_at_protocol_one() {
+        let with_variant = generate_manifest(
+            &Addon::new().id("sh.zem.base").name("base").pane(
+                crate::builders::Pane::new("explorer")
+                    .variant(crate::builders::PaneVariant::new("home", "Home directory")),
+            ),
+        );
+        assert!(!with_variant.contains("params ="));
+        assert!(with_variant.contains("[[pane.variant]]"));
+        assert!(with_variant.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
+
+        let plain = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .pane(crate::builders::Pane::new("notes")),
+        );
+        assert!(!plain.contains("[[pane.variant]]"));
+        assert!(plain.contains("min_zem_protocol_version = 1"));
+    }
+
+    #[test]
+    fn pane_scoped_config_fields_are_written_and_ask_for_protocol_five() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .pane(crate::builders::Pane::new("terminal"))
+                .config(
+                    crate::builders::ConfigField::new("max_scrollback_size")
+                        .pane("terminal")
+                        .default("10"),
+                )
+                .config(crate::builders::ConfigField::new("time_format").default("24h")),
+        );
+        let scoped = toml
+            .split("[[config]]")
+            .find(|section| section.starts_with("\nname = \"max_scrollback_size\""))
+            .expect("scoped config present");
+        assert!(scoped.contains("pane = \"terminal\""));
+        let global = toml
+            .split("[[config]]")
+            .find(|section| section.starts_with("\nname = \"time_format\""))
+            .expect("global config present");
+        assert!(!global.contains("pane ="));
+        assert!(toml.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
+    }
+
+    #[test]
+    fn sectioned_config_fields_write_section_and_group_and_ask_for_protocol_six() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("sh.zem.base")
+                .name("base")
+                .pane(crate::builders::Pane::new("terminal"))
+                .config(
+                    crate::builders::ConfigField::new("agents.claude.enabled")
+                        .pane("terminal")
+                        .section("Detect")
+                        .group("Claude Code")
+                        .label("Enabled")
+                        .field_type("boolean")
+                        .default("true"),
+                )
+                .config(
+                    crate::builders::ConfigField::new("agents.enabled")
+                        .pane("terminal")
+                        .section("Detect")
+                        .field_type("boolean"),
+                ),
+        );
+        let scoped = toml
+            .split("[[config]]")
+            .find(|section| section.starts_with("\nname = \"agents.claude.enabled\""))
+            .expect("agent config present");
+        assert!(scoped.contains("section = \"Detect\""));
+        assert!(scoped.contains("group = \"Claude Code\""));
+        let master = toml
+            .split("[[config]]")
+            .find(|section| section.starts_with("\nname = \"agents.enabled\""))
+            .expect("master config present");
+        assert!(master.contains("section = \"Detect\""));
+        assert!(!master.contains("group ="));
+        assert!(toml.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
+    }
+
+    #[test]
     fn a_layout_engine_is_written_and_asks_for_the_protocol_that_knows_it() {
         let toml = generate_manifest(
             &Addon::new()
@@ -138,7 +271,13 @@ pub fn generate_manifest(addon: &Addon) -> String {
     // that reads it has to be one that knows the key: an older host would fail
     // to parse the manifest at all, so the addon asks for the version that
     // understands it.
-    let protocol_version = if addon.panes.iter().any(|pane| pane.serve_handler.is_some())
+    let protocol_version = if addon
+        .panes
+        .iter()
+        .any(|pane| pane.serve_handler.is_some() || !pane.variants.is_empty())
+        || addon.config_fields.iter().any(|field| {
+            !field.pane.is_empty() || !field.section.is_empty() || !field.group.is_empty()
+        })
         || !addon.layouts.is_empty()
     {
         addon
@@ -179,6 +318,32 @@ pub fn generate_manifest(addon: &Addon) -> String {
         }
         serialize_operations(&pane.queries, "[[pane.query]]", &mut toml);
         serialize_operations(&pane.mutations, "[[pane.mutation]]", &mut toml);
+        for variant in &pane.variants {
+            toml.push_str(&format!(
+                "\n[[pane.variant]]\nid = \"{}\"\ntitle = \"{}\"\n",
+                toml_string(&variant.id),
+                toml_string(&variant.title)
+            ));
+            if !variant.icon.is_empty() {
+                toml.push_str(&format!("icon = \"{}\"\n", toml_string(&variant.icon)));
+            }
+            if !variant.description.is_empty() {
+                toml.push_str(&format!(
+                    "description = \"{}\"\n",
+                    toml_string(&variant.description)
+                ));
+            }
+            let has_params = match &variant.params {
+                serde_json::Value::Null => false,
+                serde_json::Value::Object(map) => !map.is_empty(),
+                _ => true,
+            };
+            if has_params {
+                let params =
+                    serde_json::to_string(&variant.params).unwrap_or_else(|_| "{}".to_string());
+                toml.push_str(&format!("params = \"{}\"\n", toml_string(&params)));
+            }
+        }
     }
 
     for layout in &addon.layouts {
@@ -247,6 +412,15 @@ pub fn generate_manifest(addon: &Addon) -> String {
             "\n[[config]]\nname = \"{}\"\n",
             toml_string(&field.name)
         ));
+        if !field.pane.is_empty() {
+            toml.push_str(&format!("pane = \"{}\"\n", toml_string(&field.pane)));
+        }
+        if !field.section.is_empty() {
+            toml.push_str(&format!("section = \"{}\"\n", toml_string(&field.section)));
+        }
+        if !field.group.is_empty() {
+            toml.push_str(&format!("group = \"{}\"\n", toml_string(&field.group)));
+        }
         if !field.label.is_empty() && field.label != field.name {
             toml.push_str(&format!("label = \"{}\"\n", toml_string(&field.label)));
         }

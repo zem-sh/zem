@@ -18,6 +18,11 @@ export interface ContextMenuItem {
   disabled?: boolean
   onClick?: () => void
   children?: ContextMenuItem[]
+  /**
+   * Nested panel opened by hovering the row's chevron. The row keeps its own
+   * `onClick`, unlike `children` which makes the whole row open the panel.
+   */
+  chevronChildren?: ContextMenuItem[]
 }
 
 export interface ContextMenuSeparator {

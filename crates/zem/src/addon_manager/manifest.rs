@@ -58,6 +58,34 @@ pub struct AddonOperation {
     pub icon: String,
 }
 
+/// A named launch variant of a pane. Creating a pane from it stores `params`
+/// as the pane's `extra.launch`, the same shape the launch dialog uses.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddonVariant {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub description: String,
+    /// Launch parameters encoded as a JSON object string.
+    #[serde(default)]
+    pub params: String,
+}
+
+impl AddonVariant {
+    /// The variant's launch parameters as JSON. Validated when the manifest is
+    /// loaded; an empty or malformed value falls back to an empty object.
+    pub fn params_json(&self) -> serde_json::Value {
+        if self.params.trim().is_empty() {
+            return serde_json::json!({});
+        }
+        serde_json::from_str(&self.params).unwrap_or_else(|_| serde_json::json!({}))
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddonPane {
@@ -82,6 +110,9 @@ pub struct AddonPane {
     pub query: Vec<AddonOperation>,
     #[serde(default)]
     pub mutation: Vec<AddonOperation>,
+    /// Launch variants offered beside this pane in creation menus.
+    #[serde(default)]
+    pub variant: Vec<AddonVariant>,
 }
 
 impl AddonPane {
@@ -164,6 +195,15 @@ pub struct AddonConfigChoice {
 #[serde(deny_unknown_fields)]
 pub struct AddonConfigField {
     pub name: String,
+    /// Pane name this setting is scoped to; empty means addon-level.
+    #[serde(default)]
+    pub pane: String,
+    /// Accordion section title; empty means the default General section.
+    #[serde(default)]
+    pub section: String,
+    /// Optional labelled group within the section.
+    #[serde(default)]
+    pub group: String,
     #[serde(default)]
     pub label: String,
     #[serde(default = "default_config_type")]
@@ -281,6 +321,45 @@ impl AddonManifest {
                 ));
             }
         }
+
+        for field in &self.config {
+            if !field.pane.is_empty() && !self.pane.iter().any(|pane| pane.name == field.pane) {
+                return Err(format!(
+                    "config '{}' references unknown pane '{}'",
+                    field.name, field.pane
+                ));
+            }
+        }
+
+        for pane in &self.pane {
+            let mut seen = std::collections::HashSet::new();
+            for variant in &pane.variant {
+                if variant.id.is_empty() {
+                    return Err(format!("pane '{}' has a variant without an id", pane.name));
+                }
+                if !seen.insert(variant.id.as_str()) {
+                    return Err(format!(
+                        "pane '{}' declares variant '{}' more than once",
+                        pane.name, variant.id
+                    ));
+                }
+                if !variant.params.trim().is_empty() {
+                    let parsed: serde_json::Value =
+                        serde_json::from_str(&variant.params).map_err(|error| {
+                            format!(
+                                "pane '{}' variant '{}' has invalid params JSON: {error}",
+                                pane.name, variant.id
+                            )
+                        })?;
+                    if !parsed.is_object() {
+                        return Err(format!(
+                            "pane '{}' variant '{}' params must be a JSON object",
+                            pane.name, variant.id
+                        ));
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -290,5 +369,107 @@ impl AddonManifest {
 
     pub fn executable_path(&self, base_dir: &Path) -> PathBuf {
         base_dir.join(DEFAULT_EXECUTABLE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest_with_variants(variants: &str) -> Result<AddonManifest, toml::de::Error> {
+        toml::from_str(&format!(
+            r#"
+id = "com.example.panes"
+name = "panes"
+version = "1.0.0"
+min_zem_protocol_version = 4
+
+[[pane]]
+name = "terminal"
+icon = "nerd:terminal"
+{variants}
+"#
+        ))
+    }
+
+    #[test]
+    fn pane_variants_parse_with_json_params() {
+        let manifest = manifest_with_variants(
+            r#"
+[[pane.variant]]
+id = "claude"
+title = "Claude Code"
+icon = "nerd:sparkle"
+description = "Run Claude Code"
+params = '{"command":"claude"}'
+"#,
+        )
+        .expect("manifest parses");
+        let pane = &manifest.pane[0];
+        assert_eq!(pane.name, "terminal");
+        assert_eq!(pane.variant.len(), 1);
+        let variant = &pane.variant[0];
+        assert_eq!(variant.id, "claude");
+        assert_eq!(variant.title, "Claude Code");
+        assert_eq!(variant.icon, "nerd:sparkle");
+        assert_eq!(variant.description, "Run Claude Code");
+        assert_eq!(
+            variant.params_json(),
+            serde_json::json!({ "command": "claude" })
+        );
+    }
+
+    #[test]
+    fn manifest_without_variants_still_parses() {
+        let manifest = manifest_with_variants("").expect("manifest parses");
+        assert!(manifest.pane[0].variant.is_empty());
+    }
+
+    #[test]
+    fn variant_validation_rejects_bad_params_and_duplicates() {
+        let bad_params = manifest_with_variants(
+            r#"
+[[pane.variant]]
+id = "broken"
+title = "Broken"
+params = "not json"
+"#,
+        )
+        .expect("manifest parses");
+        assert!(bad_params
+            .validate_compatibility()
+            .unwrap_err()
+            .contains("invalid params JSON"));
+
+        let non_object = manifest_with_variants(
+            r#"
+[[pane.variant]]
+id = "list"
+title = "List"
+params = "[1, 2]"
+"#,
+        )
+        .expect("manifest parses");
+        assert!(non_object
+            .validate_compatibility()
+            .unwrap_err()
+            .contains("must be a JSON object"));
+
+        let duplicate = manifest_with_variants(
+            r#"
+[[pane.variant]]
+id = "same"
+title = "One"
+
+[[pane.variant]]
+id = "same"
+title = "Two"
+"#,
+        )
+        .expect("manifest parses");
+        assert!(duplicate
+            .validate_compatibility()
+            .unwrap_err()
+            .contains("more than once"));
     }
 }

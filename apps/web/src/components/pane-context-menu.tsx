@@ -6,6 +6,8 @@ import { deletePane, clonePane, savePreset, togglePanePinned, movePaneToTab } fr
 import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { createCollectionsMenuEntry } from './pane-collections-menu'
+import { renderIconOrEmoji } from '@/lib/pane-icons'
+import { getPaneVariants, openPane, openPaneVariant } from '@/lib/pane-variants'
 
 export function showPaneContextMenu(
   e: React.MouseEvent,
@@ -28,37 +30,35 @@ export function showPaneContextMenu(
   const paneActions = paneDescriptor?.contextMenuActions?.(pane.id, extra?.targetPath) ?? []
   const allPanes = paneRegistry.getAll()
 
-  const newPaneChildren = allPanes.map(p => ({
-    type: 'item' as const,
-    label: p.title,
-    description: p.description,
-    onClick: () => {
-      window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind: p.id } }))
-    },
-  }))
+  const paneEntries = (placement: 'tile' | 'right' | 'split-down', focusFirst: boolean) => allPanes.map(p => {
+    const variants = getPaneVariants(p.id)
+    return {
+      type: 'item' as const,
+      label: p.title,
+      description: p.description,
+      onClick: () => {
+        // Focus the pane whose context menu we're on, then act beside it.
+        if (focusFirst) useLayoutStore.getState().focusPaneById(pane.id)
+        openPane(p.id, { placement })
+      },
+      chevronChildren: variants.length > 0
+        ? variants.map(v => ({
+          type: 'item' as const,
+          label: v.title,
+          description: v.description,
+          icon: v.icon ? renderIconOrEmoji(v.icon, p.icon) : undefined,
+          onClick: () => {
+            if (focusFirst) useLayoutStore.getState().focusPaneById(pane.id)
+            openPaneVariant(p.id, v, { placement })
+          },
+        }))
+        : undefined,
+    }
+  })
 
-  const splitDownChildren = allPanes.map(p => ({
-    type: 'item' as const,
-    label: p.title,
-    description: p.description,
-    onClick: () => {
-      // Focus the pane whose context menu we're on, then split down.
-      useLayoutStore.getState().focusPaneById(pane.id)
-      window.dispatchEvent(new CustomEvent('pane:split-down', { detail: { kind: p.id } }))
-    },
-  }))
-
-  const newPaneRightChildren = allPanes.map(p => ({
-    type: 'item' as const,
-    label: p.title,
-    description: p.description,
-    onClick: () => {
-      // Focus the pane whose context menu we're on, then insert a new column
-      // to its right (server places it beside the current column).
-      useLayoutStore.getState().focusPaneById(pane.id)
-      window.dispatchEvent(new CustomEvent('pane:new-tile-right', { detail: { kind: p.id } }))
-    },
-  }))
+  const newPaneChildren = paneEntries('tile', false)
+  const splitDownChildren = paneEntries('split-down', true)
+  const newPaneRightChildren = paneEntries('right', true)
 
   const collectionsEntry = createCollectionsMenuEntry(pane.id)
 

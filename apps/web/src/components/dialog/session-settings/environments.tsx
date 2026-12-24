@@ -74,7 +74,7 @@ export function EnvironmentsTab({ environments, activeEnvironmentId, loading, on
                                                                                                                                                             />}{active ? 'Active' : '—'}</span>
             <span className="text-[11px] text-muted-foreground">{timeAgo(env.updated_at)}</span>
             <DropdownMenu>
-              <DropdownMenuTrigger><Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`}><Icon icon={MoreHorizontalIcon} /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`Actions for ${env.name}`} />}><Icon icon={MoreHorizontalIcon} /></DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {!active && <DropdownMenuItem onClick={() => onSetActive(env.id)}>Set as Active</DropdownMenuItem>}
                 <DropdownMenuItem onClick={() => onDelete(env.id)} className="text-destructive">Delete</DropdownMenuItem>

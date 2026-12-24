@@ -289,6 +289,53 @@ impl Event {
 // Pane
 // ---------------------------------------------------------------------------
 
+/// A named launch variant of a pane: a preset of launch parameters offered
+/// beside the pane in creation menus (a submenu behind the pane row's chevron)
+/// and as its own command-palette entry.
+///
+/// Picking a variant creates a pane of the owning kind with
+/// `extra.launch = params` — the same shape the launch dialog and launch
+/// presets store — so the addon's own pane code handles the parameters
+/// (`on_create` receives them as `extra`, the pane component as `params`).
+#[derive(Debug, Clone)]
+pub struct PaneVariant {
+    pub id: String,
+    pub title: String,
+    pub icon: String,
+    pub description: String,
+    pub params: serde_json::Value,
+}
+
+impl PaneVariant {
+    pub fn new(id: &str, title: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            title: title.to_string(),
+            icon: String::new(),
+            description: String::new(),
+            params: serde_json::Value::Object(serde_json::Map::new()),
+        }
+    }
+
+    /// Icon for the variant's menu and palette row, in the client's icon
+    /// format (e.g. `nerd:folder-home`). Empty falls back to the pane's icon.
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.to_string();
+        self
+    }
+
+    pub fn description(mut self, description: &str) -> Self {
+        self.description = description.to_string();
+        self
+    }
+
+    /// Launch parameters stored under `extra.launch` on the new pane.
+    pub fn params(mut self, params: serde_json::Value) -> Self {
+        self.params = params;
+        self
+    }
+}
+
 /// A pane type that can be created in a session.
 pub struct Pane {
     pub name: String,
@@ -299,6 +346,7 @@ pub struct Pane {
     /// pane has no default icon.
     pub icon: String,
     pub collection: Option<String>,
+    pub variants: Vec<PaneVariant>,
     pub queries: Vec<PaneOperation>,
     pub mutations: Vec<PaneOperation>,
     pub(crate) input_handler: Option<InputHandler>,
@@ -315,6 +363,7 @@ impl Pane {
             name: name.to_string(),
             icon: String::new(),
             collection: None,
+            variants: Vec::new(),
             queries: Vec::new(),
             mutations: Vec::new(),
             input_handler: None,
@@ -336,6 +385,13 @@ impl Pane {
 
     pub fn collection(mut self, collection: &str) -> Self {
         self.collection = Some(collection.to_string());
+        self
+    }
+
+    /// Declare a launch variant of this pane. The variant's params are stored
+    /// as `extra.launch` on a pane created from it.
+    pub fn variant(mut self, variant: PaneVariant) -> Self {
+        self.variants.push(variant);
         self
     }
 
@@ -591,6 +647,12 @@ pub struct ConfigField {
     pub field_type: String,
     pub default: String,
     pub description: String,
+    /// Pane name this setting belongs to; empty means addon-level.
+    pub pane: String,
+    /// Accordion section title this setting appears under; empty means General.
+    pub section: String,
+    /// Optional labelled group inside the section (e.g. one coding agent).
+    pub group: String,
     pub choices: Vec<ConfigFieldChoice>,
 }
 
@@ -608,8 +670,31 @@ impl ConfigField {
             field_type: "string".to_string(),
             default: String::new(),
             description: String::new(),
+            pane: String::new(),
+            section: String::new(),
+            group: String::new(),
             choices: Vec::new(),
         }
+    }
+
+    /// Scope this setting to one of the addon's panes (by pane name). Pane
+    /// settings are shown on that pane rather than on the addon itself.
+    pub fn pane(mut self, pane: &str) -> Self {
+        self.pane = pane.to_string();
+        self
+    }
+
+    /// Section (accordion) this setting is shown under in the settings UI.
+    pub fn section(mut self, section: &str) -> Self {
+        self.section = section.to_string();
+        self
+    }
+
+    /// Group inside the section; grouped fields render together under one
+    /// labelled card (e.g. all per-agent detection settings for one agent).
+    pub fn group(mut self, group: &str) -> Self {
+        self.group = group.to_string();
+        self
     }
 
     pub fn label(mut self, label: &str) -> Self {

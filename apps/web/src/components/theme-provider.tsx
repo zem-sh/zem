@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react"
-import { applyTheme, applyThemeCss, rememberLoaderColors, themeForMode, type ThemeMode } from "@/lib/theme"
+import { applyTheme, applyThemeCss, rememberLoaderColors, themeForMode, withAlpha, type ThemeMode } from "@/lib/theme"
 import { useThemeStore, type ThemeModeSetting } from "@/store/theme-store"
+import { useSettingsStore } from "@/store/settings-store"
+import { isTauri } from "@/lib/platform"
 
 type ThemeProviderState = {
   theme: ThemeModeSetting
@@ -32,6 +34,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const customThemes = useThemeStore(s => s.customThemes)
   const overrides = useThemeStore(s => s.overrides)
   const themeCssEnabled = useThemeStore(s => s.themeCssEnabled)
+  const transparentBackground = useSettingsStore(s => s.transparentBackground)
+  const transparentBackgroundAlpha = useSettingsStore(s => s.transparentBackgroundAlpha)
   const systemDark = useSystemPrefersDark()
 
   const resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode
@@ -46,7 +50,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const vars = applyTheme(active, overrides)
     applyThemeCss(themeCssEnabled ? active.css : undefined)
     rememberLoaderColors(vars)
-  }, [active, resolvedTheme, overrides, themeCssEnabled])
+    // Only the desktop shell has a transparent window behind the page; the
+    // browser client always keeps the opaque canvas colour.
+    const bg = vars['--background']
+    if (isTauri() && transparentBackground && bg) {
+      root.style.setProperty('--background', withAlpha(bg, transparentBackgroundAlpha))
+    }
+    // index.html paints the boot loader by setting an inline opaque background
+    // on <html>. Drop it once the theme owns --background, otherwise that
+    // inline colour hides the translucent body background.
+    root.style.removeProperty('background')
+  }, [active, resolvedTheme, overrides, themeCssEnabled, transparentBackground, transparentBackgroundAlpha])
 
   return (
     <ThemeProviderContext.Provider value={{ theme: mode, resolvedTheme, setTheme: useThemeStore.getState().setMode }}>

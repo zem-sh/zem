@@ -11,17 +11,14 @@ const __TRANSITION_STYLES = `
   --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Keep only structural resets here: this <style> is injected unlayered, so
+   it beats Tailwind utility classes. Padding and background belong to
+   triggerClassName, otherwise spacing utilities on the trigger are ignored. */
 .t-acc-head {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 0;
-  background: none;
-  border: none;
   cursor: pointer;
-  font: inherit;
-  color: inherit;
-  text-align: left;
 }
 
 /* grid-template-rows 0fr → 1fr gives a clean height animation

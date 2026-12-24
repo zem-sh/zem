@@ -231,10 +231,8 @@ function EnvVarsTab() {
                     <TableCell className="text-xs text-muted-foreground">{timeAgo(v.updated_at)}</TableCell>
                     <TableCell>
                       <DropdownMenu>
-                        <DropdownMenuTrigger>
-                          <Button variant="ghost" size="icon">
-                            <Icon icon={MoreHorizontalIcon} size="sm" />
-                          </Button>
+                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${v.key}`} />}>
+                          <Icon icon={MoreHorizontalIcon} size="sm" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => removeVar(v)} className="text-destructive">

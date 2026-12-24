@@ -17,8 +17,6 @@
  * `fetch` that is safe to make while the app boots.
  */
 
-import { bootMark } from './boot-log'
-
 /** What the host surface allows this peer to do. */
 export type HostAccess = 'local' | 'remote' | 'none'
 
@@ -116,7 +114,6 @@ async function attempt(): Promise<{ probe: HostProbe; settled: boolean }> {
 async function run(): Promise<HostProbe> {
   for (let index = 0; ; index++) {
     const { probe, settled } = await attempt()
-    bootMark(`host: probe attempt ${index + 1}`, `access=${probe.access} settled=${settled}`)
     if (settled) {
       cached = probe
       unanswered = false

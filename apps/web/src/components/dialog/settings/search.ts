@@ -94,6 +94,15 @@ const ITEMS: DialogSearchItem[] = [
     targetId: 'settings-appearance-zoom',
   },
   {
+    id: 'settings-appearance-transparent-background',
+    tab: 'appearance',
+    title: 'Transparent Background',
+    description: 'Let the desktop show through the main background, with adjustable opacity (desktop app only)',
+    keywords: ['transparent', 'transparency', 'opacity', 'alpha', 'window', 'background', 'glass'],
+    section: 'APPEARANCE',
+    targetId: 'settings-appearance-transparent-background',
+  },
+  {
     id: 'settings-appearance-color-scheme',
     tab: 'appearance',
     title: 'Color scheme',

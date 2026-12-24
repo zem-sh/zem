@@ -1,35 +1,22 @@
-import { useState, useEffect } from 'react'
-import { ChevronRightIcon, GithubIcon, MoreHorizontalIcon, PlusIcon, RefreshCwIcon, ReloadIcon, RotateCcwIcon, Settings01Icon, TrashIcon } from '@hugeicons/core-free-icons'
-import { addonApi, type AddonMeta, type AddonConfigField } from '@/lib/api'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import { GithubIcon, PackageIcon, PlusIcon, RefreshCwIcon, ReloadIcon, Settings01Icon, TrashIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { useRegisteredPanes } from '@zem-sh/pane'
+import { addonApi, type AddonMeta, type AddonConfigField, type AddonPaneRef } from '@/lib/api'
+import { ExtensionCard, type ExtensionCardPane } from '@/components/extension-card'
+import { AddonPaneSettingsDialog } from './addon-variants'
+import { AddonConfigSections } from './addon-config-sections'
 import { apiFetch } from '@/lib/api-client'
 import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
 import { useQuery, useMutation, useQueryClient, useIsFetching } from '@tanstack/react-query'
-import { Accordion } from '@/components/accordion'
 import { cn } from '@/lib/utils'
 import { useToast } from '@/components/toast-provider'
 import {
   Icon,
   Button,
-  Label,
-  Checkbox,
   Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverArrow,
-  PopoverFooter,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
+  Field,
+  FieldLabel,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -45,7 +32,6 @@ interface AddonsPanelProps {
 export function AddonsPanel({ addons }: AddonsPanelProps) {
   const { showToast } = useToast()
   const queryClient = useQueryClient()
-  const [expandedAddons, setExpandedAddons] = useState<Set<string>>(new Set())
   const [installOpen, setInstallOpen] = useState(false)
   const [installSource, setInstallSource] = useState('')
   const [installing, setInstalling] = useState(false)
@@ -98,15 +84,6 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
     }
   }
 
-  const toggleAddon = (id: string) => {
-    setExpandedAddons(prev => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
   const handleInstall = async () => {
     if (!installSource.trim()) return
     setInstalling(true)
@@ -146,52 +123,16 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
           </Button>
           <Button
             variant="ghost"
-            size="icon-sm"
             onClick={handleRefresh}
             disabled={refreshing}
             title="Refresh addon list"
           >
-            <Icon icon={RefreshCwIcon} className={cn("size-4", refreshing && "animate-spin")} />
+            <Icon icon={RefreshCwIcon} className={cn("size-3.5 mr-1", refreshing && "animate-spin")} />
+            {refreshing ? 'Refreshing...' : 'Refresh'}
           </Button>
-          <Popover open={installOpen} onOpenChange={setInstallOpen}>
-            <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-              <Button variant='ghost'  >
-                <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-80 p-0 gap-0">
-              <PopoverArrow />
-              <PopoverHeader>
-                <PopoverTitle>Install Addon</PopoverTitle>
-              </PopoverHeader>
-              <div className="p-3 space-y-3">
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">Source</Label>
-                  <Input
-                    value={installSource}
-                    onChange={(e) => setInstallSource(e.target.value)}
-                    placeholder="owner/repo or /path/to/manifest.toml"
-                    className="text-xs"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleInstall()
-                    }}
-                  />
-                  <p className="text-[10px] text-muted-foreground">
-                    GitHub: owner/repo or owner/repo@version
-                  </p>
-                </div>
-              </div>
-              <PopoverFooter className="border-t border-border p-2.5">
-                <Button
-                  disabled={!installSource.trim() || installing}
-                  onClick={handleInstall}
-                >
-                  {installing ? <LoadingIndicator size="sm" className="mr-1" /> : null}
-                  {installing ? 'Installing...' : 'Install'}
-                </Button>
-              </PopoverFooter>
-            </PopoverContent>
-          </Popover>
+          <Button variant="ghost" onClick={() => setInstallOpen(true)}>
+            <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
+          </Button>
         </>
       }
     >
@@ -200,110 +141,178 @@ export function AddonsPanel({ addons }: AddonsPanelProps) {
       ) : (
         <div className="space-y-2">
           {addons.map((addon) => (
-            <AddonCard
-              key={addon.id}
-              addon={addon}
-              expanded={expandedAddons.has(addon.id)}
-              onToggle={() => toggleAddon(addon.id)}
-            />
+            <AddonCard key={addon.id} addon={addon} />
           ))}
         </div>
       )}
+
+      <Dialog open={installOpen} onOpenChange={setInstallOpen}>
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogTitle>Install Add-on</DialogTitle>
+          <Field>
+            <FieldLabel>Source</FieldLabel>
+            <Input
+              value={installSource}
+              onChange={(e) => setInstallSource(e.target.value)}
+              placeholder="owner/repo or /path/to/manifest.toml"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleInstall()
+              }}
+            />
+          </Field>
+          <p className="px-2 text-[11px] text-muted-foreground">
+            GitHub: owner/repo or owner/repo@version
+          </p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setInstallOpen(false)} disabled={installing}>
+              Cancel
+            </Button>
+            <Button
+              className="w-32"
+              disabled={!installSource.trim() || installing}
+              onClick={handleInstall}
+            >
+              {installing ? <LoadingIndicator size="sm" className="mr-1" /> : null}
+              {installing ? 'Installing...' : 'Install'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DialogSection>
   )
 }
 
-function AddonSettingsPopover({ addonId, config }: { addonId: string; config: AddonConfigField[] }) {
+function AddonSettingsDialog({ addonId, addonName, config }: { addonId: string; addonName: string; config: AddonConfigField[] }) {
+  const [open, setOpen] = useState(false)
   const [resetKey, setResetKey] = useState(0)
   const [isDirty, setIsDirty] = useState(false)
-  const [saveFn, setSaveFn] = useState<(() => void) | null>(null)
+  const [saveFn, setSaveFn] = useState<(() => Promise<unknown>) | null>(null)
   const [isSaving, setIsSaving] = useState(false)
-  const [open, setOpen] = useState(false)
 
-  const handleReset = () => {
-    setResetKey(prev => prev + 1)
-    setIsDirty(false)
-  }
-
-  const handleSave = () => {
-    if (saveFn) {
-      setIsSaving(true)
-      saveFn()
-      setTimeout(() => {
-        setIsSaving(false)
-        setOpen(false)
-      }, 500)
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (!next) {
+      setIsDirty(false)
+      setIsSaving(false)
     }
   }
 
+  const handleSave = () => {
+    if (!saveFn) return
+    setIsSaving(true)
+    saveFn()
+      .then(() => {
+        setOpen(false)
+        setIsDirty(false)
+      })
+      .catch(() => {})
+      .finally(() => setIsSaving(false))
+  }
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:text-foreground shrink-0"
-          title="Addon settings"
-        >
-          <Icon icon={Settings01Icon} size="md" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="center" className="w-80 p-0 gap-0" onClick={(e) => e.stopPropagation()}>
-        <PopoverArrow />
-        <PopoverHeader>
-          <PopoverTitle>Settings</PopoverTitle>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleReset}
-          >
-            <Icon icon={RotateCcwIcon} size="md" />
-          </Button>
-        </PopoverHeader>
-        <div className="p-3 max-h-[calc(55vh/var(--app-zoom))] overflow-y-auto">
-          <AddonConfigForm
-            key={resetKey}
-            addonId={addonId}
-            config={config}
-            onDirtyChange={setIsDirty}
-            onSaveReady={setSaveFn}
-          />
-        </div>
-        <PopoverFooter className="border-t border-border p-2.5">
-          <Button
-            disabled={!isDirty || isSaving}
-            onClick={handleSave}
-          >
-            {isSaving ? 'Saving...' : 'Save'}
-          </Button>
-        </PopoverFooter>
-      </PopoverContent>
-    </Popover>
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="text-muted-foreground hover:text-foreground shrink-0"
+        title="Addon settings"
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen(true)
+        }}
+      >
+        <Icon icon={Settings01Icon} size="md" />
+      </Button>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent showCloseButton={false} className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Icon icon={Settings01Icon} size="md" className="shrink-0 text-muted-foreground" />
+              {addonName} settings
+            </DialogTitle>
+            <DialogDescription className="px-2">Settings shared across all {addonName} panes.</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-y-auto">
+            <AddonConfigForm
+              key={resetKey}
+              addonId={addonId}
+              config={config}
+              onDirtyChange={setIsDirty}
+              onSaveReady={setSaveFn}
+            />
+          </div>
+          <DialogFooter>
+            {isDirty && <span className="mr-auto self-center text-[11px] text-muted-foreground">Unsaved changes</span>}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setResetKey(k => k + 1)
+                setIsDirty(false)
+              }}
+              disabled={!isDirty || isSaving}
+            >
+              Reset
+            </Button>
+            <Button variant="ghost" onClick={() => handleOpenChange(false)} disabled={isSaving}>
+              Cancel
+            </Button>
+            <Button onClick={handleSave} className="w-32" disabled={!isDirty || isSaving}>
+              {isSaving ? 'Saving...' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
-function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: boolean; onToggle: () => void }) {
+function AddonCard({ addon }: { addon: AddonMeta }) {
   const { showToast } = useToast()
   const queryClient = useQueryClient()
+  const registeredPanes = useRegisteredPanes()
   const [uninstallOpen, setUninstallOpen] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [uninstalling, setUninstalling] = useState(false)
+  const [settingsPane, setSettingsPane] = useState<{ pane: AddonPaneRef; fields: AddonConfigField[] } | null>(null)
 
   // Cached under ['addon-manifest', id] so install/update/uninstall
   // invalidations refresh the details in place instead of going stale.
-  const { data: manifest, isPending: manifestLoading } = useQuery({
+  const { data: manifest } = useQuery({
     queryKey: ['addon-manifest', addon.id],
     queryFn: async () => (await addonApi.getManifest(addon.id)) as any,
-    enabled: expanded,
   })
 
-  const operations = manifest?.operations ?? []
-  const paneGroups = new Map<string, any[]>()
-  for (const operation of operations) {
-    const pane = operation.pane
-    if (!paneGroups.has(pane)) paneGroups.set(pane, [])
-    paneGroups.get(pane)!.push(operation)
-  }
+  const manifestPanes: AddonPaneRef[] = manifest?.panes ?? []
+  const configFields: AddonConfigField[] = manifest?.config ?? []
+  // Stable identity while the manifest is unchanged: a fresh array on every
+  // card render would re-run the settings form's reset effect and discard
+  // in-progress edits.
+  const globalConfig = useMemo(
+    () => configFields.filter(field => !field.pane),
+    [configFields],
+  )
+  const descriptorById = new Map(registeredPanes.map(pane => [pane.id ?? pane.kind, pane]))
+  const panes: ExtensionCardPane[] = manifestPanes.map(pane => {
+    const descriptor = descriptorById.get(pane.id)
+    const paneFields = configFields.filter(field => field.pane === pane.id)
+    const hasSettings = (pane.variants?.length ?? 0) > 0 || paneFields.length > 0
+    return {
+      key: pane.id,
+      icon: descriptor?.icon ?? PackageIcon,
+      title: descriptor?.title ?? pane.name,
+      description: descriptor?.description ?? pane.name,
+      settingsIcon: hasSettings,
+      onSettings: hasSettings ? () => setSettingsPane({ pane, fields: paneFields }) : undefined,
+    }
+  })
+  const firstDescriptor = descriptorById.get(manifestPanes[0]?.id ?? '')
+  const paneCount = manifestPanes.length || (addon.panes?.length ?? 0)
+  const repository = addon.repository ?? addon.source_url
+  const settingsPaneDescriptor = settingsPane ? descriptorById.get(settingsPane.pane.id) : undefined
+  const settingsPaneTitle = settingsPane
+    ? settingsPaneDescriptor?.title ?? settingsPane.pane.name
+    : ''
 
   // The core addon ships with the server and has no install source; only
   // registry-installed (third-party) addons can be updated or removed.
@@ -350,137 +359,66 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
   return (
     <>
       <div data-dialog-item={`admin-addon:${addon.id}`}>
-      <Accordion
-        open={expanded}
-        onOpenChange={onToggle}
-        className="rounded-lg bg-muted"
-        title={
-          <div className="flex items-center gap-3 w-full px-3 py-1 text-left hover:bg-accent/50 transition-colors rounded-lg">
-            <Icon
-              icon={ChevronRightIcon}
-              className={cn(
-                "text-muted-foreground transition-transform duration-200 shrink-0",
-                expanded && "rotate-90"
-              )}
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-foreground">{addon.name}</span>
-                <span className="rounded-md bg-background/60 px-1.5 py-0.5 text-[10px] text-muted-foreground">{addon.version}</span>
-              </div>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-[11px] text-muted-foreground font-mono">{addon.id}</span>
-                {addon.author && (
-                  <>
-                    <span className="text-muted-foreground">·</span>
-                    <span className="text-[11px] text-muted-foreground">by {addon.author}</span>
-                  </>
-                )}
-                {(addon.repository ?? addon.source_url) && (
-                  <>
-                    <span className="text-muted-foreground">·</span>
-                    <a
-                      href={addon.repository ?? addon.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <Icon icon={GithubIcon} size="xs" />
-                      {(addon.repository ?? addon.source_url)!.replace(/^https:\/\/(www\.)?/, '')}
-                    </a>
-                  </>
-                )}
-              </div>
-            </div>
-            {canManage && (
-              <DropdownMenu>
-                <DropdownMenuTrigger onClick={(e: React.MouseEvent) => e.stopPropagation()}>
-                  <Button variant="ghost" size="icon" className="shrink-0">
-                    <Icon icon={MoreHorizontalIcon} size="md" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={handleUpdate} disabled={updating}>
-                    <Icon icon={RefreshCwIcon} className={cn("size-3 mr-2", updating && "animate-spin")} />
-                    Update
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => setUninstallOpen(true)}
-                    className="text-destructive"
-                    disabled={uninstalling}
-                  >
-                    <Icon icon={TrashIcon} size="sm" className="mr-2" />
-                    Uninstall
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {manifest?.config && manifest.config.length > 0 && (
-              <AddonSettingsPopover addonId={addon.id} config={manifest.config} />
-            )}
-          </div>
-        }
-      >
-        <div className="m-1 space-y-3 rounded-lg bg-background/40 p-3">
-          {expanded && manifestLoading && (
-            <div className="text-[11px] text-muted-foreground italic">Loading details...</div>
-          )}
-          {manifest && (
+        <ExtensionCard
+          icon={firstDescriptor?.icon ?? PackageIcon}
+          name={addon.name}
+          version={addon.version}
+          core={addon.is_core}
+          actions={(
             <>
-          {manifest.description && (
-            <p className="text-[11px] text-muted-foreground leading-relaxed">{manifest.description}</p>
+              {globalConfig.length > 0 && (
+                <AddonSettingsDialog addonId={addon.id} addonName={addon.name} config={globalConfig} />
+              )}
+              {canManage && (
+                <>
+                  <Button variant="secondary" disabled={updating} onClick={handleUpdate}>
+                    {updating && <LoadingIndicator size="sm" className="mr-1" />}
+                    {updating ? 'Updating...' : 'Update'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={uninstalling}
+                    title="Uninstall"
+                    onClick={() => setUninstallOpen(true)}
+                  >
+                    <Icon icon={TrashIcon} size="sm" className="text-muted-foreground hover:text-destructive" />
+                  </Button>
+                </>
+              )}
+            </>
           )}
-
-          {manifest.panes && manifest.panes.length > 0 && (
-            <div>
-              <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Panes</h3>
-              <div className="space-y-2">
-                {manifest.panes.map(pane => (
-                  <div key={pane.id} className="flex items-center gap-3">
-                    <span className="text-[11px] font-medium text-foreground bg-background/60 px-2 py-1 rounded-md min-w-[60px] text-center">{pane.name}</span>
-                    {paneGroups.has(pane.id) ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {paneGroups.get(pane.id)!.map((operation: any) => (
-                          <span key={`${operation.kind}:${operation.name}`} className="text-[11px] font-mono text-muted-foreground bg-background/60 px-2 py-0.5 rounded">
-                            {operation.kind}: {operation.name}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-[11px] text-muted-foreground italic">No pane operations</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+          description={addon.description}
+          meta={(
+            <>
+              <span className="shrink-0">{paneCount} {paneCount === 1 ? 'pane' : 'panes'}</span>
+              <span className="font-mono shrink-0 min-w-0 truncate">{addon.id}</span>
+              {addon.author && (
+                <span className="flex items-center gap-1 min-w-0">
+                  <Icon icon={UserIcon} size="xs" className="shrink-0" /> {addon.author}
+                </span>
+              )}
+              {repository && (
+                <a href={repository} target="_blank" rel="noreferrer"
+                  className="flex items-center gap-1 transition-colors hover:text-foreground">
+                  <Icon icon={GithubIcon} size="xs" /> {repository.replace(/^https:\/\/(www\.)?/, '')}
+                </a>
+              )}
+            </>
           )}
-
-          {manifest.events && manifest.events.length > 0 && (
-            <div>
-              <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Events</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {manifest.events.map((evt: any, i: number) => (
-                  <span key={i} className="text-[11px] text-muted-foreground bg-background/60 px-2 py-0.5 rounded">{evt.type}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {manifest.collections && manifest.collections.length > 0 && (
-            <div>
-              <h3 className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-2">Collections</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {manifest.collections.map((col: any) => (
-                  <span key={col.id} className="text-[11px] text-muted-foreground bg-background/60 px-2 py-0.5 rounded">{col.name}</span>
-                ))}
-              </div>
-            </div>
-          )}
-          </>
-          )}
-        </div>
-      </Accordion>
+          panes={panes}
+        />
       </div>
+
+      <AddonPaneSettingsDialog
+        addonId={addon.id}
+        pane={settingsPane?.pane ?? null}
+        paneTitle={settingsPaneTitle}
+        paneIcon={settingsPaneDescriptor?.icon}
+        fields={settingsPane?.fields ?? []}
+        open={settingsPane !== null}
+        onOpenChange={(open) => { if (!open) setSettingsPane(null) }}
+      />
 
       <Dialog open={uninstallOpen} onOpenChange={setUninstallOpen}>
         <DialogContent showCloseButton={false} className="sm:max-w-md">
@@ -510,10 +448,10 @@ function AddonCard({ addon, expanded, onToggle }: { addon: AddonMeta; expanded: 
   )
 }
 
-function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addonId: string; config: AddonConfigField[]; onDirtyChange: (dirty: boolean) => void; onSaveReady: (fn: () => void) => void }) {
+function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addonId: string; config: AddonConfigField[]; onDirtyChange: (dirty: boolean) => void; onSaveReady: (fn: () => Promise<unknown>) => void }) {
   const queryClient = useQueryClient()
   const [settings, setSettings] = useState<Record<string, any>>({})
-  const [isDirty, setIsDirty] = useState(false)
+  const [, setIsDirty] = useState(false)
 
   const { data: savedSettings } = useQuery({
     queryKey: ['addon-settings', addonId],
@@ -543,7 +481,9 @@ function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addo
 
   useEffect(() => {
     if (savedSettings) {
-      const merged: Record<string, any> = {}
+      // Keep keys the form does not edit (e.g. `pane_variants`) so saving the
+      // config fields does not wipe them.
+      const merged: Record<string, any> = { ...savedSettings }
       for (const field of config) {
         merged[field.name] = savedSettings[field.name] ?? field.default
       }
@@ -551,9 +491,17 @@ function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addo
     }
   }, [savedSettings, config])
 
+  // `useMutation` returns a new result object on every render, so it must not
+  // be an effect dependency here: publishing the save callback updates state in
+  // the parent dialog, which would re-render this component and re-run the
+  // effect forever. Keep the latest mutate/settings in refs and publish once.
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
+  const mutateRef = useRef(mutation.mutateAsync)
+  mutateRef.current = mutation.mutateAsync
   useEffect(() => {
-    onSaveReady(() => mutation.mutate(settings))
-  }, [settings, mutation])
+    onSaveReady(() => mutateRef.current(settingsRef.current))
+  }, [onSaveReady])
 
   const handleChange = (name: string, value: any) => {
     setSettings(prev => ({ ...prev, [name]: value }))
@@ -565,15 +513,12 @@ function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addo
 
   return (
     <div className="space-y-3">
-      {config.map(field => (
-        <ConfigFieldInput
-          key={field.name}
-          field={field}
-          value={settings[field.name]}
-          onChange={(v) => handleChange(field.name, v)}
-          disabled={!isAdmin}
-        />
-      ))}
+      <AddonConfigSections
+        fields={config}
+        values={settings}
+        onChange={handleChange}
+        disabled={!isAdmin}
+      />
       {!isAdmin && (
         <p className="text-[10px] text-muted-foreground italic">Only admin users can change addon settings.</p>
       )}
@@ -581,91 +526,3 @@ function AddonConfigForm({ addonId, config, onDirtyChange, onSaveReady }: { addo
   )
 }
 
-function ConfigFieldInput({ field, value, onChange, disabled }: { field: AddonConfigField; value: any; onChange: (v: any) => void; disabled?: boolean }) {
-  const displayValue = value ?? field.default
-  const unitMatch = field.label.match(/\(([^)]+)\)/)
-  const unit = unitMatch ? unitMatch[1] : null
-  const labelWithoutUnit = unitMatch ? field.label.replace(/\s*\([^)]+\)/, '') : field.label
-
-  if (field.choices && field.choices.length > 0) {
-    return (
-      <div className="space-y-1">
-        <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
-        {field.description && (
-          <p className="text-[10px] text-muted-foreground">{field.description}</p>
-        )}
-        <Select value={String(displayValue)} onValueChange={onChange} disabled={disabled}>
-          <SelectTrigger className="text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {field.choices.map(choice => (
-              <SelectItem key={choice.value} value={choice.value} className="text-xs">
-                {choice.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    )
-  }
-
-  if (field.type === 'number') {
-    return (
-      <div className="space-y-1">
-        <Label className="text-[11px] text-muted-foreground">{labelWithoutUnit}</Label>
-        {field.description && (
-          <p className="text-[10px] text-muted-foreground">{field.description}</p>
-        )}
-        <div className="relative">
-          <Input
-            type="number"
-            value={displayValue}
-            onChange={(e) => onChange(e.target.value)}
-            className="text-xs pr-8"
-            disabled={disabled}
-          />
-          {unit && (
-            <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-              {unit}
-            </span>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  if (field.type === 'boolean') {
-    return (
-      <div className="flex items-center gap-2">
-        <Label className="flex items-center gap-2 text-[11px] text-muted-foreground">
-          <Checkbox
-            checked={displayValue === 'true' || displayValue === true}
-            onCheckedChange={(checked) => onChange(checked ? 'true' : 'false')}
-            disabled={disabled}
-          />
-          {field.label}
-        </Label>
-        {field.description && (
-          <p className="text-[10px] text-muted-foreground">{field.description}</p>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-1">
-      <Label className="text-[11px] text-muted-foreground">{field.label}</Label>
-      {field.description && (
-        <p className="text-[10px] text-muted-foreground">{field.description}</p>
-      )}
-      <Input
-        type="text"
-        value={displayValue}
-        onChange={(e) => onChange(e.target.value)}
-        className="text-xs"
-        disabled={disabled}
-      />
-    </div>
-  )
-}

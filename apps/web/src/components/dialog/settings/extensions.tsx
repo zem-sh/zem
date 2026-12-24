@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { GithubIcon, PackageIcon, PlusIcon, RefreshCwIcon, Settings01Icon, TrashIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
+import { GithubIcon, PackageIcon, PlusIcon, RefreshCwIcon, TrashIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { useRegisteredPanes, type PaneDescriptor } from '@zem-sh/pane'
+import { ExtensionCard, type ExtensionCardPane } from '@/components/extension-card'
 import { refreshExtensionMeta, useExtensionMeta } from '@/lib/extension-meta'
 import { compareStableVersions, githubRepoFromUrl, parseStableTag } from '@/lib/github-releases'
 import { addonApi, type AddonMeta } from '@/lib/api'
@@ -11,24 +12,19 @@ import { canManageExtensions, installCoreExtension, installExtensionBundle, unin
 import { useToast } from '@/components/toast-provider'
 import { CORE_EXTENSION_ID } from '@/lib/core-extension'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { cn } from '@/lib/utils'
 import { DialogSection } from '../shared'
 import {
   Button,
   Input,
-  Label,
+  Field,
+  FieldLabel,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Popover,
-  PopoverArrow,
-  PopoverContent,
-  PopoverFooter,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
   Icon,
 } from '@zem-sh/ui'
 
@@ -130,105 +126,84 @@ function ExtensionGroup({ ext, canManage, onUpdate, onUninstall, updating, unins
   const canUpdate = updateAvailable && canManage && (ext.core || repository !== null)
   const paneCount = ext.panes.length + ext.unregisteredPaneNames.length
 
+  const panes: ExtensionCardPane[] = [
+    ...ext.panes.map(pane => ({
+      key: pane.id ?? pane.kind,
+      icon: pane.icon,
+      title: pane.title,
+      description: pane.description,
+      settingsIcon: !!pane.settingsSchema,
+      onSettings: () => onOpenPaneSettings(pane.id ?? pane.kind),
+    })),
+    ...ext.unregisteredPaneNames.map(name => ({
+      key: name,
+      icon: PackageIcon,
+      title: name,
+      description: 'The server provides this pane, but its extension bundle is not loaded on this host',
+      dashed: true,
+    })),
+  ]
+
   return (
-    <div>
-      {/* Group header, mirroring the pane-settings group title row. */}
-      <div className="flex items-center gap-2 p-2">
-        <Icon icon={ext.panes[0]?.icon ?? PackageIcon} size="sm" className="shrink-0 text-muted-foreground" />
-        <span className="text-xs font-medium text-foreground truncate">{ext.name ?? ext.id}</span>
-        {installedVersion && (
-          <span className="text-[10px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded-md shrink-0">
-            v{stripV(installedVersion)}
+    <ExtensionCard
+      icon={ext.panes[0]?.icon ?? PackageIcon}
+      name={ext.name ?? ext.id}
+      version={installedVersion ? stripV(installedVersion) : undefined}
+      core={ext.core}
+      badges={updateAvailable && meta?.githubVersion && (
+        meta.githubReleaseUrl ? (
+          <a href={meta.githubReleaseUrl} target="_blank" rel="noreferrer"
+            className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md transition-colors hover:bg-amber-400/20 shrink-0">
+            update available · v{meta.githubVersion}
+          </a>
+        ) : (
+          <span className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md shrink-0">
+            update available · v{meta.githubVersion}
           </span>
-        )}
-        {ext.core && <span className="text-[10px] text-muted-foreground shrink-0">core</span>}
-        {updateAvailable && meta?.githubVersion && (
-          meta.githubReleaseUrl ? (
-            <a href={meta.githubReleaseUrl} target="_blank" rel="noreferrer"
-              className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md transition-colors hover:bg-amber-400/20 shrink-0">
-              update available · v{meta.githubVersion}
-            </a>
-          ) : (
-            <span className="text-[10px] text-amber-800 dark:text-amber-400 bg-amber-400/10 px-1.5 py-0.5 rounded-md shrink-0">
-              update available · v{meta.githubVersion}
-            </span>
-          )
-        )}
-        {canManage && (canUpdate || ext.canManageAddon) && (
-          <div className="ml-auto flex items-center gap-1 shrink-0">
-            {canUpdate && (
-              <Button variant="secondary" disabled={updating} onClick={() => onUpdate(ext)}>
-                {updating && <LoadingIndicator size="sm" className="mr-1" />}
-                {updating ? 'Updating...' : 'Update'}
-              </Button>
-            )}
-            {ext.canManageAddon && (
-              <Button variant="ghost" size="icon-xs" disabled={uninstalling} title="Uninstall" onClick={() => onUninstall(ext)}>
-                <Icon icon={TrashIcon} size="sm" className="text-muted-foreground hover:text-destructive" />
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-      {(meta?.description ?? ext.description) && (
-        <p className="px-2 pb-2 text-[11px] text-muted-foreground line-clamp-2">
-          {meta?.description ?? ext.description}
-        </p>
+        )
       )}
-
-      {/* Extension details — the compact meta line. */}
-      <div className="flex items-center gap-3 flex-wrap text-[10px] text-muted-foreground px-2 pb-2">
-        <span className="shrink-0">{paneCount} {paneCount === 1 ? 'pane' : 'panes'}</span>
-        <span className="font-mono shrink-0 min-w-0 truncate">{ext.id}</span>
-        {(meta?.author ?? ext.author) && (
-          <span className="flex items-center gap-1 min-w-0">
-            <Icon icon={UserIcon} size="xs" className="shrink-0" /> {meta?.author ?? ext.author}
-          </span>
-        )}
-        {meta?.license && <span className="shrink-0">{meta.license}</span>}
-        {meta?.repositoryUrl && (
-          <a href={meta.repositoryUrl} target="_blank" rel="noreferrer"
-            className="flex items-center gap-1 transition-colors hover:text-foreground">
-            <Icon icon={GithubIcon} size="xs" /> {meta.repositoryUrl.replace(/^https:\/\/(www\.)?/, '')}
-          </a>
-        )}
-        {meta?.homepageUrl && meta.homepageUrl !== meta.repositoryUrl && (
-          <a href={meta.homepageUrl} target="_blank" rel="noreferrer"
-            className="transition-colors hover:text-foreground">
-            Homepage
-          </a>
-        )}
-      </div>
-
-      {/* Panes in their own box. */}
-      <div className="grid grid-cols-2 xl:grid-cols-3 gap-1.5">
-        {ext.panes.map(pane => (
-          <button
-            key={pane.id ?? pane.kind}
-            type="button"
-            title={pane.description}
-            onClick={() => onOpenPaneSettings(pane.id ?? pane.kind)}
-            className="flex items-center gap-2 rounded-md p-3 bg-secondary text-left transition-colors cursor-pointer hover:bg-secondary/80"
-          >
-            <Icon icon={pane.icon} size="lg" className="shrink-0 text-muted-foreground" />
-            <span className="text-xs text-foreground truncate flex-1">{pane.title}</span>
-            {pane.settingsSchema && (
-              <Icon icon={Settings01Icon} size="lg" className="shrink-0 text-muted-foreground" />
-            )}
-          </button>
-        ))}
-        {ext.unregisteredPaneNames.map(name => (
-          <div
-            key={name}
-            title="The server provides this pane, but its extension bundle is not loaded on this host"
-            className="flex items-center gap-2 rounded-md border border-dashed border-border px-2 py-1.5 opacity-60"
-          >
-            <Icon icon={PackageIcon} size="sm" className="shrink-0 text-muted-foreground" />
-            <span className="text-xs text-muted-foreground truncate flex-1">{name}</span>
-          </div>
-        ))}
-      </div>
-    </div>
+      actions={canManage && (canUpdate || ext.canManageAddon) && (
+        <>
+          {canUpdate && (
+            <Button variant="secondary" disabled={updating} onClick={() => onUpdate(ext)}>
+              {updating && <LoadingIndicator size="sm" className="mr-1" />}
+              {updating ? 'Updating...' : 'Update'}
+            </Button>
+          )}
+          {ext.canManageAddon && (
+            <Button variant="ghost" size="icon-xs" disabled={uninstalling} title="Uninstall" onClick={() => onUninstall(ext)}>
+              <Icon icon={TrashIcon} size="sm" className="text-muted-foreground hover:text-destructive" />
+            </Button>
+          )}
+        </>
+      )}
+      description={meta?.description ?? ext.description}
+      meta={(
+        <>
+          <span className="shrink-0">{paneCount} {paneCount === 1 ? 'pane' : 'panes'}</span>
+          <span className="font-mono shrink-0 min-w-0 truncate">{ext.id}</span>
+          {(meta?.author ?? ext.author) && (
+            <span className="flex items-center gap-1 min-w-0">
+              <Icon icon={UserIcon} size="xs" className="shrink-0" /> {meta?.author ?? ext.author}
+            </span>
+          )}
+          {meta?.license && <span className="shrink-0">{meta.license}</span>}
+          {meta?.repositoryUrl && (
+            <a href={meta.repositoryUrl} target="_blank" rel="noreferrer"
+              className="flex items-center gap-1 transition-colors hover:text-foreground">
+              <Icon icon={GithubIcon} size="xs" /> {meta.repositoryUrl.replace(/^https:\/\/(www\.)?/, '')}
+            </a>
+          )}
+          {meta?.homepageUrl && meta.homepageUrl !== meta.repositoryUrl && (
+            <a href={meta.homepageUrl} target="_blank" rel="noreferrer"
+              className="transition-colors hover:text-foreground">
+              Homepage
+            </a>
+          )}
+        </>
+      )}
+      panes={panes}
+    />
   )
 }
 
@@ -256,6 +231,7 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
   })
   const registeredPanes = useRegisteredPanes()
   const extensions = useMemo(() => buildExtensions(addons, registeredPanes), [addons, registeredPanes])
+  const refreshing = useIsFetching({ queryKey: ['addons'] }) > 0
 
   // Install/update/uninstall are admin operations on the server, paired with
   // host-side bundle management.
@@ -398,48 +374,13 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
         actions={
           canManage && (
             <>
-              <Button variant="ghost" size="icon-sm" onClick={handleRefresh} title="Refresh extensions">
-                <Icon icon={RefreshCwIcon} size="md" />
+              <Button variant="ghost" onClick={handleRefresh} disabled={refreshing} title="Refresh extensions">
+                <Icon icon={RefreshCwIcon} size="md" className={cn('mr-1', refreshing && 'animate-spin')} />
+                {refreshing ? 'Refreshing...' : 'Refresh'}
               </Button>
-              <Popover open={installOpen} onOpenChange={setInstallOpen}>
-                <PopoverTrigger>
-                  <Button variant="ghost">
-                    <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-80 p-0 gap-0">
-                  <PopoverArrow />
-                  <PopoverHeader>
-                    <PopoverTitle>Install Extension</PopoverTitle>
-                  </PopoverHeader>
-                  <div className="p-3 space-y-3">
-                    <div className="space-y-1">
-                      <Label className="text-[11px] text-muted-foreground">GitHub repository</Label>
-                      <Input
-                        value={installSource}
-                        onChange={(e) => setInstallSource(e.target.value)}
-                        placeholder="owner/repo"
-                        className="text-xs"
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleInstall()
-                        }}
-                      />
-                      <p className="text-[10px] text-muted-foreground">
-                        owner/repo or owner/repo@version — installs the server addon and the pane bundle from its releases
-                      </p>
-                    </div>
-                  </div>
-                  <PopoverFooter className="border-t border-border p-2.5">
-                    <Button
-                      disabled={!installSource.trim() || installing}
-                      onClick={handleInstall}
-                    >
-                      {installing && <LoadingIndicator size="sm" className="mr-1" />}
-                      {installing ? 'Installing...' : 'Install'}
-                    </Button>
-                  </PopoverFooter>
-                </PopoverContent>
-              </Popover>
+              <Button variant="ghost" onClick={() => setInstallOpen(true)}>
+                <Icon icon={PlusIcon} size="md" className="mr-1" /> Install
+              </Button>
             </>
           )
         }
@@ -461,6 +402,40 @@ export function ExtensionsSettings({ onOpenPaneSettings }: { onOpenPaneSettings:
           ))
         )}
       </DialogSection>
+
+      <Dialog open={installOpen} onOpenChange={setInstallOpen}>
+        <DialogContent showCloseButton={false} className="sm:max-w-sm">
+          <DialogTitle>Install Extension</DialogTitle>
+          <Field>
+            <FieldLabel>GitHub repository</FieldLabel>
+            <Input
+              value={installSource}
+              onChange={(e) => setInstallSource(e.target.value)}
+              placeholder="owner/repo"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleInstall()
+              }}
+            />
+          </Field>
+          <p className="px-2 text-[11px] text-muted-foreground">
+            owner/repo or owner/repo@version — installs the server addon and the pane bundle from its releases
+          </p>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setInstallOpen(false)} disabled={installing}>
+              Cancel
+            </Button>
+            <Button
+              className="w-32"
+              disabled={!installSource.trim() || installing}
+              onClick={handleInstall}
+            >
+              {installing && <LoadingIndicator size="sm" className="mr-1" />}
+              {installing ? 'Installing...' : 'Install'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={uninstallTarget !== null} onOpenChange={open => !open && setUninstallTarget(null)}>
         <DialogContent showCloseButton={false} className="sm:max-w-md">

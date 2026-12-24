@@ -431,10 +431,8 @@ function UserCollectionCard({
       ) : undefined}
       actions={
         <DropdownMenu>
-          <DropdownMenuTrigger>
-            <Button variant="ghost" size="icon-xs">
-              <Icon icon={MoreHorizontalIcon} size="md" />
-            </Button>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Collection actions" />}>
+            <Icon icon={MoreHorizontalIcon} size="md" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => setRenaming(true)}>Rename</DropdownMenuItem>

@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { bootSpan } from '@/lib/boot-log'
 import { userApi, sessionApi } from '@/lib/api'
 import { registerServerCredentials, unregisterServerCredentials, setDefaultServerId, setBaseUrl, setCurrentUserUuid, apiBaseUrl } from '@/lib/api-client'
 import { useLayoutStore } from './layout-store'
@@ -58,7 +57,6 @@ function persistServerToken(id: string, token: string | undefined): void {
 async function restoreSecureTokens(): Promise<void> {
   // A host-owned page never stored one: the host holds the credential.
   if (isHostOwned() || !isTauri()) return
-  const endRestore = bootSpan('connections: restore keychain tokens')
   const { servers } = useConnectionStore.getState()
   const found = new Map<string, string>()
   await Promise.all(
@@ -72,7 +70,6 @@ async function restoreSecureTokens(): Promise<void> {
       }
     }),
   )
-  endRestore(`${found.size} of ${servers.length} restored`)
   if (found.size === 0) return
   useConnectionStore.setState((state) => ({
     servers: state.servers.map((server) =>
@@ -366,55 +363,66 @@ export async function saveFocus(): Promise<void> {
 }
 
 let _focusLoaded = false
+let _focusInflight: Promise<FocusData | null> | null = null
+let _focusCache: FocusData | null = null
+let _focusGeneration = 0
 
 export function resetFocusLoaded() {
+  _focusGeneration += 1
   _focusLoaded = false
+  _focusCache = null
+  _focusInflight = null
 }
 
 export async function loadFocus(): Promise<FocusData | null> {
-  if (_focusLoaded) return null
-  _focusLoaded = true
-  const endLoad = bootSpan('focus: load (user info + session focus)')
-  try {
-    const result = await userApi.getUserInfo()
-    if (result) useConnectionStore.setState({ username: result.username })
-  } catch {
-    // The user name is cosmetic here — focus restore should still go ahead.
-  }
-  let focus: FocusData | null = null
-  try {
-    const focusedSessionId = await sessionApi.getFocus()
-    if (focusedSessionId != null) {
-      focus = { focusedSessionId, focusedTabId: null, focusedPaneId: null }
+  if (_focusInflight) return _focusInflight
+  if (_focusLoaded) return _focusCache
+  const generation = _focusGeneration
+  const pending = (async () => {
+    try {
+      const result = await userApi.getUserInfo()
+      if (generation === _focusGeneration && result) {
+        useConnectionStore.setState({ username: result.username })
+      }
+    } catch {
+      // The user name is cosmetic here — focus restore should still go ahead.
     }
-  } catch (e) {
-    console.warn('[focus] load failed:', e)
-  }
-  endLoad(focus ? `session ${focus.focusedSessionId}` : 'nothing focused')
-  return focus
+    let focus: FocusData | null = null
+    try {
+      const focusedSessionId = await sessionApi.getFocus()
+      if (focusedSessionId != null) {
+        focus = { focusedSessionId, focusedTabId: null, focusedPaneId: null }
+      }
+    } catch (e) {
+      console.warn('[focus] load failed:', e)
+    }
+    if (generation !== _focusGeneration) return null
+    _focusCache = focus
+    _focusLoaded = true
+    return focus
+  })().finally(() => {
+    if (_focusInflight === pending) _focusInflight = null
+  })
+  _focusInflight = pending
+  return pending
 }
 
 export async function loadFocusIntoStore(data: FocusData): Promise<void> {
-  const endApply = bootSpan('focus: apply to the store')
-  try {
-    if (!data) {
-      await loadAppearanceFromConfig()
-      return
-    }
-    if (applyFocus(data)) {
-      await loadAppearanceFromConfig()
-      return
-    }
-
-    // Sessions not loaded yet (the tree arrives after ServerLoader lets children
-    // render). Stash the focused session so the first tree load focuses it.
-    if (data.focusedSessionId != null) {
-      useLayoutStore.setState({ pendingFocusSessionId: data.focusedSessionId })
-    }
+  if (!data) {
     await loadAppearanceFromConfig()
-  } finally {
-    endApply()
+    return
   }
+  if (applyFocus(data)) {
+    await loadAppearanceFromConfig()
+    return
+  }
+
+  // Sessions not loaded yet (the tree arrives after ServerLoader lets children
+  // render). Stash the focused session so the first tree load focuses it.
+  if (data.focusedSessionId != null) {
+    useLayoutStore.setState({ pendingFocusSessionId: data.focusedSessionId })
+  }
+  await loadAppearanceFromConfig()
 }
 
 function applyFocus(data: FocusData): boolean {
@@ -486,14 +494,20 @@ export function setupAutoSave(): () => void {
  * is open). A page no host served has nothing to read: `hostServerList()`
  * answers null and the store keeps its own list.
  */
+let hostListInflight: Promise<void> | null = null
+
 export async function syncConnectionsFromHost(): Promise<void> {
-  const endRead = bootSpan('connections: read the host list')
-  const list = await hostServerList().catch((error) => {
-    console.warn('[connections] could not read the host list:', error)
-    return null
+  if (hostListInflight) return hostListInflight
+  hostListInflight = (async () => {
+    const list = await hostServerList().catch((error) => {
+      console.warn('[connections] could not read the host list:', error)
+      return null
+    })
+    if (list) applyHostList(list)
+  })().finally(() => {
+    hostListInflight = null
   })
-  if (list) applyHostList(list)
-  endRead(list ? `${list.servers.length} servers, active ${list.active ?? 'none'}` : 'no host list')
+  return hostListInflight
 }
 
 // ── Host-owned connections ──────────────────────────────────────────────────

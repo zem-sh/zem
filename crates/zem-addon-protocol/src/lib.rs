@@ -19,7 +19,17 @@ pub mod serve;
 /// Three adds layout engines: `[[layout]]` in the manifest and the
 /// `layout_init` / `layout_apply` / `layout_place` / `layout_remove` /
 /// `layout_present` methods.
-pub const ADDON_PROTOCOL_VERSION: u32 = 3;
+///
+/// Four adds pane variants: `[[pane.variant]]` in the manifest, each carrying
+/// launch parameters a creation menu offers beside the pane.
+///
+/// Five adds pane-scoped config fields: `pane = "<pane name>"` in `[[config]]`
+/// moves a setting out of the addon-level settings and into that pane's.
+///
+/// Six adds config field presentation metadata: `section = "..."` groups
+/// settings into accordion sections and `group = "..."` nests fields into a
+/// labelled card within a section.
+pub const ADDON_PROTOCOL_VERSION: u32 = 6;
 
 pub use client::JsonClient;
 pub use framing::{read_message, read_output_event, write_message, write_output_event};

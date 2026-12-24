@@ -17,6 +17,8 @@ import {
   Icon,
 } from '@zem-sh/ui'
 import { MenuItem, MenuSub } from '@/components/menu-item'
+import { PaneMenuItem } from '@/components/pane-menu-item'
+import { openPaneVariant, usePaneVariants } from '@/lib/pane-variants'
 
 export function CreateMenu({ size = 'icon-lg', className, icon }: {
   size?: 'icon-sm' | 'icon-lg'
@@ -36,6 +38,7 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
   const activeTab = session?.tabs.find(t => t.id === (session.focusedTabId ?? session.tabs[0]?.id)) ?? session?.tabs[0]
   const defaultSessionName = `Untitled ${sessions.length + 1}`
   const allPanes = useRegisteredPanes()
+  const variantsByPane = usePaneVariants()
 
   const handleNewTab = useCallback(async () => {
     if (!session) return
@@ -81,15 +84,20 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
             disabled={!activeTab}
             contentClassName="w-72"
           >
-            {allPanes.map(p => (
-              <MenuItem
-                key={p.id}
-                icon={<Icon icon={p.icon} />}
-                label={p.title}
-                description={p.description}
-                onClick={() => handleNewPane(p.id)}
-              />
-            ))}
+            {allPanes.map(p => {
+              const paneId = p.id ?? p.kind
+              return (
+                <PaneMenuItem
+                  key={paneId}
+                  pane={p}
+                  variants={variantsByPane[paneId]}
+                  onSelect={(variant) => {
+                    if (variant) openPaneVariant(paneId, variant)
+                    else handleNewPane(paneId)
+                  }}
+                />
+              )
+            })}
           </MenuSub>
           {presets.length > 0 && (
             <>

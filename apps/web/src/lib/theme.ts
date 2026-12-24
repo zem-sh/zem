@@ -63,6 +63,9 @@ export const DEFAULT_THEME_ID = 'default'
 
 const mix = (color: string, pct: number) => `color-mix(in oklab, ${color} ${pct}%, transparent)`
 
+/** The same colour at a given alpha (0–1), for translucent desktop windows. */
+export const withAlpha = (color: string, alpha: number) => mix(color, Math.round(alpha * 100))
+
 /**
  * Keys the original shadcn-style palettes never had. Accent-tinted surfaces
  * derive from the theme's own colors with `color-mix`, so every theme gets

@@ -7,7 +7,8 @@ import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Lay
 import { cn } from '@/lib/utils'
 import { Icon, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, Button } from '@zem-sh/ui'
 import { IconPicker } from '@/components/icon-picker'
-import { MenuItem } from '@/components/menu-item'
+import { PaneMenuItem } from '@/components/pane-menu-item'
+import { openPaneVariant, usePaneVariants } from '@/lib/pane-variants'
 
 export function PaneHeader({
   pane,
@@ -24,6 +25,7 @@ export function PaneHeader({
   // the pane kind is the only fallback.
   const title = resolvePaneTitle(pane)
   const allPanes = useRegisteredPanes()
+  const variantsByPane = usePaneVariants()
   const setPaneState = useLayoutStore(s => s.setPaneState)
   const tabLayoutType = useLayoutStore(s => {
     for (const session of s.sessions) {
@@ -113,19 +115,21 @@ export function PaneHeader({
               <Icon icon={ChevronDownIcon} size="sm" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
-              {allPanes.map(p => (
-                <MenuItem
-                  key={p.id}
-                  icon={<Icon icon={p.icon} />}
-                  label={p.title}
-                  description={p.description}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (viewer) return
-                    handleNewPane(p.id)
-                  }}
-                />
-              ))}
+              {allPanes.map(p => {
+                const paneId = p.id ?? p.kind
+                return (
+                  <PaneMenuItem
+                    key={paneId}
+                    pane={p}
+                    variants={variantsByPane[paneId]}
+                    onSelect={(variant) => {
+                      if (viewer) return
+                      if (variant) openPaneVariant(paneId, variant)
+                      else handleNewPane(paneId)
+                    }}
+                  />
+                )
+              })}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -151,19 +155,21 @@ export function PaneHeader({
               <Icon icon={ChevronDownIcon} size="sm" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={2} className="w-64">
-              {allPanes.map(p => (
-                <MenuItem
-                  key={p.id}
-                  icon={<Icon icon={p.icon} />}
-                  label={p.title}
-                  description={p.description}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (viewer) return
-                    handleSplitDown(p.id)
-                  }}
-                />
-              ))}
+              {allPanes.map(p => {
+                const paneId = p.id ?? p.kind
+                return (
+                  <PaneMenuItem
+                    key={paneId}
+                    pane={p}
+                    variants={variantsByPane[paneId]}
+                    onSelect={(variant) => {
+                      if (viewer) return
+                      if (variant) openPaneVariant(paneId, variant, { placement: 'split-down' })
+                      else handleSplitDown(paneId)
+                    }}
+                  />
+                )
+              })}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

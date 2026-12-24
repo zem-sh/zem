@@ -1,4 +1,3 @@
-import { bootSpan } from './boot-log'
 import { readConfig as platformReadConfig, writeConfig as platformWriteConfig } from './platform'
 import type { ThemeDefinition } from './theme'
 
@@ -83,6 +82,10 @@ export interface ZemConfig {
     sidebar_background_color: string
     background_type: string
     background: string
+    /** Let the desktop show through the main background (desktop app only). */
+    transparent_background?: boolean
+    /** Opacity (0.05–1) of the main background when `transparent_background` is on. */
+    transparent_background_alpha?: number
   }
   terminal: {
     renderer: string
@@ -136,6 +139,8 @@ const defaultConfig: ZemConfig = {
     sidebar_background_color: '',
     background_type: 'solid',
     background: '',
+    transparent_background: false,
+    transparent_background_alpha: 0.5,
   },
   terminal: {
     renderer: 'auto',
@@ -226,13 +231,11 @@ function parseConfig(text: string): ZemConfig {
 export async function initConfig(): Promise<ZemConfig> {
   if (initialized) return currentConfig
 
-  const endRead = bootSpan('config: read the host config')
   try {
     const raw = await platformReadConfig()
     if (raw) {
       currentConfig = parseConfig(raw)
     }
-    endRead(raw ? `${raw.length} bytes` : 'no stored config')
   } catch (error) {
     // Reading the host config can fail (e.g. the desktop bridge is
     // unavailable). Keep the defaults for this session, but remember the
@@ -240,7 +243,6 @@ export async function initConfig(): Promise<ZemConfig> {
     // defaults back would destroy the user's stored settings.
     configLoadFailed = true
     console.error('Failed to load config:', error)
-    endRead('failed — keeping the defaults')
   }
 
   initialized = true
