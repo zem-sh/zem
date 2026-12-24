@@ -183,8 +183,10 @@ body {
 
   /* A docked tile follows the grid's horizontal scroll through its `left`
      offset, which the layout transition would otherwise ease after the scroll.
-     While the grid is scrolling, the tile layer switches that transition off. */
-  [data-tiling-float-layer][data-grid-scrolling] {
+     While the grid is scrolling, every tile switches that transition off —
+     except one a dock reveal is gliding into place, which is pinned to where
+     the grid is heading and animates on its own. */
+  [data-tiling-float-layer][data-grid-scrolling] [data-pane-tile-id]:not([data-docking]) {
     --tile-transition: none;
   }
 

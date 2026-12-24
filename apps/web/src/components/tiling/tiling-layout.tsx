@@ -289,19 +289,53 @@ export default function TilingLayout() {
   // ⌘+scroll does not arrive as `metaKey` on this host: it is delivered as a
   // zoom-style wheel event (`metaKey: false`, `ctrlKey: true`) and no `keydown`
   // for the Meta key is delivered at all, so the modifier has to be read off
-  // the wheel event. A cooldown keeps one trackpad flick from cycling through
-  // every pane in the tab.
+  // the wheel event.
+  //
+  // One step, one pane. Measured on this host, a step is a burst of 15–23
+  // events, one per frame, carrying 11px for a gentle swipe up to 81px for a
+  // hard one — so no travel threshold can tell one step from several, and a
+  // fixed one (100px) was simply never reached, which is why nothing moved.
+  //
+  // The first event of a step moves the focus, so a scroll always registers,
+  // however slow or fast it is. The rest of the burst is ignored until the
+  // step ends, which is when the wheel goes quiet, flips direction, or a new
+  // push lands on the tail of the last one — the last case is what keeps
+  // consecutive steps working while ⌘ stays held and momentum never pauses.
   useEffect(() => {
-    const COOLDOWN_MS = 150
-    let lastCycle = 0
+    const QUIET_MS = 50
+    const TAIL_RATIO = 0.25
+    let stepDir = 0
+    let stepPeak = 0
+    let lastMag = 0
+    let lastStamp = 0
     const onWheel = (e: WheelEvent) => {
       if (!e.metaKey && !e.ctrlKey) return
       if (!useConnectionStore.getState().canEdit) return
       e.preventDefault()
-      const now = performance.now()
-      if (now - lastCycle < COOLDOWN_MS) return
-      lastCycle = now
-      cycleFocusedPane(e.deltaY > 0 ? 1 : -1)
+      const mag = Math.abs(e.deltaY)
+      if (mag === 0) return
+      const dir = e.deltaY > 0 ? 1 : -1
+      // The event's own timestamp, never the time the handler ran: moving the
+      // focus re-renders the layout, and with many panes that delays the next
+      // event past any quiet threshold, which then read as a new step and
+      // walked through several panes per scroll.
+      const gap = e.timeStamp - lastStamp
+      lastStamp = e.timeStamp
+      // One frame apart inside a burst (13–18ms measured); 67ms or more
+      // between steps.
+      const quiet = gap >= QUIET_MS
+      const flipped = dir !== stepDir
+      // A push on the tail: the burst had decayed well below its peak and the
+      // next event is back at that peak, which only a new push does.
+      const pushed = mag >= stepPeak && lastMag < stepPeak * TAIL_RATIO
+      lastMag = mag
+      if (!quiet && !flipped && !pushed) {
+        if (mag > stepPeak) stepPeak = mag
+        return
+      }
+      stepDir = dir
+      stepPeak = mag
+      cycleFocusedPane(dir)
     }
     window.addEventListener('wheel', onWheel, { capture: true, passive: false })
     return () => window.removeEventListener('wheel', onWheel, { capture: true })
@@ -639,9 +673,18 @@ const SessionTiling = memo(function SessionTiling({
   // Which panes were floating on the last commit, so a dock can be told apart
   // from a pane that was closed while floating.
   const floatingIdsRef = useRef<Set<number>>(new Set())
-  // The scroll position a dock reveal just jumped to, so the scroll handler
-  // below can tell that one jump from a scroll the user is making.
-  const revealScrollRef = useRef<number | null>(null)
+  // The tile a dock reveal is scrolling to, and the timer that unpins it once
+  // the grid has settled.
+  const revealRef = useRef<{ el: HTMLElement; timer: number } | null>(null)
+
+  const endReveal = useCallback(() => {
+    const reveal = revealRef.current
+    if (!reveal) return
+    revealRef.current = null
+    window.clearTimeout(reveal.timer)
+    reveal.el.removeAttribute('data-docking')
+    reveal.el.style.removeProperty('--grid-scroll-x')
+  }, [])
 
   // Docked tiles and the grid chrome follow the scroller's horizontal scroll
   // through `--grid-scroll-x`, written straight to the layer so a scroll never
@@ -653,26 +696,28 @@ const SessionTiling = memo(function SessionTiling({
     let idle = 0
     const onScroll = () => {
       floatHost.style.setProperty('--grid-scroll-x', `${scrollerEl.scrollLeft}px`)
-      // A dock reveal is one instant jump made while its tile is animating into
-      // the grid; switching the transition off would snap that tile.
-      const revealed = revealScrollRef.current !== null && scrollerEl.scrollLeft === revealScrollRef.current
-      revealScrollRef.current = null
-      if (revealed) return
       floatHost.setAttribute('data-grid-scrolling', '')
       window.clearTimeout(idle)
       idle = window.setTimeout(() => floatHost.removeAttribute('data-grid-scrolling'), 150)
+      // A reveal holds its tile at the scroll position the grid is heading for;
+      // the tile is unpinned once the grid stops moving.
+      const reveal = revealRef.current
+      if (reveal) {
+        window.clearTimeout(reveal.timer)
+        reveal.timer = window.setTimeout(endReveal, 150)
+      }
     }
     scrollerEl.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       scrollerEl.removeEventListener('scroll', onScroll)
       window.clearTimeout(idle)
+      endReveal()
     }
-  }, [scrollerEl, floatHost])
+  }, [scrollerEl, floatHost, endReveal])
 
   // A pane that docks lands at its tiling position, which the grid may have
-  // scrolled past. When it is the focused pane the grid jumps there before the
-  // tile's own transition starts, so the pane glides into view; any other dock
-  // leaves the scroll where it is.
+  // scrolled past. When it is the focused pane the grid scrolls there, so the
+  // pane comes into view; any other dock leaves the scroll where it is.
   useLayoutEffect(() => {
     const previous = floatingIdsRef.current
     const current = new Set<number>()
@@ -682,20 +727,28 @@ const SessionTiling = memo(function SessionTiling({
     for (const id of previous) {
       if (current.has(id) || id !== focusedPaneId) continue
       const pos = layout.get(id)
-      if (!pos) continue
+      const tile = floatHost.querySelector<HTMLElement>(`[data-pane-tile-id="${id}"]`)
+      if (!pos || !tile) continue
       const width = scrollerEl.clientWidth
       const left = (pos.left / 100) * width
       const right = ((pos.left + pos.width) / 100) * width
+      const max = Math.max(0, scrollerEl.scrollWidth - width)
       let next = scrollerEl.scrollLeft
       if (left < next) next = left
       else if (right > next + width) next = right - width
+      next = Math.min(max, Math.max(0, next))
       if (next === scrollerEl.scrollLeft) continue
-      scrollerEl.scrollLeft = next
-      // Read back: the scroller clamps the position to its own range.
-      revealScrollRef.current = scrollerEl.scrollLeft
-      floatHost.style.setProperty('--grid-scroll-x', `${scrollerEl.scrollLeft}px`)
+      // A docked tile's `left` subtracts the grid's scroll, so the tile is
+      // pinned to the position the grid is heading for: the grid scrolls
+      // smoothly underneath while the tile glides to where its slot will be,
+      // instead of chasing the scroll frame by frame.
+      endReveal()
+      tile.setAttribute('data-docking', '')
+      tile.style.setProperty('--grid-scroll-x', `${next}px`)
+      revealRef.current = { el: tile, timer: window.setTimeout(endReveal, 500) }
+      scrollerEl.scrollTo({ left: next, behavior: layoutAnimations ? 'smooth' : 'instant' })
     }
-  }, [allPanes, focusedPaneId, layout, scrollerEl, floatHost])
+  }, [allPanes, focusedPaneId, layout, scrollerEl, floatHost, layoutAnimations, endReveal])
 
   return (
     <div
