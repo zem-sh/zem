@@ -213,7 +213,7 @@ export const PaneItem = memo(function PaneItem({
             // Floating-desktop windows stay fully opaque when unfocused; the
             // tiling grid still dims inactive panes.
             opacity: flush || isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
-            borderWidth: pane.kind.endsWith(':notes') ? '0px' : theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
+            borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
             borderStyle: 'solid',
             // Pane borders are their own setting; unset falls back to the
             // theme's shared border color.

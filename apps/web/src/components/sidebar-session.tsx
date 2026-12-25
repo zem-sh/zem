@@ -430,7 +430,6 @@ function SessionItem({
   session,
   origIdx,
   isFocused,
-  forcedOpen,
   focusedPaneId,
   onSelectSession,
   onFocusPane,
@@ -441,8 +440,6 @@ function SessionItem({
   session: TreeSession
   origIdx: number
   isFocused: boolean
-  /** The session holds the active pane, so it stays expanded. */
-  forcedOpen: boolean
   focusedPaneId: number | null
   onSelectSession: (i: number) => void
   onFocusPane: (paneId: number) => void
@@ -461,10 +458,13 @@ function SessionItem({
   })
   const resizeStart = useRef<{ y: number; height: number; pointerId: number } | null>(null)
   const paneListRef = useRef<HTMLDivElement>(null)
-  // The session containing the active pane is always expanded, so the sidebar
-  // never hides where the user is currently working. Collapsing it is ignored
-  // while it stays active.
-  const open = forcedOpen || collapseOpen
+  // Expanding a session when it becomes active keeps the working session
+  // visible, but losing focus must never collapse it: a session the user has
+  // open stays open until they close it themselves.
+  useEffect(() => {
+    if (isFocused) setCollapseOpen(true)
+  }, [isFocused])
+  const open = collapseOpen
 
   useEffect(() => {
     localStorage.setItem(`zem:sidebar-session-open:${session.id}`, collapseOpen ? '1' : '0')
@@ -596,6 +596,7 @@ function SessionItem({
           }
           open={open}
           onOpenChange={setCollapseOpen}
+          disableHeaderToggle
         >
           {(() => {
             const focusedTab = session.tabs.find(t => t.id === session.focusedTabId) ?? session.tabs[0]
@@ -716,17 +717,6 @@ export function SessionsBody({
       .filter(Boolean) as typeof sessions
     : sessions
 
-  // The session that owns the active pane stays expanded in the sidebar.
-  const activeSessionId = useMemo(() => {
-    if (focusedPaneId != null) {
-      const holder = tilingSessions.find(p =>
-        p.tabs.some(t => t.panes.some(pane => pane.id === focusedPaneId))
-      )
-      if (holder) return holder.id
-    }
-    return tilingSessions[focusedWs]?.id ?? null
-  }, [tilingSessions, focusedPaneId, focusedWs])
-
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail
@@ -818,7 +808,6 @@ export function SessionsBody({
                       session={{ ...treeSession, focusedTabId }}
                       origIdx={origIdx}
                       isFocused={origIdx === focusedWs}
-                      forcedOpen={treeSession.id === activeSessionId}
                       focusedPaneId={focusedPaneId}
                       onSelectSession={(i) => {
                         selectSession(i)

@@ -1,9 +1,10 @@
 import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type KeyChord, type KeySeq } from '@zem-sh/keybinding'
 import { paneRegistry } from '@zem-sh/pane'
 import type { PaneBinding } from '@zem-sh/pane'
-import { useLayoutStore, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
+import { useLayoutStore, applyLayoutSnapshot, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
 import { getActiveTab, getActiveLayoutType } from '@/store/layout-helpers'
 import { deletePane, deletePanes, deleteSession, createSession, createTab, deleteTab, movePaneToTab, runLayoutOp } from '@/lib/queries'
+import { layoutApi } from '@/lib/api'
 import { useSettingsStore } from '@/store/settings-store'
 import { useCommandPaletteStore } from '@/store/command-palette-store'
 import { useConnectionStore } from '@/store/connection-store'
@@ -122,6 +123,64 @@ function scrollFocusedColumnIntoView() {
     if (performance.now() - t0 < 300) requestAnimationFrame(step)
   }
   requestAnimationFrame(step)
+}
+
+/**
+ * Make the columns currently visible in the tiling viewport split the view
+ * evenly: each visible column (any part of it intersecting the viewport, even
+ * a sliver) becomes 1 / count of the viewport wide, so the visible set tiles
+ * the viewport exactly. Offscreen columns are left untouched, and the grid
+ * scrolls to the first visible column so the balanced set fills the view.
+ */
+function balanceVisibleColumns() {
+  const s = useLayoutStore.getState()
+  const w = s.sessions[s.focusedWs]
+  const tab = w ? getActiveTab(w) : undefined
+  if (!tab || (tab.layoutType ?? 'tiling') !== 'tiling') return
+  const columns = tab.columns
+  if (columns.length === 0) return
+  const scroller = document.querySelector<HTMLElement>(
+    `[data-tab-id="${tab.id}"] [data-tiling-scroll-container]`,
+  )
+  let targets = columns
+  let firstVisibleStart = 0
+  if (scroller && scroller.clientWidth > 0) {
+    const width = scroller.clientWidth
+    const viewStart = scroller.scrollLeft
+    const viewEnd = viewStart + width
+    let x = 0
+    const visible = []
+    for (const col of columns) {
+      const colStart = x * width
+      const colEnd = (x + col.width) * width
+      if (colEnd > viewStart + 0.5 && colStart < viewEnd - 0.5) {
+        if (visible.length === 0) firstVisibleStart = x
+        visible.push(col)
+      }
+      x += col.width
+    }
+    if (visible.length > 0) targets = visible
+  }
+  const balanced = 1 / targets.length
+  if (targets.every(col => Math.abs(col.width - balanced) < 0.001)) return
+  // The server has no batch width command, so resize each visible column with
+  // the existing per-column command. The server serializes them under the
+  // tab's layout lock, so snapshots move monotonically toward the balanced
+  // state; apply the final layout once every call has settled.
+  void Promise.all(targets.map(col => layoutApi.resizeColumn(tab.id, col.id, balanced)))
+    .then(() => layoutApi.get(tab.id))
+    .then(snapshot => {
+      applyLayoutSnapshot(snapshot)
+      requestAnimationFrame(() => {
+        const current = document.querySelector<HTMLElement>(
+          `[data-tab-id="${tab.id}"] [data-tiling-scroll-container]`,
+        )
+        if (current && current.clientWidth > 0) {
+          current.scrollLeft = firstVisibleStart * current.clientWidth
+        }
+      })
+    })
+    .catch(err => console.error('[layout] balance visible columns failed:', err))
 }
 
 // ─── Binding definitions ──────────────────────────────────────────────────────
@@ -643,6 +702,14 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       },
     },
     {
+      id: 'layout:balance-visible-columns',
+      scope: 'app',
+      keys: L('w'),
+      description: 'Split the view evenly across visible columns',
+      group: 'Layout',
+      action: () => balanceVisibleColumns(),
+    },
+    {
       id: 'layout:cascade',
       scope: 'app',
       keys: L('e'),
@@ -728,6 +795,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     'layout:float-pane',
     'layout:cycle-width-presets',
     'layout:equalize',
+    'layout:balance-visible-columns',
   ])
 
   const floatingBindings = new Set([

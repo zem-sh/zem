@@ -69,6 +69,9 @@ export interface AccordionProps {
   className?: string
   triggerClassName?: string
   contentClassName?: string
+  /** Keep the header inert; only explicit controls (e.g. a chevron button)
+   *  change the open state. Used where the header itself is a selection row. */
+  disableHeaderToggle?: boolean
 }
 
 export function Accordion({
@@ -79,6 +82,7 @@ export function Accordion({
   className,
   triggerClassName,
   contentClassName,
+  disableHeaderToggle = false,
 }: AccordionProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
@@ -92,10 +96,12 @@ export function Accordion({
         tabIndex={0}
         aria-expanded={open}
         onClick={(e) => {
+          if (disableHeaderToggle) return
           if ((e.target as HTMLElement).closest('button, [data-slot="popover-trigger"]')) return
           setOpen(!open)
         }}
         onKeyDown={(e) => {
+          if (disableHeaderToggle) return
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault()
             setOpen(!open)
