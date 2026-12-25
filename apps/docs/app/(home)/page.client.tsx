@@ -13,10 +13,10 @@ export function Hero({ install }: { install?: ReactNode }) {
     <div className="relative isolate mx-auto w-full max-w-[1400px] overflow-hidden bg-origin-border px-4 md:rounded-2xl md:px-8">
       <div className="flex flex-col">
         <p className="mt-6 text-xs font-medium text-fd-muted-foreground">
-          headless workspace manager
+          headless remote dev environment
         </p>
         <h1 className="mt-4 text-3xl leading-tighter font-medium xl:text-5xl">
-          Customize your workspace
+          Your remote dev environment
           <br />
           Connect to it <span className="text-brand">everywhere</span>.
         </h1>
@@ -31,7 +31,7 @@ export function Hero({ install }: { install?: ReactNode }) {
       <div className="mt-6 overflow-hidden rounded-xl border-2">
         <Image
           src={HeroImage}
-          alt="The Zem workspace — terminal, explorer and version control panes tiled side by side"
+          alt="The Zem remote dev environment — terminal, explorer and version control panes tiled side by side"
           priority
           sizes="(max-width: 1400px) 100vw, 1400px"
           className="h-auto w-full"

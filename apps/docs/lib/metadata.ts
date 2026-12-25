@@ -2,15 +2,15 @@ import type { Metadata } from 'next/types';
 import { Page } from './source';
 
 export const SITE_NAME = 'Zem';
-export const DEFAULT_TITLE = 'Zem — Headless Remote Workspace Server';
+export const DEFAULT_TITLE = 'Zem — Headless Remote Dev Environment';
 export const DEFAULT_DESCRIPTION =
-  'Zem is a headless remote workspace server for developers — terminal, file explorer, version control, notes and tasks in one Rust binary with web, desktop and CLI clients.';
+  'Zem is a headless remote dev environment for developers — terminal, file explorer, version control, notes and tasks in one Rust binary with web, desktop and CLI clients.';
 
 export const DEFAULT_OG_IMAGE = {
   url: '/banner.png',
   width: 1200,
   height: 630,
-  alt: 'Zem — Customize your workspace. Connect to it everywhere.',
+  alt: 'Zem — Your remote dev environment. Connect to it everywhere.',
   type: 'image/png',
 } as const;
 
@@ -18,7 +18,7 @@ export const DEFAULT_TWITTER_IMAGE = {
   url: '/twitter-banner.png',
   width: 1200,
   height: 600,
-  alt: 'Zem — Headless remote workspace server for developers',
+  alt: 'Zem — Headless remote dev environment for developers',
 } as const;
 
 const rawSiteUrl =

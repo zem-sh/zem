@@ -302,9 +302,9 @@ export function OnboardingDialog({ open, onDone }: { open: boolean; onDone: () =
               {step === 0 && (
                 <div className="flex flex-col items-center py-6 text-center">
                   <img src="/icon-192.png" alt="ZeM app icon" width={80} height={80} className="size-20 object-contain" />
-                  <h2 className="mt-5 text-2xl font-semibold tracking-tight">Zem, Your Workspace</h2>
+                  <h2 className="mt-5 text-2xl font-semibold tracking-tight">Zem, Your Remote Dev Environment</h2>
                   <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                    Zem is your workspace: servers, shortcuts, appearance, notifications and the core extension.
+                    Zem is your remote dev environment: servers, shortcuts, appearance, notifications and the core extension.
                   </p>
                 </div>
               )}

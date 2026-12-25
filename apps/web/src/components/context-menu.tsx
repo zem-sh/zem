@@ -161,7 +161,7 @@ export function ContextMenu() {
     <div
       ref={ref}
       data-slot="context-menu-content"
-      className="fixed z-9999 min-w-72 bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100"
+      className="fixed z-9999 min-w-72 select-none bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100"
       style={{ left: x, top: y }}
       onContextMenu={(e) => { e.preventDefault(); close() }}
     >

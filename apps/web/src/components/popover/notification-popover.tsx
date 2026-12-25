@@ -7,7 +7,7 @@ import { timeAgo, type Notification } from '@/lib/api'
 import { resolvePaneIcon } from '@/lib/pane-icons'
 import { getCurrentUserUuid } from '@/lib/api-client'
 import { useLayoutStore } from '@/store/layout-store'
-import { Button, Icon, Popover, PopoverArrow, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@zem-sh/ui'
+import { Button, Icon, Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@zem-sh/ui'
 import { LoadingIndicator } from '@/components/loading-indicator'
 
 const levelIcon: Record<string, string> = {
@@ -137,7 +137,6 @@ export function NotificationPopover() {
         sideOffset={10}
         className="w-86 h-80 p-0 gap-0"
       >
-        <PopoverArrow />
         <PopoverHeader>
           <PopoverTitle>Notifications</PopoverTitle>
           <button

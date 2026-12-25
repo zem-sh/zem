@@ -1,7 +1,7 @@
 {
   "name": "Zem",
   "short_name": "Zem",
-  "description": "A headless terminal workspace with pane extensions.",
+  "description": "A headless remote dev environment with pane extensions.",
   "id": "/",
   "start_url": "/",
   "scope": "/",

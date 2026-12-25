@@ -31,7 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
   Popover,
-  PopoverArrow,
   PopoverContent,
   PopoverFooter,
   PopoverHeader,
@@ -211,7 +210,6 @@ export function CollectionsPanel({ addons }: CollectionsPanelProps) {
             <Icon icon={PlusIcon} size="md" /> Add Collection
           </PopoverTrigger>
           <PopoverContent align="start" className="w-72 p-0 gap-0">
-            <PopoverArrow />
             <PopoverHeader>
               <PopoverTitle>New Collection</PopoverTitle>
             </PopoverHeader>

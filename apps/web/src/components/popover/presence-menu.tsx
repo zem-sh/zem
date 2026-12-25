@@ -14,7 +14,6 @@ import { cn } from '@/lib/utils'
 import {
   Icon,
   Popover,
-  PopoverArrow,
   PopoverContent,
   PopoverHeader,
   PopoverTitle,
@@ -81,13 +80,6 @@ export function ServersMenu({ open, onOpenChange, trigger, side = 'top', align =
           }
         />
         <PopoverContent side={side} align={align} sideOffset={10} className="flex h-60 w-72 flex-col gap-0 p-0">
-          <PopoverArrow
-            className={
-              side === 'right'
-                ? 'top-auto -left-2 border-y-0 border-r border-b'
-                : 'top-auto -bottom-2 border-t-0 border-r border-b'
-            }
-          />
           <PopoverHeader>
             <PopoverTitle>Servers</PopoverTitle>
           </PopoverHeader>

@@ -446,7 +446,7 @@ const ITEMS: DialogSearchItem[] = [
     id: 'settings-about',
     tab: 'about',
     title: 'About Zem',
-    description: 'Version 0.1.0 · Your workspace, pane by pane.',
+    description: 'Version 0.1.0 · Your remote dev environment, pane by pane.',
     keywords: ['about', 'version', 'zem', 'app'],
     targetId: 'settings-about',
   },

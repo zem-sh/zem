@@ -4,7 +4,7 @@ import { CheckIcon, MoreHorizontalIcon, PlusIcon } from '@hugeicons/core-free-ic
 import { type AdminUser } from '@/lib/api'
 import { DialogSection } from '../shared'
 import { LoadingIndicator } from '@/components/loading-indicator'
-import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldLabel, Icon, Input, Popover, PopoverArrow, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@zem-sh/ui'
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Field, FieldLabel, Icon, Input, Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@zem-sh/ui'
 
 function roleLabel(role: string): string {
   switch (role) {
@@ -60,7 +60,6 @@ export function UsersPanel({ users, currentUserUuid, onAdd, onRemove }: UsersPan
             <Icon icon={PlusIcon} size="md" /> Add User
           </PopoverTrigger>
           <PopoverContent align="start" sideOffset={6} className="w-72 p-2">
-            <PopoverArrow />
             <form
               onSubmit={(e) => {
                 e.preventDefault()

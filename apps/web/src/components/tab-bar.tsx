@@ -241,7 +241,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
     <div
       onContextMenu={showBarContextMenu}
       className={cn(
-        'flex items-center gap-1 pr-2.5 pt-2.5',
+        'flex select-none items-center gap-1 pr-2.5 pt-2.5',
         // Reserve the native macOS traffic light area horizontally so the
         // sidebar button and tabs stay together on one row below it.
         isMobile

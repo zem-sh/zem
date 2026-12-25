@@ -520,12 +520,13 @@ function SessionItem({
         }
         onContextMenu={e => onSessionContextMenu(e, origIdx)}
         onClick={e => {
-          // Only the row's background/header area focuses the session: clicks
-          // on panes focus the pane (which focuses its session), and clicks on
+          // The header only collapses/expands the session; the body focuses
+          // it. Panes focus their own pane (which focuses the session), and
           // buttons (icon picker, chevron, menus) act on their own control.
           const target = e.target as HTMLElement
+          if (target.closest('.t-acc-head')) return
           if (target.closest('[data-pane-id]')) return
-          if (target.closest('button, [data-slot="popover-trigger"]')) return
+          if (target.closest('button, [data-slot="popover-trigger"], [role="separator"]')) return
           onSelectSession(origIdx)
         }}
       >
@@ -554,10 +555,6 @@ function SessionItem({
                   data-flash
                   data-flash-action="click"
                   data-flash-label={session.name}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelectSession(origIdx)
-                  }}
                 >{session.name}</span>
                 <button
                   onClick={(e) => {
@@ -597,7 +594,6 @@ function SessionItem({
           }
           open={open}
           onOpenChange={setCollapseOpen}
-          disableHeaderToggle
         >
           {(() => {
             const focusedTab = session.tabs.find(t => t.id === session.focusedTabId) ?? session.tabs[0]

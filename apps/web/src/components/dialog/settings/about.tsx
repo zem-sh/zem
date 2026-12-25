@@ -23,7 +23,7 @@ export function AboutSettings() {
         <h2 className="mt-5 text-2xl font-semibold tracking-tight">ZeM</h2>
         <p className="mt-1 text-xs text-muted-foreground">Version 0.1.0</p>
         <p className="mt-4 text-sm text-muted-foreground">
-          Your workspace, pane by pane.
+          Your remote dev environment, pane by pane.
         </p>
         <div className="mt-6 flex items-center gap-5 text-xs">
           <a

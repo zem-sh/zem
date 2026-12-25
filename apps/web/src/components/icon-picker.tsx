@@ -139,7 +139,12 @@ export function IconPicker({ value, onSelect, children, align = 'center', side =
 
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setSearch('') }}>
-      <PopoverTrigger render={<button />}>
+      <PopoverTrigger
+        render={<button />}
+        // Opening the picker is not a row/header action: keep the click from
+        // bubbling to a pane item's focus handler or a pane header's focus.
+        onClick={(e) => e.stopPropagation()}
+      >
         {children}
       </PopoverTrigger>
       <PopoverContent

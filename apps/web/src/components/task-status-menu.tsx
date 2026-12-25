@@ -14,7 +14,6 @@ import {
   DialogDescription,
   DialogTitle,
   Popover,
-  PopoverArrow,
   PopoverContent,
   PopoverHeader,
   PopoverTitle,
@@ -152,7 +151,6 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
           <span>Tasks</span>
         </PopoverTrigger>
         <PopoverContent side="top" align="center" sideOffset={10} className="flex h-64 w-80 flex-col gap-0 p-0">
-          <PopoverArrow className="top-auto -bottom-2 border-t-0 border-r border-b" />
           <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-0">
             <PopoverHeader>
               <div className="min-w-0">

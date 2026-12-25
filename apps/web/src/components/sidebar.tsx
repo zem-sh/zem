@@ -250,7 +250,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
           className={cn(
-            "relative flex size-full flex-col group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-border",
+            "relative flex size-full flex-col select-none group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-border",
             "backdrop-blur-xl"
           )}
         >
@@ -391,7 +391,7 @@ function FloatingSidebar({
             ...props.style,
           }}
         >
-          <div data-sidebar="sidebar" data-slot="sidebar-inner" className="relative flex size-full flex-col">
+          <div data-sidebar="sidebar" data-slot="sidebar-inner" className="relative flex size-full flex-col select-none">
             {children}
           </div>
         </div>
