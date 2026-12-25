@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
+import { useShallow } from 'zustand/react/shallow'
 import { useLayoutStore, getActiveTab, getActivePanes, cycleFocusedPane, type Tab } from '@/store/layout-store'
 import { layoutApi, tabApi } from '@/lib/api'
 import { applyLayoutSnapshot } from '@/store/layout-store'
@@ -57,9 +58,13 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
 
   // Pane-cycle navigation (< >): mirror of Cmd+scroll. Track the focused
   // session's panes to disable the buttons at the ends.
-  const session = useLayoutStore(s => s.sessions[s.focusedWs])
   const focusedPaneId = useLayoutStore(s => s.focusedPaneId)
-  const paneIds = session ? getActivePanes(session).filter(p => !isMinimized(p)).map(p => p.id) : []
+  // Compare by value: a new session object from an unrelated layout write must
+  // not re-render the tab bar.
+  const paneIds = useLayoutStore(useShallow(s => {
+    const session = s.sessions[s.focusedWs]
+    return session ? getActivePanes(session).filter(p => !isMinimized(p)).map(p => p.id) : []
+  }))
   const curPaneIdx = paneIds.indexOf(focusedPaneId ?? -1)
   const canPrevPane = canEdit && curPaneIdx > 0
   const canNextPane = canEdit && curPaneIdx >= 0 && curPaneIdx < paneIds.length - 1
@@ -69,7 +74,10 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   const setPaneState = useLayoutStore(s => s.setPaneState)
   const focusPaneById = useLayoutStore(s => s.focusPaneById)
   useRegisteredPanes()
-  const minimizedPanes = session ? (getActiveTab(session)?.panes ?? []).filter(isMinimized) : []
+  const minimizedPanes = useLayoutStore(useShallow(s => {
+    const tab = s.sessions[s.focusedWs] ? getActiveTab(s.sessions[s.focusedWs]!) : undefined
+    return tab ? tab.panes.filter(isMinimized) : []
+  }))
 
   const restorePane = (paneId: number) => {
     if (!canEdit) return
@@ -458,7 +466,21 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   )
 }
 
-export function TabBar({ sessionId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
+// The tab bar renders names/icons and layout type per tab; pane geometry and
+// focus changes rebuild the session's tab array without changing any of that,
+// so compare the rendered fields instead of the array identity.
+function sameTabHeaders(a: Tab[], b: Tab[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!
+    const y = b[i]!
+    if (x.id !== y.id || x.name !== y.name || x.layoutType !== y.layoutType) return false
+  }
+  return true
+}
+
+export const TabBar = memo(function TabBar({ sessionId, tabs, focusedTabId, mode, hovered, onHoverChange }: TabBarProps) {
   const { isMobile } = useSidebar()
 
   // Floating (hover-revealed) bars are a pointer-only affordance; phones and
@@ -491,4 +513,10 @@ export function TabBar({ sessionId, tabs, focusedTabId, mode, hovered, onHoverCh
       </div>
     </div>
   )
-}
+}, (a, b) => (
+  a.sessionId === b.sessionId &&
+  a.focusedTabId === b.focusedTabId &&
+  a.mode === b.mode &&
+  a.hovered === b.hovered &&
+  sameTabHeaders(a.tabs, b.tabs)
+))

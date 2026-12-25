@@ -39,6 +39,9 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         className={cn(
           menuRowClass,
           menuRowHoverClass,
+          // Menu rows are clickable: show the pointer, not the arrow cursor
+          // (menuRowClass inherits `cursor-default` from the dropdown spec).
+          "cursor-pointer",
           hasChevronMenu && "pr-9",
           item.danger && "text-destructive hover:text-destructive",
           item.disabled && "pointer-events-none opacity-50",
@@ -75,7 +78,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         <button
           type="button"
           aria-label={`${item.label} variants`}
-          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground"
+          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground"
           onMouseEnter={() => setSubmenuOpen(true)}
           onClick={(e) => {
             e.stopPropagation()

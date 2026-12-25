@@ -44,8 +44,10 @@ function StatusBarContent({ className }: {
   useEffect(() => {
     return engine.subscribeActiveScopes((scopes) => setZemxActive(scopes.includes('zemx')))
   }, [engine])
-  const sessions = useLayoutStore(s => s.sessions)
-  const focusedWs = useLayoutStore(s => s.focusedWs)
+  // Only the two fields the bar shows: layout churn (pane/column geometry) the
+  // bar does not care about.
+  const sessionId = useLayoutStore(s => s.sessions[s.focusedWs]?.id ?? null)
+  const activeEnvironmentId = useLayoutStore(s => s.sessions[s.focusedWs]?.activeEnvironmentId ?? null)
   const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
@@ -54,17 +56,15 @@ function StatusBarContent({ className }: {
   // through the tab's panes, and the grid scrolls the focused pane into view.
   const swipe = useHorizontalSwipe(cycleFocusedPane)
 
-  const currentSession = sessions[focusedWs]
-  const sessionId = currentSession?.id
 
   // Environments come from a query the `environment_*` events invalidate, so a
   // newly created one appears without a reload.
-  const { data: environments = [] } = useEnvironments(sessionId)
+  const { data: environments = [] } = useEnvironments(sessionId ?? undefined)
   // The server resolves a session's variables from its active environment and
   // falls back to `development` when that is unset or no longer exists, so the
   // label names the environment the values actually come from.
   const activeEnv =
-    environments.find(e => e.id === currentSession?.activeEnvironmentId)?.name
+    environments.find(e => e.id === activeEnvironmentId)?.name
     ?? 'development'
 
   useEffect(() => {
@@ -189,7 +189,7 @@ function StatusBarContent({ className }: {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {sessionId !== undefined && <TaskStatusMenu key={sessionId} sessionId={sessionId} />}
+          {sessionId != null && <TaskStatusMenu key={sessionId} sessionId={sessionId} />}
         </div>
         {isMobile && (
           <div className="flex shrink-0 items-center gap-1">

@@ -35,9 +35,10 @@ import {
   findTabForPane,
 } from './layout-helpers'
 import { layoutApi, sessionApi, tabApi } from '@/lib/api'
-import type { FloatRect, LayoutSnapshot } from '@/lib/api'
+import type { LayoutSnapshot } from '@/lib/api'
 import { viewFromSnapshot } from '@/lib/layout-document'
 import { isMinimized } from '@/types/tiling'
+import { useTilingPreviewStore } from './tiling-preview-store'
 
 // ─── Snapshot application ────────────────────────────────────────────────────
 //
@@ -112,17 +113,6 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     const prevPanes = new Map(prevTab.panes.map(p => [p.id, p]))
     const nextPanes = panes.map(p => {
       const prev = prevPanes.get(p.id)
-      // A pane being dragged previews its rectangle locally. The raise on grab
-      // (and any other client's change) answers with the rectangle the server
-      // last saw, which would snap the pane back under the pointer — keep the
-      // previewed geometry and take only the server's stacking order.
-      if (prev && p.id === s.floatDragPaneId && prev.layoutState?.float) {
-        const local = prev.layoutState.float
-        return {
-          ...p,
-          layoutState: { ...p.layoutState, float: { ...local, z: p.layoutState?.float?.z ?? local.z } },
-        }
-      }
       return prev && samePane(prev, p) ? prev : p
     })
 
@@ -275,20 +265,11 @@ interface LayoutState {
 
   // ── Pane state (minimize / floating)
   setPaneState: (paneId: number, patch: { minimized?: boolean; floating?: boolean; rect?: { x: number; y: number; w: number; h: number } }) => Promise<void>
-  /** Local-only preview while a floating pane is dragged or resized. */
-  applyFloatRect: (paneId: number, rect: FloatRect) => void
-  /** The pane whose float rect is being previewed. Snapshots that arrive while
-   *  it is dragged keep the previewed geometry instead of snapping it back. */
-  floatDragPaneId: number | null
-  beginFloatDrag: (paneId: number) => void
-  endFloatDrag: () => void
   raisePane: (paneId: number) => void
 
   // ── Resize actions
   setPaneResizeDrag: (drag: PaneResizeDrag | null) => void
   setColumnResizeDrag: (drag: ColumnResizeDrag | null) => void
-  applyPaneResize: (wsIdx: number, paneId: number, newHeight: number, neighborId: number, neighborHeight: number) => void
-  applyColumnResize: (wsIdx: number, columnId: number, newWidth: number) => void
   commitResize: () => void
   setColumnWidth: (wsIdx: number, columnId: number, newWidth: number) => void
   adjustPaneHeight: (wsIdx: number, paneId: number, delta: number) => void
@@ -336,7 +317,6 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     resizingPaneIds: new Set(),
     overviewOpen: false,
     overviewSelection: null,
-    floatDragPaneId: null,
 
     // ── Session ─────────────────────────────────────────────────────────────
 
@@ -466,26 +446,6 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         })
     },
 
-    applyFloatRect: (paneId, rect) =>
-      set(s => {
-        for (let wi = 0; wi < s.sessions.length; wi++) {
-          const session = s.sessions[wi]
-          const tab = session ? findTabForPane(session, paneId) : undefined
-          if (!tab) continue
-          const panes = tab.panes.map(p =>
-            p.id === paneId
-              ? { ...p, layoutState: { ...p.layoutState, float: { ...rect, z: p.layoutState?.float?.z ?? rect.z } } }
-              : p,
-          )
-          return {
-            sessions: s.sessions.map((w, i) =>
-              i !== wi ? w : { ...w, tabs: w.tabs.map(t => (t.id === tab.id ? { ...t, panes } : t)) },
-            ),
-          }
-        }
-        return s
-      }),
-
     raisePane: (paneId) => {
       const located = findPaneTab(paneId)
       if (!located) return
@@ -517,10 +477,6 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       layoutApi.raisePane(located.tab.id, paneId).then(applyLayoutSnapshot).catch(() => {})
     },
 
-    beginFloatDrag: (paneId) => set({ floatDragPaneId: paneId }),
-
-    endFloatDrag: () => set({ floatDragPaneId: null }),
-
     // ── Resize ──────────────────────────────────────────────────────────────
 
     setPaneResizeDrag: (drag) => {
@@ -541,37 +497,60 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     },
     setColumnResizeDrag: (drag) => set({ columnResizeDrag: drag }),
 
-    /** Live preview — local only. The authoritative commit happens in `commitResize`.
-     *  Both sides of the handle land in a single write, so one animation frame
-     *  costs one tree clone instead of two. */
-    applyPaneResize: (wsIdx, paneId, newHeight, neighborId, neighborHeight) => {
-      set(s => {
-        const w = s.sessions[wsIdx]
-        if (!w) return s
-        const tab = getActiveTab(w)
-        if (!tab) return s
-        const pi = tab.panes.findIndex(p => p.id === paneId)
-        const ni = tab.panes.findIndex(p => p.id === neighborId)
-        if (pi === -1 || ni === -1) return s
-        const a = Math.max(0.1, newHeight)
-        const b = Math.max(0.1, neighborHeight)
-        const pane = tab.panes[pi]!
-        const neighbor = tab.panes[ni]!
-        if (pane.height === a && neighbor.height === b) return s
-        const panes = [...tab.panes]
-        panes[pi] = { ...pane, height: a }
-        panes[ni] = { ...neighbor, height: b }
-        const newTab = { ...tab, panes }
-        return {
-          sessions: s.sessions.map((ws, wi) =>
-            wi !== wsIdx ? ws : { ...ws, tabs: ws.tabs.map(t => (t.id === tab.id ? newTab : t)) },
-          ),
+    /**
+     * Commit a finished resize. The live geometry only ever lived in the
+     * preview store, so the values sent here are read from it; the layout store
+     * itself is not touched until the server snapshot lands.
+     */
+    commitResize: () => {
+      const { paneResizeDrag, columnResizeDrag } = get()
+      const preview = useTilingPreviewStore.getState()
+      const s = get()
+
+      if (paneResizeDrag) {
+        const { wsIdx, paneId } = paneResizeDrag
+        const session = s.sessions[wsIdx]
+        const tab = session ? getActiveTab(session) : undefined
+        const pane = tab?.panes.find(p => p.id === paneId)
+        if (tab && pane) {
+          const height = preview.paneHeights?.paneId === pane.id ? preview.paneHeights.height : pane.height
+          layoutApi.resizePane(tab.id, paneId, height)
+            .then(snap => {
+              applyLayoutSnapshot(snap)
+              useTilingPreviewStore.getState().settlePaneHeights(paneId)
+            })
+            .catch(err => {
+              console.error('[layout] resize pane failed:', err)
+              refreshTabLayout(tab.id)
+              useTilingPreviewStore.getState().settlePaneHeights(paneId)
+            })
         }
-      })
+      } else if (columnResizeDrag) {
+        const { wsIdx, columnId } = columnResizeDrag
+        const session = s.sessions[wsIdx]
+        const tab = session ? getActiveTab(session) : undefined
+        const col = tab?.columns.find(c => c.id === columnId)
+        if (tab && col) {
+          const width = preview.columnWidth?.columnId === col.id ? preview.columnWidth.width : col.width
+          layoutApi.resizeColumn(tab.id, columnId, width)
+            .then(snap => {
+              applyLayoutSnapshot(snap)
+              useTilingPreviewStore.getState().settleColumnWidth(columnId)
+            })
+            .catch(err => {
+              console.error('[layout] resize column failed:', err)
+              refreshTabLayout(tab.id)
+              useTilingPreviewStore.getState().settleColumnWidth(columnId)
+            })
+        }
+      }
+
+      set({ resizingPaneIds: new Set(), paneResizeDrag: null, columnResizeDrag: null })
     },
 
-    /** Live preview — local only. */
-    applyColumnResize: (wsIdx, columnId, newWidth) => {
+    setColumnWidth: (wsIdx, columnId, newWidth) => {
+      // Authoritative local update (keyboard resize / width presets): the store
+      // holds the new width straight away, the server catches up below.
       set(s => {
         const w = s.sessions[wsIdx]
         if (!w) return s
@@ -579,8 +558,6 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         if (!tab) return s
         const ci = tab.columns.findIndex(c => c.id === columnId)
         if (ci === -1) return s
-        // The server's own floor is 0.05; the user's minimum pane width sits
-        // above it and applies to every width change (drag, keys, presets).
         const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(1, newWidth))
         const col = tab.columns[ci]!
         if (col.width === width) return s
@@ -593,41 +570,6 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           ),
         }
       })
-    },
-
-    /** Commit a finished resize: one atomic server call replacing the old N per-pane PUTs. */
-    commitResize: () => {
-      const { paneResizeDrag, columnResizeDrag, resizingPaneIds } = get()
-      const s = get()
-
-      if (paneResizeDrag) {
-        const { wsIdx, paneId } = paneResizeDrag
-        const session = s.sessions[wsIdx]
-        const tab = session ? getActiveTab(session) : undefined
-        const pane = tab?.panes.find(p => p.id === paneId)
-        if (tab && pane) {
-          dispatchResizePane(wsIdx, paneId, pane.height)
-        }
-      } else if (columnResizeDrag) {
-        const { wsIdx, columnId } = columnResizeDrag
-        const session = s.sessions[wsIdx]
-        const tab = session ? getActiveTab(session) : undefined
-        const col = tab?.columns.find(c => c.id === columnId)
-        if (tab && col) {
-          layoutApi.resizeColumn(tab.id, columnId, col.width)
-            .then(applyLayoutSnapshot)
-            .catch(err => {
-              console.error('[layout] resize column failed:', err)
-              refreshTabLayout(tab.id)
-            })
-        }
-      }
-
-      set({ resizingPaneIds: new Set(), paneResizeDrag: null, columnResizeDrag: null })
-    },
-
-    setColumnWidth: (wsIdx, columnId, newWidth) => {
-      get().applyColumnResize(wsIdx, columnId, newWidth)
       const session = get().sessions[wsIdx]
       const tab = session ? getActiveTab(session) : undefined
       if (tab) {

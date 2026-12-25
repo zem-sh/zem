@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { useSensor, useSensors, PointerSensor } from '@dnd-kit/core'
 import { Accordion } from "./accordion"
 import { paneRegistry, useRegisteredPanes } from "@zem-sh/pane"
+import { useShallow } from 'zustand/react/shallow'
 import { useLayoutStore } from "@/store/layout-store"
 import type { TreeSession } from "@/lib/queries"
 import { cn } from '@/lib/utils'
@@ -683,7 +684,19 @@ export function SessionsBody({
   className?: string
 }) {
   const { tree: sessions } = useSessionsTree()
-  const { focusedWs, focusedPaneId, selectSession, focusPaneById, sessions: tilingSessions } = useLayoutStore()
+  // Narrow selection: drag/resize/preview writes must not re-render the
+  // sidebar's session list. Only the active tab id per session is read from
+  // the tiling tree; pane/column geometry is not.
+  const { focusedWs, focusedPaneId, selectSession, focusPaneById } = useLayoutStore(
+    useShallow(s => ({
+      focusedWs: s.focusedWs,
+      focusedPaneId: s.focusedPaneId,
+      selectSession: s.selectSession,
+      focusPaneById: s.focusPaneById,
+    })),
+  )
+  const tilingSessionIds = useLayoutStore(useShallow(s => s.sessions.map(w => w.id)))
+  const tilingFocusedTabIds = useLayoutStore(useShallow(s => s.sessions.map(w => w.focusedTabId ?? null)))
   const { isMobile, setOpen } = useSidebar()
 
   const [wsOrder, setWsOrder] = useState<number[]>([])
@@ -800,8 +813,8 @@ export function SessionsBody({
               <SortableContent>
                 {orderedSessions.map((treeSession: TreeSession) => {
                   const origIdx = sessions.findIndex((p: TreeSession) => p.id === treeSession.id)
-                  const tilingSession = tilingSessions.find(tw => tw.id === treeSession.id)
-                  const focusedTabId = tilingSession?.focusedTabId ?? treeSession.focusedTabId
+                  const tilingIdx = tilingSessionIds.indexOf(treeSession.id)
+                  const focusedTabId = (tilingIdx >= 0 ? tilingFocusedTabIds[tilingIdx] : null) ?? treeSession.focusedTabId
                   return (
                     <SessionItem
                       key={treeSession.id}

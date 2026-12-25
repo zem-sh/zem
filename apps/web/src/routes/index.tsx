@@ -8,15 +8,20 @@ import { StatusBar } from '@/components/status-bar'
 import { cn } from '@/lib/utils'
 import { useSidebar } from '@/components/sidebar'
 
+const EMPTY_TABS: never[] = []
+
 export function Index() {
-  const sessions = useLayoutStore(s => s.sessions)
-  const focusedWs = useLayoutStore(s => s.focusedWs)
+  // Select the fields the shell renders, not the whole layout tree: unrelated
+  // session/tab mutations must not re-render the frame around the grid.
+  const sessionId = useLayoutStore(s => s.sessions[s.focusedWs]?.id ?? null)
+  const focusedTabId = useLayoutStore(s => s.sessions[s.focusedWs]?.focusedTabId ?? null)
+  const tabs = useLayoutStore(s => s.sessions[s.focusedWs]?.tabs ?? EMPTY_TABS)
   const tabBarMode = useSettingsStore(s => s.tabBarMode)
   const statusBarMode = useSettingsStore(s => s.statusBarMode)
   const zen = useZenModeStore(s => s.zen)
   const { isMobile, sidebarSide } = useSidebar()
 
-  const session = sessions[focusedWs]
+  const hasSession = sessionId != null
   const [hoveredTabBar, setHoveredTabBar] = useState(false)
   const [hoveredStatusBar, setHoveredStatusBar] = useState(false)
 
@@ -30,11 +35,11 @@ export function Index() {
           sidebarSide === 'left' ? 'border-l pl-2.5' : 'border-r pl-2.5'
       )}
     >
-      {session && !zen && (
+      {hasSession && !zen && (
         <TabBar
-          sessionId={session.id}
-          tabs={session.tabs}
-          focusedTabId={session.focusedTabId}
+          sessionId={sessionId}
+          tabs={tabs}
+          focusedTabId={focusedTabId}
           mode={tabBarMode}
           hovered={hoveredTabBar}
           onHoverChange={setHoveredTabBar}
@@ -43,7 +48,7 @@ export function Index() {
       <div className="flex-1 min-h-0 pt-2.5">
         <LayoutHost />
       </div>
-      {session && !zen && (
+      {hasSession && !zen && (
         <StatusBar
           mode={statusBarMode}
           hovered={hoveredStatusBar}

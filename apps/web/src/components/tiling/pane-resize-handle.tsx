@@ -29,7 +29,7 @@ export function PaneResizeHandle({
         'z-20 shrink-0 cursor-row-resize touch-none',
         bar
           ? 'flex h-6 items-center justify-center'
-          : 'absolute bottom-0 left-2 right-4 h-2 rounded transition-colors hover:bg-white/5',
+          : 'absolute bottom-0 left-2 right-4 h-2 rounded',
       )}
       onPointerDown={e => {
         e.preventDefault()

@@ -1,7 +1,7 @@
 import { ScrollFade } from "./scroll-fade"
 import { PaneItem } from './sidebar-session'
+import { useShallow } from 'zustand/react/shallow'
 import { useLayoutStore } from '@/store/layout-store'
-import { findTabForPane } from '@/store/layout-helpers'
 import { useConnectionStore } from '@/store/connection-store'
 import { isMinimized } from '@/types/tiling'
 import { deletePane, type TreeSession } from '@/lib/queries'
@@ -29,19 +29,28 @@ export function CollectionBody({
   sessions: TreeSession[]
   isEmpty: boolean
 }) {
-  const { focusedPaneId, focusPaneById, sessions: layoutSessions, setPaneState } = useLayoutStore()
+  const { focusedPaneId, focusPaneById, setPaneState } = useLayoutStore(
+    useShallow(s => ({
+      focusedPaneId: s.focusedPaneId,
+      focusPaneById: s.focusPaneById,
+      setPaneState: s.setPaneState,
+    })),
+  )
+  // The list is built from the sessions tree; the layout store is what knows
+  // whether a pane is currently minimized — select just those ids.
+  const minimizedPaneIds = useLayoutStore(useShallow(s => {
+    const ids: number[] = []
+    for (const session of s.sessions) {
+      for (const tab of session.tabs) {
+        for (const pane of tab.panes) if (isMinimized(pane)) ids.push(pane.id)
+      }
+    }
+    return ids
+  }))
   const canEdit = useConnectionStore(s => s.canEdit)
   const { isMobile, setOpen } = useSidebar()
 
-  // The list is built from the sessions tree; the layout store is what knows
-  // whether a pane is currently minimized.
-  const isPaneMinimized = (paneId: number) => {
-    for (const session of layoutSessions) {
-      const pane = findTabForPane(session, paneId)?.panes.find((p) => p.id === paneId)
-      if (pane) return isMinimized(pane)
-    }
-    return false
-  }
+  const isPaneMinimized = (paneId: number) => minimizedPaneIds.includes(paneId)
 
   return (
     <div className="flex min-h-0 flex-1 py-2 px-0.5 flex-col text-sm">

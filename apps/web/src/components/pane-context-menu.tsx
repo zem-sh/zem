@@ -56,7 +56,6 @@ export function showPaneContextMenu(
     }
   })
 
-  const newPaneChildren = paneEntries('tile', false)
   const splitDownChildren = paneEntries('split-down', true)
   const newPaneRightChildren = paneEntries('right', true)
 
@@ -109,11 +108,20 @@ export function showPaneContextMenu(
         if (name) savePreset('pane', pane.id, name).catch(() => {})
       },
     },
-    { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     ...(tiling
       ? [
           { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
           { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+          {
+            type: 'item' as const,
+            label: 'Move',
+            children: [
+              { type: 'item' as const, label: 'Move Up', binding: 'layout:move-pane-up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
+              { type: 'item' as const, label: 'Move Down', binding: 'layout:move-pane-down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
+              { type: 'item' as const, label: 'Move Left', binding: 'layout:move-pane-left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
+              { type: 'item' as const, label: 'Move Right', binding: 'layout:move-pane-right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
+            ],
+          },
         ]
       : []),
     ...(otherTabs.length > 0
@@ -144,15 +152,6 @@ export function showPaneContextMenu(
       ]
     })(),
     { type: 'item' as const, label: 'Close Pane', binding: 'layout:close-pane', danger: true, onClick: () => deletePane(pane.id).catch(() => {}) },
-    ...(tiling
-      ? [
-          { type: 'separator' as const },
-          { type: 'item' as const, label: 'Move Up', binding: 'layout:move-pane-up', onClick: () => s.movePaneUp(wsIdx, pane.id) },
-          { type: 'item' as const, label: 'Move Down', binding: 'layout:move-pane-down', onClick: () => s.movePaneDown(wsIdx, pane.id) },
-          { type: 'item' as const, label: 'Move Left', binding: 'layout:move-pane-left', onClick: () => s.movePaneLeft(wsIdx, pane.id) },
-          { type: 'item' as const, label: 'Move Right', binding: 'layout:move-pane-right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
-        ]
-      : []),
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)

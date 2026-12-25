@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLayoutStore } from '@/store/layout-store'
 import type { FloatRect } from '@/lib/api'
+import { useTilingPreviewStore } from '@/store/tiling-preview-store'
 
 /** Height of the strip at the top of a floating pane that moves it. */
 const TITLE_BAR_HEIGHT = 36
@@ -85,61 +86,15 @@ function draggedRect(drag: FloatDrag, dx: number, dy: number): FloatRect {
  */
 export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = false) {
   const rootRef = useRef<HTMLDivElement>(null)
-  const dragRef = useRef<FloatDrag | null>(null)
-  const latestRef = useRef<FloatRect | null>(null)
+  const cleanupRef = useRef<(() => void) | null>(null)
   const [dragging, setDragging] = useState(false)
 
-  useEffect(() => {
-    if (!dragging) return
-    let frame = 0
-
-    const flush = () => {
-      frame = 0
-      const next = latestRef.current
-      if (next) useLayoutStore.getState().applyFloatRect(paneId, next)
-    }
-
-    const onMove = (e: PointerEvent) => {
-      const drag = dragRef.current
-      if (!drag) return
-      latestRef.current = draggedRect(
-        drag,
-        (e.clientX - drag.startX) / drag.width,
-        (e.clientY - drag.startY) / drag.height,
-      )
-      if (!frame) frame = requestAnimationFrame(flush)
-    }
-
-    const onUp = () => {
-      if (frame) {
-        cancelAnimationFrame(frame)
-        flush()
-      }
-      const final = latestRef.current
-      dragRef.current = null
-      latestRef.current = null
-      setDragging(false)
-      useLayoutStore.getState().endFloatDrag()
-      if (final) {
-        useLayoutStore.getState().setPaneState(paneId, {
-          rect: { x: final.x, y: final.y, w: final.w, h: final.h },
-        })
-      }
-    }
-
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-    return () => {
-      if (frame) cancelAnimationFrame(frame)
-      window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      // Unmounted mid-drag (the pane was closed, the tab changed): nothing
-      // else will end it, and a stuck drag would keep snapshots off the pane.
-      useLayoutStore.getState().endFloatDrag()
-    }
-  }, [dragging, paneId])
+  // Unmounted mid-drag (the pane was closed, the tab changed): nothing else
+  // ends the drag, so tear it down and drop any preview for this pane.
+  useEffect(() => () => {
+    cleanupRef.current?.()
+    cleanupRef.current = null
+  }, [])
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!rect || viewer) return
@@ -176,10 +131,83 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
     try {
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch { /* the pointer was already released */ }
-    dragRef.current = { mode, startX: e.clientX, startY: e.clientY, start: rect, width, height }
-    latestRef.current = rect
+
+    const drag: FloatDrag = { mode, startX: e.clientX, startY: e.clientY, start: rect, width, height }
+    let latest: FloatRect = rect
+    let frame = 0
+    const preview = useTilingPreviewStore.getState()
+
+    const paint = () => {
+      frame = 0
+      if (drag.mode === 'move') {
+        // Move with a transform: the window and the terminal/iframe inside it
+        // never reflow per pointer frame. The rectangle is handed to the
+        // preview store once, on release.
+        const dx = (latest.x - drag.start.x) * drag.width
+        const dy = (latest.y - drag.start.y) * drag.height
+        wrapper.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+      } else {
+        preview.setFloatRect({ paneId, rect: latest })
+      }
+    }
+    // Listeners attach here, not from an effect keyed on `dragging`: a fast
+    // drag's first pointermove must not be dropped while React commits the
+    // drag-start state.
+    const onMove = (e: PointerEvent) => {
+      latest = draggedRect(
+        drag,
+        (e.clientX - drag.startX) / drag.width,
+        (e.clientY - drag.startY) / drag.height,
+      )
+      if (!frame) frame = requestAnimationFrame(paint)
+    }
+    const detach = () => {
+      if (frame) {
+        cancelAnimationFrame(frame)
+        paint()
+      }
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (cleanupRef.current === cleanup) cleanupRef.current = null
+    }
+    const onUp = () => {
+      detach()
+      const final = latest
+      if (drag.mode === 'move') {
+        // Hand the transform position back to the tile's own rectangle without
+        // a transition: the transform clears and the preview store takes the
+        // final rectangle in this same commit, then `dragging` clears on the
+        // next frame so easing returns without animating from the start rect.
+        wrapper.style.transform = ''
+        preview.setFloatRect({ paneId, rect: final })
+        requestAnimationFrame(() => setDragging(false))
+      } else {
+        setDragging(false)
+      }
+      useLayoutStore.getState().setPaneState(paneId, {
+        rect: { x: final.x, y: final.y, w: final.w, h: final.h },
+      }).then(() => {
+        useTilingPreviewStore.getState().settleFloatRect(paneId)
+      })
+    }
+    const cleanup = () => {
+      if (frame) cancelAnimationFrame(frame)
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      wrapper.style.transform = ''
+      useTilingPreviewStore.getState().clearFloatRect(paneId)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+    cleanupRef.current = cleanup
+
+    // Turn the layout transition off before the first preview frame lands so
+    // the tile tracks the pointer immediately.
+    wrapper.style.transition = 'none'
     setDragging(true)
-    useLayoutStore.getState().beginFloatDrag(paneId)
     useLayoutStore.getState().focusPaneById(paneId)
     useLayoutStore.getState().raisePane(paneId)
   }

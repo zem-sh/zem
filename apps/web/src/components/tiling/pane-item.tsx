@@ -148,9 +148,12 @@ export const PaneItem = memo(function PaneItem({
       } : {
         // A docked tile sits in the same layer as the floats, so its grid
         // position has to subtract the grid's own scroll; the layer publishes
-        // that as `--grid-scroll-x`. A float does not, which is what keeps it
-        // still while the grid scrolls underneath it.
-        left: `calc(${pos.left}% - var(--grid-scroll-x, 0px))`,
+        // that as `--grid-scroll-x`. Subtracting it with a transform instead
+        // of inside `left` keeps the scroll on the compositor: no layout of the
+        // tile or its pane contents per scroll frame. A float does not subtract
+        // it, which keeps floats still while the grid scrolls underneath.
+        left: `${pos.left}%`,
+        transform: 'translateX(calc(-1 * var(--grid-scroll-x, 0px)))',
         top: `${pos.top}%`,
         width: `${pos.width}%`,
         height: `${pos.height}%`,
@@ -160,24 +163,6 @@ export const PaneItem = memo(function PaneItem({
       }}
       onPointerDown={float ? onFloatPointerDown : undefined}
     >
-      {/* Drop zone indicators */}
-      {showDropIndicators && (
-        <div className="absolute inset-0 z-30 pointer-events-none rounded-lg overflow-hidden">
-          <div
-            className={cn(
-              'absolute transition-opacity duration-100 top-0 left-0 right-0 h-1/4',
-              dropZone === 'top' ? 'bg-primary/5' : '',
-            )}
-          />
-          <div
-            className={cn(
-              'absolute transition-opacity duration-100 bottom-0 left-0 right-0 h-1/4',
-              dropZone === 'bottom' ? 'bg-primary/5' : '',
-            )}
-          />
-        </div>
-      )}
-
       <div
         className={cn(
           'relative',
@@ -208,7 +193,7 @@ export const PaneItem = memo(function PaneItem({
       >
         <div
           className={cn(
-            'w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane',
+            'relative w-full h-full rounded-lg flex flex-col overflow-hidden bg-pane',
             float && (isFocused ? 'float-window-focused' : 'float-window'),
           )}
           style={{
@@ -231,12 +216,13 @@ export const PaneItem = memo(function PaneItem({
             />
           )}
           {/* Without a header there is no grip to reorder/dock the tile, so
-              reveal a small drag handle at the top center when hovering the
-              handle's own area (not the whole pane). */}
+              reveal a small drag handle centered at the top when hovering
+              anywhere along that top strip — the strip spans the pane width,
+              keeping the grip's own height. */}
           {!showHeader && !viewer && !stacked && (
             <div
               data-drag-handle
-              className="absolute left-1/2 top-0 z-20 -translate-x-1/2 cursor-grab rounded-b px-2 pt-1 pb-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground hover:opacity-100"
+              className="absolute inset-x-0 top-0 z-20 flex cursor-grab justify-center pt-1 pb-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground hover:opacity-100"
             >
               <Icon icon={GripHorizontalIcon} size="xs" />
             </div>
@@ -251,6 +237,39 @@ export const PaneItem = memo(function PaneItem({
               params={pane.extra}
               theme={appTheme}
             />
+            {/* Drop zone indicators: each zone covers the half of this pane the
+                new column/row lands beside. Mounted while the pane is a target,
+                fading opacity — a background-class swap never animated. The
+                overlay lives inside the pane's own rounded frame (not the tile
+                cell with its gutter), so it outlines the pane itself. */}
+            {showDropIndicators && (
+              <div className="absolute inset-0 z-30 pointer-events-none">
+                <div
+                  className={cn(
+                    'absolute transition-opacity duration-100 top-0 left-0 right-0 h-1/2 bg-primary/10',
+                    dropZone === 'top' ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+                <div
+                  className={cn(
+                    'absolute transition-opacity duration-100 bottom-0 left-0 right-0 h-1/2 bg-primary/10',
+                    dropZone === 'bottom' ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+                <div
+                  className={cn(
+                    'absolute transition-opacity duration-100 left-0 top-0 bottom-0 w-1/2 bg-primary/10',
+                    dropZone === 'left' ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+                <div
+                  className={cn(
+                    'absolute transition-opacity duration-100 right-0 top-0 bottom-0 w-1/2 bg-primary/10',
+                    dropZone === 'right' ? 'opacity-100' : 'opacity-0',
+                  )}
+                />
+              </div>
+            )}
             {viewer && (
               <div
                 className="absolute inset-0 z-30"

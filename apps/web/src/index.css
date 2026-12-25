@@ -16,6 +16,16 @@
 @source "../../../packages/pane/src";
 @source "../../../packages/ui/src";
 
+/* The grid's horizontal scroll offset, published to the grid chrome and each
+   docked tile by the scroll listener. `inherits: false` is the point: the
+   property must not cascade into the panes inside the tiles, or every scroll
+   frame would invalidate styles across terminals and editors. */
+@property --grid-scroll-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 @font-face {
   font-family: 'Inter';
   src: url('/fonts/Inter-Regular.woff2') format('woff2');
@@ -181,11 +191,11 @@ body {
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.32);
   }
 
-  /* A docked tile follows the grid's horizontal scroll through its `left`
-     offset, which the layout transition would otherwise ease after the scroll.
-     While the grid is scrolling, every tile switches that transition off —
-     except one a dock reveal is gliding into place, which is pinned to where
-     the grid is heading and animates on its own. */
+  /* A docked tile follows the grid's horizontal scroll through a transform
+     (`--grid-scroll-x`), which the layout transition does not touch; the
+     transition variable is still switched off while the grid scrolls so other
+     layout changes during a scroll do not ease. A dock reveal is exempt: it is
+     pinned to where the grid is heading and animates on its own. */
   [data-tiling-float-layer][data-grid-scrolling] [data-pane-tile-id]:not([data-docking]) {
     --tile-transition: none;
   }

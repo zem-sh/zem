@@ -27,9 +27,11 @@ export function PaneHeader({
   const allPanes = useRegisteredPanes()
   const variantsByPane = usePaneVariants()
   const setPaneState = useLayoutStore(s => s.setPaneState)
+  // Look the tab up by id instead of scanning every pane in every session; this
+  // selector runs on every layout store write, once per pane header.
   const tabLayoutType = useLayoutStore(s => {
     for (const session of s.sessions) {
-      const tab = session.tabs.find(t => t.panes.some(p => p.id === pane.id))
+      const tab = session.tabs.find(t => t.id === pane.tabId)
       if (tab) return tab.layoutType ?? 'tiling'
     }
     return 'tiling'

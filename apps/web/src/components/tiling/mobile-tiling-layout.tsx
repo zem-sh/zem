@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { DragState, Pane, PaneDragTarget, Session, Tab } from '@/store/layout-store'
+import type { DragState, Pane, PaneDragTarget, Tab } from '@/store/layout-store'
+import { useTilingPreviewStore } from '@/store/tiling-preview-store'
 import { computePaneLayout, getColumnPanes, paneDropState, isFloating, isMinimized, type PaneTheme } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { useFocusedPaneSync } from '@zem-sh/keybinding'
@@ -17,7 +18,7 @@ import { PaneResizeHandle } from './pane-resize-handle'
  * vertically instead of shrinking every pane to an unusable size.
  */
 export function MobileTilingLayout({
-  session,
+  wsId,
   tab,
   isActive,
   focusedPaneId,
@@ -31,7 +32,7 @@ export function MobileTilingLayout({
   onFocus,
   viewer,
 }: {
-  session: Session
+  wsId: number
   tab: Tab
   isActive: boolean
   focusedPaneId: number | null | undefined
@@ -53,7 +54,20 @@ export function MobileTilingLayout({
     () => tab.panes.filter(p => !isFloating(p) && !isMinimized(p)),
     [tab.panes],
   )
-  const layout = useMemo(() => computePaneLayout(columns, panes), [columns, panes])
+  // Live drag preview (same preview store the desktop grid reads).
+  const previewPaneHeights = useTilingPreviewStore(s => (
+    s.paneHeights && panes.some(p => p.id === s.paneHeights!.paneId) ? s.paneHeights : null
+  ))
+  const layoutPanes = useMemo(() => {
+    if (!previewPaneHeights) return panes
+    const { paneId, height, neighborId, neighborHeight } = previewPaneHeights
+    return panes.map(p => {
+      if (p.id === paneId) return { ...p, height }
+      if (p.id === neighborId) return { ...p, height: neighborHeight }
+      return p
+    })
+  }, [panes, previewPaneHeights])
+  const layout = useMemo(() => computePaneLayout(columns, layoutPanes), [columns, layoutPanes])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -115,7 +129,7 @@ export function MobileTilingLayout({
                     <PaneItem
                       pane={pane}
                       pos={pos}
-                      wsId={session.id}
+                      wsId={wsId}
                       isActive={isActive}
                       isFocused={pane.id === focusedPaneId}
                       theme={theme}

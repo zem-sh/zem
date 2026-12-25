@@ -31,9 +31,10 @@ export function getColumnPanes(panes: Pane[], columnId: number): Pane[] {
 
 /**
  * Drop-zone highlight state for one pane while a pane drag is in flight.
- * `showIndicators` draws the top/bottom strips (the pane shares the target
- * column); `dropZone` is the active zone on this exact pane, or null. Both are
- * primitives, so a memoized tile only re-renders when its own state changes.
+ * `showIndicators` draws the four half-pane zone overlays inside this pane
+ * (all share the drag target's column); `dropZone` is the active zone on this
+ * exact pane, or null. Both are primitives, so a memoized tile only re-renders
+ * when its own state changes.
  */
 export function paneDropState(
   pane: Pane,

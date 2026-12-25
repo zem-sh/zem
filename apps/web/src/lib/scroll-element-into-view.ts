@@ -12,9 +12,10 @@ export function scrollElementIntoView(el: HTMLElement, animate: boolean) {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior })
     return
   }
-  // The tile's offsets are in the tab's own space: its `left` already subtracts
-  // the grid's scroll, so what is off screen is measured against the viewport.
-  const left = el.offsetLeft
+  // The tile's `left` is in the tab's own (un-scrolled) space — the scroll is
+  // applied with a transform — so subtract the current scroll to measure what
+  // is off screen against the viewport.
+  const left = el.offsetLeft - scroller.scrollLeft
   const right = left + el.offsetWidth
   let next = scroller.scrollLeft
   if (left < 0) next += left
