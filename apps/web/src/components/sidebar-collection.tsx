@@ -48,7 +48,7 @@ export function CollectionBody({
       {isEmpty ? (
         <p className="p-4 text-center text-xs text-muted-foreground">No items in this collection</p>
       ) : (
-        <ScrollFade>
+        <ScrollFade className="space-y-2">
           {panes.map((pane) => {
             const session = sessions.find((w) =>
               w.tabs.some((t) =>

@@ -3,6 +3,8 @@ import { type Pane, useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem-sh/pane'
+import { Icon } from '@zem-sh/ui'
+import { GripHorizontalIcon } from '@hugeicons/core-free-icons'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
@@ -227,6 +229,17 @@ export const PaneItem = memo(function PaneItem({
               onFocus={onFocus}
               viewer={viewer}
             />
+          )}
+          {/* Without a header there is no grip to reorder/dock the tile, so
+              reveal a small drag handle at the top center when hovering the
+              handle's own area (not the whole pane). */}
+          {!showHeader && !viewer && !stacked && (
+            <div
+              data-drag-handle
+              className="absolute left-1/2 top-0 z-20 -translate-x-1/2 cursor-grab rounded-b px-2 pt-1 pb-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground hover:opacity-100"
+            >
+              <Icon icon={GripHorizontalIcon} size="xs" />
+            </div>
           )}
           <div className="flex-1 w-full min-h-0 overflow-hidden relative">
             <PaneViewRenderer
