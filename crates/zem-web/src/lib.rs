@@ -27,6 +27,8 @@ pub mod lifecycle;
 pub mod secrets;
 
 #[cfg(feature = "serve")]
+pub mod fonts;
+#[cfg(feature = "serve")]
 pub mod origin;
 #[cfg(feature = "serve")]
 pub mod serve;

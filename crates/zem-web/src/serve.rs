@@ -38,6 +38,7 @@ use hyper_util::rt::TokioIo;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::TcpStream;
 
+use crate::fonts;
 use crate::origin;
 use crate::secrets::{self, TokenStore};
 use crate::spa;
@@ -225,6 +226,9 @@ pub struct ServeState {
     pub connections_path: PathBuf,
     /// `~/.zem/extensions` — pane bundles the browser loads.
     pub extensions_dir: PathBuf,
+    /// System fonts this machine can hand to the web client, for browsers
+    /// without the Local Font Access API (the desktop webview).
+    pub fonts: fonts::FontCache,
     /// How detection looks at this machine.
     pub detect: detect::DetectOptions,
     /// Forward what this host does not own to a dev server instead of serving
@@ -257,6 +261,7 @@ impl ServeState {
             config_path: config::config_path(),
             connections_path: connections::connections_path(),
             extensions_dir: connections::data_dir().join("extensions"),
+            fonts: fonts::FontCache::system(),
             detect: detect::DetectOptions::from_env(),
             dev_proxy: None,
             api_proxy: None,
@@ -295,6 +300,10 @@ pub fn router(state: Arc<ServeState>) -> Router {
         .route("/host/server/start", post(server_start))
         .route("/host/server/stop", post(server_stop))
         .route("/host/server/restart", post(server_restart))
+        // System fonts for the terminal pane: WebKit has no Local Font Access
+        // API, so the host reads the machine's fonts and serves their bytes.
+        .route("/host/fonts", get(host_fonts_list))
+        .route("/host/fonts/resolve", get(host_fonts_resolve))
         // A pane's local origin: the loopback origin its iframe loads from, with
         // every request carried to the pane's addon as the browser made it.
         .route("/host/pane/origin/open", post(pane_origin_open))
@@ -1154,6 +1163,110 @@ async fn pane_origin_close(State(state): State<Arc<ServeState>>, body: Bytes) ->
     text(StatusCode::OK, "closed")
 }
 
+// ─── System fonts ────────────────────────────────────────────────────────
+
+/// Installed font family names for the Local Font picker.
+async fn host_fonts_list(State(state): State<Arc<ServeState>>) -> Response {
+    let fonts = state.fonts.clone();
+    match blocking(move || Ok(fonts.families())).await {
+        Ok(families) => json(StatusCode::OK, &serde_json::json!({ "families": families })),
+        Err(message) => text_owned(StatusCode::INTERNAL_SERVER_ERROR, message),
+    }
+}
+
+/// The best installed face for a matcher list, as font bytes.
+///
+/// `?matcher=…` may repeat; the list is the terminal font source's `matchers`
+/// array, in the same order.
+async fn host_fonts_resolve(State(state): State<Arc<ServeState>>, request: Request) -> Response {
+    let matchers = font_matchers(request.uri().query());
+    if matchers.is_empty() {
+        return text(StatusCode::BAD_REQUEST, "Expected at least one matcher");
+    }
+    let fonts = state.fonts.clone();
+    match blocking(move || Ok(fonts.resolve(&matchers))).await {
+        Ok(Some(font)) => match HeaderValue::from_str(font.content_type) {
+            Ok(content_type) => {
+                let mut response = Response::new(axum::body::Body::from(font.bytes));
+                large_font_headers(response.headers_mut(), content_type);
+                response
+            }
+            Err(_) => text(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Invalid font content type",
+            ),
+        },
+        Ok(None) => text(StatusCode::NOT_FOUND, "No installed font matches"),
+        Err(message) => text_owned(StatusCode::INTERNAL_SERVER_ERROR, message),
+    }
+}
+
+fn large_font_headers(headers: &mut HeaderMap, content_type: HeaderValue) {
+    headers.insert(header::CONTENT_TYPE, content_type);
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+}
+
+fn font_matchers(query: Option<&str>) -> Vec<String> {
+    let mut matchers = Vec::new();
+    let Some(query) = query else {
+        return matchers;
+    };
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if percent_decode(key) != "matcher" {
+            continue;
+        }
+        let value = percent_decode(value);
+        let value = value.trim().to_string();
+        if !value.is_empty() {
+            matchers.push(value);
+        }
+    }
+    matchers
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let high = hex_digit(bytes[index + 1]);
+                let low = hex_digit(bytes[index + 2]);
+                if let (Some(high), Some(low)) = (high, low) {
+                    out.push((high << 4) | low);
+                    index += 3;
+                } else {
+                    out.push(b'%');
+                    index += 1;
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_digit(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 // ─── The SPA ─────────────────────────────────────────────────────────────
 
 /// Everything that is not a host route: the built app.
@@ -1688,6 +1801,7 @@ mod tests {
             config_path: dir.join("config.json"),
             connections_path: dir.join("connections.json"),
             extensions_dir: dir.join("extensions"),
+            fonts: fonts::FontCache::new(Vec::new()),
             detect: detect::DetectOptions {
                 data_dir: dir.join("data"),
                 host: detect::DEFAULT_HOST.to_string(),
@@ -1807,6 +1921,49 @@ mod tests {
         response
     }
 
+    /// Like [`request`], but keeps the body as bytes: a font file is binary.
+    fn request_bytes(
+        port: u16,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Vec<u8> {
+        let mut raw = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\n");
+        raw.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+        for (name, value) in headers {
+            raw.push_str(&format!("{name}: {value}\r\n"));
+        }
+        raw.push_str(&format!("Content-Length: {}\r\n\r\n", body.len()));
+        raw.push_str(body);
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+        stream.write_all(raw.as_bytes()).expect("write");
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).expect("read");
+        response
+    }
+
+    fn status_bytes(response: &[u8]) -> String {
+        String::from_utf8_lossy(response)
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    fn header_bytes(response: &[u8], name: &str) -> Option<String> {
+        let text = String::from_utf8_lossy(response);
+        let (head, _) = text.split_once("\r\n\r\n")?;
+        head.lines()
+            .skip(1)
+            .find(|line| {
+                line.split_once(':')
+                    .is_some_and(|(key, _)| key.eq_ignore_ascii_case(name))
+            })
+            .and_then(|line| line.split_once(':'))
+            .map(|(_, value)| value.trim().to_string())
+    }
+
     fn status(response: &str) -> String {
         response.lines().next().unwrap_or_default().to_string()
     }
@@ -1848,6 +2005,9 @@ mod tests {
         assert!(!is_open(&Method::GET, "/host/config"));
         assert!(!is_open(&Method::GET, "/host/connections"));
         assert!(!is_open(&Method::GET, "/host/detect"));
+        // The machine's fonts are its own too: reading one names a local file.
+        assert!(!is_open(&Method::GET, "/host/fonts"));
+        assert!(!is_open(&Method::GET, "/host/fonts/resolve"));
         assert!(!is_open(&Method::PUT, "/host/config"));
         // Installing a bundle is not reading one.
         assert!(!is_open(&Method::POST, "/host/extensions/install"));
@@ -1988,6 +2148,75 @@ mod tests {
         let response = request(port, "GET", "/host/nope", &[], "");
         assert!(status(&response).contains("404"), "{}", status(&response));
         assert!(!body(&response).contains("<!doctype html>app"));
+    }
+
+    #[test]
+    fn the_host_lists_and_resolves_installed_fonts() {
+        let dir = scratch_dir("host-fonts");
+        let fonts_dir = dir.join("fonts");
+        std::fs::create_dir_all(&fonts_dir).expect("fonts dir");
+        let regular = fonts::test_support::sfnt(&[
+            (1, "Test Mono"),
+            (2, "Regular"),
+            (4, "Test Mono Regular"),
+            (6, "TestMono-Regular"),
+        ]);
+        let bold = fonts::test_support::sfnt(&[
+            (1, "Test Mono"),
+            (2, "Bold"),
+            (4, "Test Mono Bold"),
+            (6, "TestMono-Bold"),
+        ]);
+        std::fs::write(fonts_dir.join("TestMono-Regular.ttf"), &regular).expect("regular");
+        std::fs::write(fonts_dir.join("TestMono-Bold.ttf"), &bold).expect("bold");
+        let state = ServeState {
+            fonts: fonts::FontCache::new(vec![fonts_dir]),
+            ..state_in(&dir)
+        };
+        let port = serve(state);
+
+        let listed = request(port, "GET", "/host/fonts", &[], "");
+        assert!(status(&listed).contains("200"), "{}", status(&listed));
+        assert!(body(&listed).contains("\"Test Mono\""), "{}", body(&listed));
+        assert_eq!(
+            header(&listed, "cache-control").as_deref(),
+            Some("no-store")
+        );
+
+        // A repeated matcher parameter mirrors the terminal's matcher list;
+        // `+` is how a URLSearchParams encodes a space.
+        let resolved = request_bytes(
+            port,
+            "GET",
+            "/host/fonts/resolve?matcher=test+mono&matcher=test+mono+bold",
+            &[],
+            "",
+        );
+        assert!(
+            status_bytes(&resolved).contains("200"),
+            "{}",
+            status_bytes(&resolved)
+        );
+        assert_eq!(
+            header_bytes(&resolved, "content-type").as_deref(),
+            Some("font/ttf")
+        );
+
+        let missing_matcher = request(port, "GET", "/host/fonts/resolve", &[], "");
+        assert!(
+            status(&missing_matcher).contains("400"),
+            "{}",
+            status(&missing_matcher)
+        );
+
+        let unknown = request(
+            port,
+            "GET",
+            "/host/fonts/resolve?matcher=not+installed",
+            &[],
+            "",
+        );
+        assert!(status(&unknown).contains("404"), "{}", status(&unknown));
     }
 
     #[test]
