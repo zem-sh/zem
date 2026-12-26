@@ -478,13 +478,26 @@ impl PaneSession {
     ) {
         let writer_session = Arc::clone(self);
         let writer = tokio::spawn(async move {
+            let context = zem_addon_protocol::ExecutionContext {
+                caller: None,
+                session_id: super::helpers::get_session_id_for_pane(
+                    &writer_session.ctx.db,
+                    writer_session.pane_id,
+                )
+                .await,
+            };
             let mut outgoing_rx = outgoing_rx;
             while let Some(first) = outgoing_rx.recv().await {
                 let data = batch_frames(first, &mut outgoing_rx);
                 if let Err(error) = writer_session
                     .ctx
                     .addon_manager
-                    .write_input(&writer_session.pane_kind, writer_session.pane_id, &data)
+                    .write_input(
+                        &writer_session.pane_kind,
+                        writer_session.pane_id,
+                        &data,
+                        &context,
+                    )
                     .await
                 {
                     tracing::warn!(

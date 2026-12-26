@@ -5,9 +5,21 @@ description      = "Zem base panes: terminal, explorer, stats, version control, 
 author           = "zem"
 repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.0.2-alpha"
-min_zem_protocol_version = 6
+min_zem_protocol_version = 8
 platforms        = ["macos", "linux"]
-required_zem_capabilities = ["notification.unfocused"]
+required_zem_capabilities = ["notification.unfocused", "workspace.create_session"]
+
+[[query]]
+name = "repository_status"
+scope = "session"
+
+[[query]]
+name = "repository_branches"
+scope = "session"
+
+[[mutation]]
+name = "create_worktree_session"
+scope = "server"
 
 [[pane]]
 name = "terminal"
@@ -15,6 +27,7 @@ icon = "nerd:terminal"
 
 [[pane.mutation]]
 name = "kill"
+requires_instance = true
 
 [[pane.variant]]
 id = "claude"
@@ -71,51 +84,67 @@ icon = "nerd:folder-open"
 
 [[pane.query]]
 name = "list_directory"
+requires_instance = false
 
 [[pane.query]]
 name = "read_file"
+requires_instance = false
 
 [[pane.query]]
 name = "read_file_bytes"
+requires_instance = false
 
 [[pane.query]]
 name = "search_dirs"
+requires_instance = false
 
 [[pane.query]]
 name = "get_home_dir"
+requires_instance = false
 
 [[pane.query]]
 name = "get_initial_dir"
+requires_instance = true
 
 [[pane.query]]
 name = "get_explorer_state"
+requires_instance = true
 
 [[pane.query]]
 name = "get_saved_connections"
+requires_instance = false
 
 [[pane.mutation]]
 name = "write_file"
+requires_instance = false
 
 [[pane.mutation]]
 name = "write_file_bytes"
+requires_instance = false
 
 [[pane.mutation]]
 name = "stage_upload"
+requires_instance = false
 
 [[pane.mutation]]
 name = "create_directory"
+requires_instance = false
 
 [[pane.mutation]]
 name = "delete_entry"
+requires_instance = false
 
 [[pane.mutation]]
 name = "rename_entry"
+requires_instance = false
 
 [[pane.mutation]]
 name = "save_connections"
+requires_instance = false
 
 [[pane.mutation]]
 name = "save_state"
+requires_instance = true
 
 [[pane.variant]]
 id = "session"
@@ -137,6 +166,7 @@ icon = "nerd:server"
 
 [[pane.query]]
 name = "is_ok"
+requires_instance = false
 
 [[pane]]
 name = "stats"
@@ -144,18 +174,23 @@ icon = "nerd:chart-line"
 
 [[pane.query]]
 name = "get_stats"
+requires_instance = false
 
 [[pane.query]]
 name = "get_processes"
+requires_instance = false
 
 [[pane.query]]
 name = "process_details"
+requires_instance = false
 
 [[pane.query]]
 name = "status"
+requires_instance = false
 
 [[pane.mutation]]
 name = "kill_process"
+requires_instance = false
 
 [[pane]]
 name = "version-control"
@@ -163,105 +198,139 @@ icon = "nerd:code-branch"
 
 [[pane.query]]
 name = "get_status"
+requires_instance = true
 
 [[pane.query]]
 name = "get_log"
+requires_instance = true
 
 [[pane.query]]
 name = "get_diff"
+requires_instance = true
 
 [[pane.query]]
 name = "get_diff_stats"
+requires_instance = true
 
 [[pane.query]]
 name = "get_file_contents"
+requires_instance = true
 
 [[pane.query]]
 name = "get_conflict_file"
+requires_instance = true
 
 [[pane.query]]
 name = "list_branches"
+requires_instance = true
 
 [[pane.query]]
 name = "get_stashes"
+requires_instance = true
 
 [[pane.query]]
 name = "github_status"
+requires_instance = true
 
 [[pane.query]]
 name = "github_pulls"
+requires_instance = true
 
 [[pane.query]]
 name = "github_issues"
+requires_instance = true
 
 [[pane.query]]
 name = "github_pull_details"
+requires_instance = true
 
 [[pane.mutation]]
 name = "stage_file"
+requires_instance = true
 
 [[pane.mutation]]
 name = "unstage_file"
+requires_instance = true
 
 [[pane.mutation]]
 name = "stage_all"
+requires_instance = true
 
 [[pane.mutation]]
 name = "unstage_all"
+requires_instance = true
 
 [[pane.mutation]]
 name = "discard_file"
+requires_instance = true
 
 [[pane.mutation]]
 name = "commit"
+requires_instance = true
 
 [[pane.mutation]]
 name = "resolve_conflict"
+requires_instance = true
 
 [[pane.mutation]]
 name = "create_branch"
+requires_instance = true
 
 [[pane.mutation]]
 name = "checkout_branch"
+requires_instance = true
 
 [[pane.mutation]]
 name = "delete_branch"
+requires_instance = true
 
 [[pane.mutation]]
 name = "push"
+requires_instance = true
 
 [[pane.mutation]]
 name = "pull"
+requires_instance = true
 
 [[pane.mutation]]
 name = "fetch"
+requires_instance = true
 
 [[pane.mutation]]
 name = "create_stash"
+requires_instance = true
 
 [[pane.mutation]]
 name = "pop_stash"
+requires_instance = true
 
 [[pane.mutation]]
 name = "drop_stash"
+requires_instance = true
 
 [[pane.mutation]]
 name = "github_create_pr"
+requires_instance = true
 
 [[pane.mutation]]
 name = "github_update_pr"
+requires_instance = true
 
 [[pane.mutation]]
 name = "github_merge_pr"
+requires_instance = true
 
 [[pane.mutation]]
 name = "github_checkout_pr"
+requires_instance = true
 
 [[pane.mutation]]
 name = "github_set_token"
+requires_instance = true
 
 [[pane.mutation]]
 name = "github_clear_token"
+requires_instance = true
 
 [[pane]]
 name = "notes"
@@ -269,24 +338,31 @@ icon = "nerd:note-sticky"
 
 [[pane.query]]
 name = "context"
+requires_instance = true
 
 [[pane.query]]
 name = "list_notes"
+requires_instance = true
 
 [[pane.query]]
 name = "read_note"
+requires_instance = true
 
 [[pane.mutation]]
 name = "save_note"
+requires_instance = true
 
 [[pane.mutation]]
 name = "delete_note"
+requires_instance = true
 
 [[pane.mutation]]
 name = "rename_note"
+requires_instance = true
 
 [[pane.mutation]]
 name = "save_state"
+requires_instance = true
 
 [[pane]]
 name = "browser"
@@ -296,36 +372,47 @@ serves_origin = true
 
 [[pane.query]]
 name = "get_state"
+requires_instance = true
 
 [[pane.query]]
 name = "get_bookmarks"
+requires_instance = true
 
 [[pane.query]]
 name = "get_history"
+requires_instance = false
 
 [[pane.query]]
 name = "get_local_ports"
+requires_instance = false
 
 [[pane.mutation]]
 name = "save_tabs"
+requires_instance = true
 
 [[pane.mutation]]
 name = "set_title"
+requires_instance = true
 
 [[pane.mutation]]
 name = "save_prefs"
+requires_instance = true
 
 [[pane.mutation]]
 name = "record_visit"
+requires_instance = false
 
 [[pane.mutation]]
 name = "remove_history"
+requires_instance = false
 
 [[pane.mutation]]
 name = "add_bookmark"
+requires_instance = true
 
 [[pane.mutation]]
 name = "remove_bookmark"
+requires_instance = true
 
 [[collection]]
 id = "agent"

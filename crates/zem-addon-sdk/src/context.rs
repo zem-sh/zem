@@ -10,6 +10,17 @@ pub struct ZemHostInfo {
     pub capabilities: Vec<String>,
 }
 
+/// A session created by the host through the narrow `create_session` command.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CreatedSession {
+    pub id: i32,
+    pub name: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    #[serde(default)]
+    pub resolved_cwd: Option<String>,
+}
+
 /// Context passed to addon handlers, providing access to server communication.
 ///
 /// The context is immutable and cheaply cloneable. Per-request state (`pane_id`,
@@ -53,6 +64,29 @@ impl AddonContext {
             .send_request("get_host_info", serde_json::Value::Null)
             .await?;
         Ok(serde_json::from_value(response)?)
+    }
+
+    /// Ask the host to create a session for an existing absolute directory.
+    ///
+    /// The addon manifest must declare the `workspace.create_session`
+    /// capability. Validation, persistence, default tab creation, cwd
+    /// resolution, and session events remain host-owned.
+    pub async fn create_session(&self, name: &str, cwd: &str) -> anyhow::Result<CreatedSession> {
+        let response = self
+            .send_request(
+                "create_session",
+                serde_json::json!({
+                    "addon_id": self.addon_id,
+                    "name": name,
+                    "cwd": cwd,
+                }),
+            )
+            .await?;
+        let session = response
+            .get("session")
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("host returned no session"))?;
+        Ok(serde_json::from_value(session)?)
     }
 
     async fn send_request(
@@ -319,13 +353,18 @@ impl AddonContext {
         Ok(())
     }
 
-    /// Validate that a user has access to a given path.
-    pub async fn validate_path_access(&self, path: &str, user_uuid: &str) -> anyhow::Result<()> {
+    /// Validate a path for the authenticated caller from trusted request metadata.
+    pub async fn validate_path_access(
+        &self,
+        path: &str,
+        caller: Option<&crate::CallerContext>,
+    ) -> anyhow::Result<()> {
+        let caller = caller.ok_or_else(|| anyhow::anyhow!("authenticated caller is required"))?;
         self.send_request(
             "validate_path_access",
             serde_json::json!({
                 "path": path,
-                "user_uuid": user_uuid,
+                "caller": caller,
             }),
         )
         .await?;

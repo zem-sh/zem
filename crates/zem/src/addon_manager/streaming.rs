@@ -267,6 +267,7 @@ impl AddonManager {
         pane: &str,
         pane_id: i32,
         data: &[u8],
+        context: &zem_addon_protocol::ExecutionContext,
     ) -> Result<(), AddonError> {
         let entry = self
             .entry_for_pane(pane)
@@ -285,6 +286,7 @@ impl AddonManager {
                 "pane": crate::types::pane_name(pane),
                 "cwd": "",
                 "payload": base64::engine::general_purpose::STANDARD.encode(data),
+                "context": context,
             }),
         )
         .await?;

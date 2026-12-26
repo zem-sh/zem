@@ -36,6 +36,20 @@ Notifications leave the request id unset. Pane output uses its own framing on a
 dedicated connection: `OutputEvent { data: Vec<u8>, exited: bool }` frames
 carrying raw bytes plus a process-exit marker.
 
+## Execution requests
+
+Host → addon operation/action/input requests carry the raw payload separately
+from host-resolved `context` (`caller` identity and `session_id`). Add-ons must
+treat payload fields such as `user_uuid` or `session_id` as untrusted feature
+input; the trusted identity lives only in `context`.
+
+Each request has a deadline covering queueing, connection, and I/O. Events and
+unmatched or late replies are skipped by request id; canceling or timing out a
+request resets the connection. A request whose reply is lost is never
+transparently resent, because the mutation may already have run. Observational
+app events are delivered through a bounded per-addon queue and are best-effort,
+not durable workflow triggers.
+
 ## Error codes
 
 Codes `1`–`9` (`ERR_INTERNAL` … `ERR_PERMISSION_DENIED`) are reserved for the host

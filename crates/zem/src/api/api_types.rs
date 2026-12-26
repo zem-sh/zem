@@ -125,6 +125,8 @@ pub struct AddTaskBody {
     pub session_id: i32,
     pub name: String,
     pub script: String,
+    #[serde(default)]
+    pub executor: Option<crate::TaskExecutor>,
     pub description: Option<String>,
     pub depends: Option<Vec<String>>,
     pub allowed_runners: Option<Vec<String>>,
@@ -135,6 +137,7 @@ pub struct AddTaskBody {
 #[derive(Deserialize, ToSchema)]
 pub struct UpdateTaskBody {
     pub script: Option<String>,
+    pub executor: Option<crate::TaskExecutor>,
     pub description: Option<String>,
     pub depends: Option<Vec<String>>,
     pub allowed_runners: Option<Vec<String>>,
@@ -193,17 +196,149 @@ pub struct InstallAddonBody {
     pub source: String,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "scope", rename_all = "snake_case")]
+pub enum AddonOperationTarget {
+    Server,
+    Session { session_id: i32 },
+    Pane { pane: String, pane_id: Option<i32> },
+}
+
+impl<'de> Deserialize<'de> for AddonOperationTarget {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| D::Error::custom("operation target must be an object"))?;
+        let scope = object
+            .get("scope")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| D::Error::custom("operation target requires a string scope"))?;
+        let reject_unknown = |allowed: &[&str]| -> std::result::Result<(), D::Error> {
+            if let Some(field) = object
+                .keys()
+                .find(|key| !allowed.iter().any(|allowed| allowed == key))
+            {
+                return Err(D::Error::custom(format!("unknown target field '{field}'")));
+            }
+            Ok(())
+        };
+        match scope {
+            "server" => {
+                reject_unknown(&["scope"])?;
+                Ok(AddonOperationTarget::Server)
+            }
+            "session" => {
+                reject_unknown(&["scope", "session_id"])?;
+                let session_id = object
+                    .get("session_id")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(|id| i32::try_from(id).ok())
+                    .ok_or_else(|| {
+                        D::Error::custom("session target requires integer session_id")
+                    })?;
+                Ok(AddonOperationTarget::Session { session_id })
+            }
+            "pane" => {
+                reject_unknown(&["scope", "pane", "pane_id"])?;
+                let pane = object
+                    .get("pane")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(|| D::Error::custom("pane target requires string pane"))?
+                    .to_string();
+                let pane_id = match object.get("pane_id") {
+                    None => None,
+                    Some(value) => Some(
+                        value
+                            .as_i64()
+                            .and_then(|id| i32::try_from(id).ok())
+                            .ok_or_else(|| {
+                                D::Error::custom("pane target pane_id must be an integer")
+                            })?,
+                    ),
+                };
+                Ok(AddonOperationTarget::Pane { pane, pane_id })
+            }
+            other => Err(D::Error::custom(format!("unknown target scope '{other}'"))),
+        }
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 pub struct ExecuteAddonOperationBody {
     pub params: Option<String>,
-    pub pane_id: Option<i32>,
-    pub pane: Option<String>,
+    pub target: AddonOperationTarget,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(tag = "scope", rename_all = "snake_case")]
+pub enum AddonActionTarget {
+    Server,
+    Session { session_id: i32 },
+    Pane { pane_id: i32 },
+}
+
+impl<'de> Deserialize<'de> for AddonActionTarget {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error;
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| D::Error::custom("action target must be an object"))?;
+        let scope = object
+            .get("scope")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| D::Error::custom("action target requires a string scope"))?;
+        let reject_unknown = |allowed: &[&str]| -> std::result::Result<(), D::Error> {
+            if let Some(field) = object
+                .keys()
+                .find(|key| !allowed.iter().any(|allowed| allowed == key))
+            {
+                return Err(D::Error::custom(format!("unknown target field '{field}'")));
+            }
+            Ok(())
+        };
+        match scope {
+            "server" => {
+                reject_unknown(&["scope"])?;
+                Ok(AddonActionTarget::Server)
+            }
+            "session" => {
+                reject_unknown(&["scope", "session_id"])?;
+                let session_id = object
+                    .get("session_id")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(|id| i32::try_from(id).ok())
+                    .ok_or_else(|| {
+                        D::Error::custom("session target requires integer session_id")
+                    })?;
+                Ok(AddonActionTarget::Session { session_id })
+            }
+            "pane" => {
+                reject_unknown(&["scope", "pane_id"])?;
+                let pane_id = object
+                    .get("pane_id")
+                    .and_then(serde_json::Value::as_i64)
+                    .and_then(|id| i32::try_from(id).ok())
+                    .ok_or_else(|| D::Error::custom("pane target requires integer pane_id"))?;
+                Ok(AddonActionTarget::Pane { pane_id })
+            }
+            other => Err(D::Error::custom(format!("unknown target scope '{other}'"))),
+        }
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct ExecuteAddonActionBody {
     pub params: Option<String>,
-    pub pane_id: Option<i32>,
+    pub target: AddonActionTarget,
 }
 
 /// OpenAPI shape of a coded addon error (matching `zem_addon_protocol::AddonError`).

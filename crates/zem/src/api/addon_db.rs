@@ -168,6 +168,7 @@ async fn handle_request(
             "capabilities": crate::addon_manager::manifest::HOST_CAPABILITIES,
         })),
         "close_pane" => handle_close_pane(ctx, pane_serve, &params).await,
+        "create_session" => handle_create_session(db, addon_manager, event_tx, &params).await,
         "update_action" => {
             handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
         }
@@ -809,6 +810,76 @@ async fn handle_close_pane(
     Ok(serde_json::Value::Null)
 }
 
+/// Narrow workspace host command: let a capable addon create a session for an
+/// existing absolute directory through the same core service as the REST API.
+/// Persistence, tab creation, cwd resolution, and events stay host-owned.
+async fn handle_create_session(
+    db: &Database,
+    addon_manager: &Arc<AddonManager>,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if addon_id.is_empty() {
+        return Err("addon_id is required".to_string());
+    }
+    let entry = addon_manager
+        .entry_for_id(addon_id)
+        .map_err(|error| error.to_string())?;
+    if !entry
+        .manifest
+        .required_zem_capabilities
+        .iter()
+        .any(|capability| {
+            capability == crate::addon_manager::manifest::CAPABILITY_WORKSPACE_CREATE_SESSION
+        })
+    {
+        return Err(format!(
+            "addon '{}' does not declare required capability '{}'",
+            addon_id,
+            crate::addon_manager::manifest::CAPABILITY_WORKSPACE_CREATE_SESSION
+        ));
+    }
+
+    let name = params
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let cwd = params.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
+    let cwd = crate::workspace::existing_absolute_directory(cwd)?;
+
+    let session = crate::workspace::create_session(
+        db,
+        addon_manager.as_ref(),
+        event_tx,
+        crate::workspace::NewSession {
+            name,
+            cwd: Some(cwd),
+            base_directory: None,
+            icon: None,
+            color: None,
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        crate::workspace::CreateSessionError::Invalid(message) => message,
+        crate::workspace::CreateSessionError::Internal(error) => error.to_string(),
+    })?;
+
+    tracing::info!(
+        session_id = session.id,
+        name = %session.name,
+        addon = %addon_id,
+        "session created by addon"
+    );
+
+    Ok(serde_json::json!({ "session": session }))
+}
+
 async fn handle_notify(
     db: &Database,
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
@@ -1107,10 +1178,14 @@ async fn handle_validate_path_access(
     params: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     let path = params.get("path").and_then(|v| v.as_str()).unwrap_or("");
-    let user_uuid = params
-        .get("user_uuid")
-        .and_then(|v| v.as_str())
-        .unwrap_or("");
+    let caller: zem_addon_protocol::CallerContext = serde_json::from_value(
+        params
+            .get("caller")
+            .cloned()
+            .ok_or("authenticated caller is required")?,
+    )
+    .map_err(|e| format!("invalid caller context: {e}"))?;
+    let user_uuid = caller.user_uuid.as_str();
 
     if path.is_empty() {
         return Err("path is required".to_string());
@@ -1123,6 +1198,14 @@ async fn handle_validate_path_access(
     let user = db.get_user(user_uuid).await.map_err(|e| e.to_string())?;
 
     if let Some(user) = user {
+        let role = match user.role {
+            UserRole::Admin => zem_addon_protocol::CallerRole::Admin,
+            UserRole::User => zem_addon_protocol::CallerRole::User,
+            UserRole::ReadOnly => zem_addon_protocol::CallerRole::ReadOnly,
+        };
+        if caller.role != role {
+            return Err("caller role no longer matches user".to_string());
+        }
         if user.role == UserRole::Admin {
             return Ok(serde_json::Value::Null);
         }
@@ -1865,6 +1948,116 @@ mod tests {
         }
         assert_eq!(removed, vec![stored["id"].as_i64().unwrap()]);
 
+        remove_db_files(&path);
+    }
+    #[tokio::test]
+    async fn create_session_rpc_requires_capability_and_existing_directory() {
+        use crate::addon_manager::manifest::AddonManifest;
+
+        let (db, path) = test_db().await;
+        let (app_tx, mut app_events) = tokio::sync::broadcast::channel(16);
+        let manager = Arc::new(AddonManager::with_event_tap(app_tx));
+        let (event_tx, mut events) = tokio::sync::broadcast::channel(16);
+        let dir =
+            std::env::temp_dir().join(format!("zem-test-create-session-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cwd = dir.to_string_lossy().to_string();
+
+        let without_capability: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.nocap"
+name = "nocap"
+version = "1.0.0"
+"#,
+        )
+        .unwrap();
+        manager.register_manifest_for_test(without_capability);
+        let error = handle_create_session(
+            &db,
+            &manager,
+            &event_tx,
+            &serde_json::json!({
+                "addon_id": "nocap",
+                "name": "worktree",
+                "cwd": cwd,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("workspace.create_session"), "got: {error}");
+
+        let with_capability: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.repo"
+name = "repo"
+version = "1.0.0"
+required_zem_capabilities = ["workspace.create_session"]
+"#,
+        )
+        .unwrap();
+        manager.register_manifest_for_test(with_capability);
+
+        let error = handle_create_session(
+            &db,
+            &manager,
+            &event_tx,
+            &serde_json::json!({
+                "addon_id": "repo",
+                "name": "worktree",
+                "cwd": "relative/path",
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("absolute"), "got: {error}");
+
+        let response = handle_create_session(
+            &db,
+            &manager,
+            &event_tx,
+            &serde_json::json!({
+                "addon_id": "repo",
+                "name": "worktree",
+                "cwd": cwd,
+            }),
+        )
+        .await
+        .expect("create session succeeds");
+        let session = &response["session"];
+        assert_eq!(session["name"], "worktree");
+        assert_eq!(
+            std::fs::canonicalize(session["resolved_cwd"].as_str().unwrap()).unwrap(),
+            std::fs::canonicalize(&dir).unwrap()
+        );
+        let session_id = session["id"].as_i64().unwrap() as i32;
+        assert!(db.get_session(session_id).await.unwrap().is_some());
+
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), events.recv())
+            .await
+            .expect("session event")
+            .expect("event channel");
+        assert_eq!(event.event_type, "session_created");
+        let app_event = tokio::time::timeout(std::time::Duration::from_secs(2), app_events.recv())
+            .await
+            .expect("addon event")
+            .expect("addon event channel");
+        assert_eq!(app_event.event_type, "session_created");
+
+        let error = handle_create_session(
+            &db,
+            &manager,
+            &event_tx,
+            &serde_json::json!({
+                "addon_id": "repo",
+                "name": "",
+                "cwd": cwd,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("name"), "got: {error}");
+
+        let _ = std::fs::remove_dir_all(&dir);
         remove_db_files(&path);
     }
 }

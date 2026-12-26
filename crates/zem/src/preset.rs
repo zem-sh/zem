@@ -348,6 +348,7 @@ pub async fn create_session_from_preset(
             &Vec::new(),
             &crate::TaskSchedule::Manual,
             "",
+            &crate::TaskExecutor::Script,
         )
         .await?;
     }

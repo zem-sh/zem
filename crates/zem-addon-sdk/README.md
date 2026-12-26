@@ -1,8 +1,13 @@
 # zem-addon-sdk
 
-Build addons for [zem](https://github.com/zem-sh/zem): panes, status-bar actions,
-app-event handlers, config fields, and access to host services (settings, storage,
-notifications, pane control) — all over a JSON Unix-socket protocol.
+Build addons for [zem](https://github.com/zem-sh/zem): backend operations, panes,
+status-bar actions, app-event handlers, config fields, and access to host services
+(settings, storage, notifications, pane control) — all over a JSON Unix-socket
+protocol.
+
+A pane is optional. An add-on can declare only pane-independent queries and
+mutations, expose them to every Zem client over REST, and run them manually or on
+Zem's task scheduler.
 
 An addon is a normal executable. The zem host spawns it, talks to it over a Unix
 socket, and owns its lifecycle: when the host exits, the addon exits with it.
@@ -17,7 +22,75 @@ cargo add serde_json
 
 Linux and macOS are supported.
 
-## Quickstart
+## Backend-only add-on
+
+The smallest useful add-on has **no panes**. See
+[`examples/backend_addon.rs`](examples/backend_addon.rs) for the complete runnable
+example:
+
+```rust
+use serde_json::json;
+use zem_addon_sdk::{init, Addon, OperationScope};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let addon = Addon::new()
+        .id("com.example.backend")
+        .name("backend")
+        .version("0.1.0")
+        .query("ping", OperationScope::Server, |_req, _ctx| async {
+            Ok(json!({ "ok": true }))
+        })
+        .query("session_summary", OperationScope::Session, |req, _ctx| {
+            let cwd = req.cwd.to_string();
+            let session_id = req.context.session_id;
+            async move { Ok(json!({ "cwd": cwd, "session_id": session_id })) }
+        })
+        .mutation("echo", OperationScope::Server, |req, _ctx| {
+            let payload = req.payload.clone();
+            async move { Ok(json!({ "echo": payload })) }
+        });
+
+    init(addon).await
+}
+```
+
+`--generate-manifest` writes top-level declarations without any `[[pane]]`
+section:
+
+```toml
+[[query]]
+name = "ping"
+scope = "server"
+
+[[query]]
+name = "session_summary"
+scope = "session"
+
+[[mutation]]
+name = "echo"
+scope = "server"
+```
+
+Call it from any client with an explicit target:
+
+```json
+POST /api/addon/com.example.backend/queries/ping
+{"target":{"scope":"server"},"params":"{}"}
+
+POST /api/addon/com.example.backend/queries/session_summary
+{"target":{"scope":"session","session_id":1},"params":"{}"}
+
+POST /api/addon/com.example.backend/mutations/echo
+{"target":{"scope":"server"},"params":"{\"text\":\"hello\"}"}
+```
+
+Queries require read permission; mutations require write permission. Server
+targets have no session context. Session targets must name an existing session;
+the host resolves its effective `cwd` and injects the authenticated caller and
+session metadata as trusted `ExecutionContext`, never by rewriting `params`.
+
+## Pane quickstart
 
 The addon binary should be named `addon` and call `init` with an `Addon`:
 
@@ -89,7 +162,9 @@ cp target/release/addon ~/.zem/addon/hello/
 | `id`, `name`, `version`, `description`, `author` | Manifest identity |
 | `min_zem_version`, `min_zem_protocol_version`, `platform` | Compatibility constraints |
 | `require_zem_capability` | Require a host API capability; incompatible addons are rejected before activation |
-| `pane(Pane)` | Declare a pane type |
+| `query(name, scope, f)` | Declare a pane-independent query (`server` or `session` scope) |
+| `mutation(name, scope, f)` | Declare a pane-independent mutation (`server` or `session` scope) |
+| `pane(Pane)` | Declare a pane type (optional) |
 | `layout(Layout)` | Declare a layout engine (`layout_init` / `apply` / `place` / `remove` / `present`) |
 | `action(Action)` | Declare a global action (command palette / status bar) |
 | `event(Event)` | Handle a host event (`cwd_changed`, `log_level_changed`, …) |
@@ -102,10 +177,11 @@ cp target/release/addon ~/.zem/addon/hello/
 
 `Pane::new(name)` with optional `.icon(...)` and `.collection(...)`, plus handlers:
 
-- `.query(name, f)` / `.mutation(name, f)` — request/response operations the
-  client calls; handlers receive `(OperationRequest, AddonContext)` and return
-  `serde_json::Value`. The host injects `session_id` into the
-  payload of every operation.
+- `.query(name, f)` / `.mutation(name, f)` — pane operations the client calls
+  with a pane target. They require an existing pane instance by default; use
+  `.kind_only_query(name, f)` / `.kind_only_mutation(name, f)` for operations
+  that only need the pane kind. Handlers receive `(OperationRequest, AddonContext)`
+  and return `serde_json::Value`.
 - `.on_input(f)` — raw user input bytes (a terminal, for example).
 - `.on_create(f)` / `.on_destroy(f)` / `.on_resize(f)` — pane lifecycle.
 - `.subscribe_output(f)` — return an `mpsc::Receiver<OutputEvent>` to stream
@@ -133,8 +209,66 @@ shape launch presets use, so the addon's own code handles them (`on_create`
 receives `extra`, the pane component receives `params`). Panes that declare
 variants ask for addon protocol version 4.
 
-`OperationRequest` carries `pane_id`, `pane`, `cwd` (resolved through
-pane → tab → session), the parsed `payload`, and the raw bytes.
+`OperationRequest` carries `pane_id: Option<i32>`, `pane`, `cwd` (resolved
+through pane → tab → session), the parsed `payload`, the raw bytes, and trusted
+`context` (authenticated caller and session metadata). Kind-only operations have
+no pane instance, session, or cwd.
+
+## Backend operations
+
+Pane-independent operations are declared directly on `Addon`:
+
+```rust
+Addon::new()
+    .query("repository_status", OperationScope::Session, |req, _ctx| {
+        let cwd = req.cwd.to_string();
+        async move { Ok(json!({ "cwd": cwd, "run_by": req.context.caller })) }
+    })
+    .mutation("refresh_index", OperationScope::Server, |req, _ctx| {
+        let payload = req.payload.clone();
+        async move { Ok(json!({ "seen": payload })) }
+    });
+```
+
+Backend handlers receive a `BackendRequest` with:
+
+- `cwd` — host-resolved session working directory for `session` scope, empty for
+  `server` scope;
+- `payload` — parsed JSON payload; `raw` — original bytes;
+- `context.caller` — host-authenticated user UUID and role (never payload data);
+- `context.session_id` — present only for `session` scope.
+
+Discovery through `GET /api/addon/{addon_id}/manifest` exposes `scope`,
+`requires_instance` (pane operations only), and the qualified pane id. Operation
+targets are explicit: `server`, `session { session_id }`, or `pane { pane, pane_id? }`.
+The host validates manifest declarations, sessions, pane ownership/kind, and
+kind-only vs instance requirements before dispatch. See
+[`zem-backend-addon-contract.md`](../../zem-backend-addon-contract.md) for the
+full request/response and error contract.
+
+Add-on operations also run through Zem's existing task runner and scheduler via
+a task executor stored with a task:
+
+```json
+{
+  "session_id": 1,
+  "name": "nightly-index",
+  "script": "",
+  "executor": {
+    "type": "addon_operation",
+    "addon_id": "com.example.backend",
+    "operation": "refresh_index",
+    "kind": "mutation",
+    "scope": "server",
+    "params": "{}"
+  },
+  "schedule": { "type": "interval", "every_seconds": 3600, "next_run_at": "2026-01-01T00:00:00Z" }
+}
+```
+
+Scheduled runs keep the schedule owner's identity, enforce the same concurrency
+limit and per-task active-run exclusion as script tasks, record output/status in
+task run history, and can be cancelled through `POST /api/task/cancel`.
 
 ## Actions
 
@@ -167,17 +301,21 @@ It talks to the host's internal service socket and offers:
 | `notify_status` | Replace the pane's single status notification (unfocused only; an empty title clears it; focusing the pane clears it too) |
 | `get_host_info` | Read the running Zem version, addon protocol version, and capabilities |
 | `close_pane` | Close a pane through the host's layout engine |
-| `validate_path_access` | Check a path against the server's sandbox rules |
+| `validate_path_access` | Check a path against the authenticated caller's access rules |
+| `create_session(name, cwd)` | Ask the host to create a session for an existing absolute directory (requires the `workspace.create_session` capability) |
 
-Requests are serialized over one persistent connection and reconnected
-transparently on failure.
+Requests are serialized over one persistent connection. Each request has a
+bounded deadline; transport failures reconnect on the next call, but an
+in-flight request is never transparently replayed because the mutation may
+already have executed.
 
-Addons that use newer host APIs should declare them with
-`.require_zem_capability("notification.unfocused")`. Zem checks those
-requirements and the manifest's minimum Zem/protocol versions before install,
-update, startup, and hot load. `ctx.get_host_info()` is also available for
-runtime decisions when behavior can adapt to the host instead of requiring a
-capability.
+Addons that use newer host APIs declare them with `.require_zem_capability(...)`.
+Current host capabilities are `notification.unfocused` and
+`workspace.create_session` (narrow host-owned session creation for workspace and
+worktree workflows). Zem checks requirements and the manifest's minimum
+Zem/protocol versions before install, update, startup, and hot load.
+`ctx.get_host_info()` is also available for runtime decisions when behavior can
+adapt to the host instead of requiring a fixed capability.
 
 ## Lifecycle and environment
 

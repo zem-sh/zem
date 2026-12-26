@@ -115,6 +115,8 @@ fn build_server(
 ) -> Result<(Arc<JsonServer>, String), String> {
     let mut queries = HashMap::new();
     let mut mutations = HashMap::new();
+    let mut backend_queries = HashMap::new();
+    let mut backend_mutations = HashMap::new();
     let mut actions: HashMap<String, crate::builders::ActionHandler> = HashMap::new();
     let mut input_handlers: HashMap<String, crate::builders::InputHandler> = HashMap::new();
     let mut pane_lifecycle = HashMap::new();
@@ -130,6 +132,20 @@ fn build_server(
             let handler = handler.clone();
             actions.insert(action.id.clone(), handler);
         }
+    }
+
+    // Register pane-independent backend operations.
+    for operation in &addon.backend_queries {
+        backend_queries.insert(
+            format!("{}.{}", operation.scope.as_str(), operation.name),
+            operation.handler.clone(),
+        );
+    }
+    for operation in &addon.backend_mutations {
+        backend_mutations.insert(
+            format!("{}.{}", operation.scope.as_str(), operation.name),
+            operation.handler.clone(),
+        );
     }
 
     // Register app event handlers
@@ -187,9 +203,17 @@ fn build_server(
                         let raw = req.raw.to_vec();
                         let ctx = ctx.clone();
                         Box::pin(async move {
+                            let Some(pane_id) = pane_id else {
+                                return Err(zem_addon_protocol::AddonError::invalid_payload(
+                                    "pane_id is required for input",
+                                ));
+                            };
                             sessions.input(pane_id, &raw, &handler, &ctx).await;
                             Ok(())
-                        }) as crate::builders::BoxFuture<Result<(), zem_addon_protocol::AddonError>>
+                        })
+                            as crate::builders::BoxFuture<
+                                Result<(), zem_addon_protocol::AddonError>,
+                            >
                     }),
                 );
 
@@ -262,6 +286,8 @@ fn build_server(
     let server = Arc::new(JsonServer {
         queries,
         mutations,
+        backend_queries,
+        backend_mutations,
         actions,
         input_handlers,
         pane_lifecycle,
@@ -274,4 +300,67 @@ fn build_server(
     });
 
     Ok((server, addon.name))
+}
+
+#[cfg(test)]
+mod backend_only_tests {
+    use super::*;
+    use crate::builders::OperationScope;
+    use base64::Engine;
+    use zem_addon_protocol::ExecutionContext;
+    use zem_addon_protocol::JsonMessage;
+
+    #[tokio::test]
+    async fn backend_only_addon_generates_manifest_and_runs_without_panes() {
+        let addon = Addon::new()
+            .id("com.example.backend")
+            .name("backend")
+            .version("1.0.0")
+            .query("ping", OperationScope::Server, |_req, _ctx| async {
+                Ok(serde_json::json!({ "pong": true }))
+            });
+        let manifest = generate_manifest(&addon);
+        assert!(manifest.contains("[[query]]\nname = \"ping\"\nscope = \"server\""));
+        assert!(!manifest.contains("[[pane]]"));
+
+        let (_layer, handle) =
+            tracing_subscriber::reload::Layer::new(tracing_subscriber::EnvFilter::new("info"));
+        let ctx = AddonContext::new("/nonexistent-backend-init-test.sock", "backend");
+        let (server, name) = build_server(addon, ctx, handle).expect("backend addon builds");
+        assert_eq!(name, "backend");
+
+        let response = server
+            .handle_message(JsonMessage::request(
+                1,
+                "execute_backend_operation",
+                serde_json::json!({
+                    "operation": "ping",
+                    "kind": "query",
+                    "scope": "server",
+                    "cwd": "",
+                    "payload": base64::engine::general_purpose::STANDARD.encode(b"{}"),
+                    "context": ExecutionContext {
+                        caller: None,
+                        session_id: None,
+                    },
+                }),
+            ))
+            .await;
+        assert!(
+            response.error.is_none(),
+            "unexpected error: {:?}",
+            response.error
+        );
+        let payload = response
+            .result
+            .as_ref()
+            .and_then(|result| result.get("payload"))
+            .and_then(|payload| payload.as_str())
+            .expect("payload");
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(payload)
+            .expect("base64 payload");
+        let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json payload");
+        assert_eq!(value["pong"], true);
+    }
 }

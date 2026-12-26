@@ -46,7 +46,10 @@ mod tests {
                 .pane(crate::builders::Pane::new("notes")),
         );
         assert!(!toml.contains("serves_origin"));
-        assert!(toml.contains("min_zem_protocol_version = 1"));
+        assert!(toml.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
     }
 
     #[test]
@@ -129,7 +132,10 @@ mod tests {
                 .pane(crate::builders::Pane::new("notes")),
         );
         assert!(!plain.contains("[[pane.variant]]"));
-        assert!(plain.contains("min_zem_protocol_version = 1"));
+        assert!(plain.contains(&format!(
+            "min_zem_protocol_version = {}",
+            zem_addon_protocol::ADDON_PROTOCOL_VERSION
+        )));
     }
 
     #[test]
@@ -204,6 +210,69 @@ mod tests {
     }
 
     #[test]
+    fn pane_operations_write_requires_instance_explicitly() {
+        let toml = generate_manifest(
+            &Addon::new().id("sh.zem.base").name("base").pane(
+                crate::builders::Pane::new("explorer")
+                    .query("list_directory", |_req, _ctx| async {
+                        Ok(serde_json::json!({}))
+                    })
+                    .kind_only_query("search_dirs", |_req, _ctx| async {
+                        Ok(serde_json::json!({}))
+                    })
+                    .kind_only_mutation("stage_upload", |_req, _ctx| async {
+                        Ok(serde_json::json!({}))
+                    }),
+            ),
+        );
+        let list = toml
+            .split("[[pane.query]]")
+            .find(|section| section.starts_with("\nname = \"list_directory\""))
+            .expect("instance query present");
+        assert!(list.contains("requires_instance = true"));
+        let search = toml
+            .split("[[pane.query]]")
+            .find(|section| section.starts_with("\nname = \"search_dirs\""))
+            .expect("kind-only query present");
+        assert!(search.contains("requires_instance = false"));
+        let upload = toml
+            .split("[[pane.mutation]]")
+            .find(|section| section.starts_with("\nname = \"stage_upload\""))
+            .expect("kind-only mutation present");
+        assert!(upload.contains("requires_instance = false"));
+    }
+
+    #[test]
+    fn top_level_operations_are_written_with_scope_and_without_panes() {
+        let toml = generate_manifest(
+            &Addon::new()
+                .id("com.example.repo")
+                .name("repo")
+                .query(
+                    "repository_status",
+                    crate::builders::OperationScope::Session,
+                    |_req, _ctx| async { Ok(serde_json::json!({})) },
+                )
+                .mutation(
+                    "refresh_index",
+                    crate::builders::OperationScope::Server,
+                    |_req, _ctx| async { Ok(serde_json::json!({})) },
+                ),
+        );
+        let query = toml
+            .split("[[query]]")
+            .find(|section| section.contains("name = \"repository_status\""))
+            .expect("session query present");
+        assert!(query.contains("scope = \"session\""));
+        let mutation = toml
+            .split("[[mutation]]")
+            .find(|section| section.contains("name = \"refresh_index\""))
+            .expect("server mutation present");
+        assert!(mutation.contains("scope = \"server\""));
+        assert!(!toml.contains("[[pane]]"));
+    }
+
+    #[test]
     fn a_layout_engine_is_written_and_asks_for_the_protocol_that_knows_it() {
         let toml = generate_manifest(
             &Addon::new()
@@ -236,9 +305,25 @@ fn serialize_operations(
 ) {
     for operation in operations {
         toml.push_str(&format!(
-            "\n{}\nname = \"{}\"\n",
+            "\n{}\nname = \"{}\"\nrequires_instance = {}\n",
             prefix,
-            toml_string(&operation.name)
+            toml_string(&operation.name),
+            operation.requires_instance
+        ));
+    }
+}
+
+fn serialize_backend_operations(
+    operations: &[crate::builders::BackendOperation],
+    prefix: &str,
+    toml: &mut String,
+) {
+    for operation in operations {
+        toml.push_str(&format!(
+            "\n{}\nname = \"{}\"\nscope = \"{}\"\n",
+            prefix,
+            toml_string(&operation.name),
+            operation.scope.as_str()
         ));
     }
 }
@@ -259,7 +344,10 @@ pub fn generate_manifest(addon: &Addon) -> String {
         toml_string(&addon.description),
     );
     if !addon.author.is_empty() {
-        toml.push_str(&format!("author           = \"{}\"\n", toml_string(&addon.author)));
+        toml.push_str(&format!(
+            "author           = \"{}\"\n",
+            toml_string(&addon.author)
+        ));
     }
     if !addon.repository.is_empty() {
         toml.push_str(&format!(
@@ -267,25 +355,10 @@ pub fn generate_manifest(addon: &Addon) -> String {
             toml_string(&addon.repository)
         ));
     }
-    // A pane that serves a local origin says so in its manifest, and the host
-    // that reads it has to be one that knows the key: an older host would fail
-    // to parse the manifest at all, so the addon asks for the version that
-    // understands it.
-    let protocol_version = if addon
-        .panes
-        .iter()
-        .any(|pane| pane.serve_handler.is_some() || !pane.variants.is_empty())
-        || addon.config_fields.iter().any(|field| {
-            !field.pane.is_empty() || !field.section.is_empty() || !field.group.is_empty()
-        })
-        || !addon.layouts.is_empty()
-    {
-        addon
-            .min_zem_protocol_version
-            .max(zem_addon_protocol::ADDON_PROTOCOL_VERSION)
-    } else {
-        addon.min_zem_protocol_version
-    };
+    // Every SDK request now requires trusted execution metadata from the host.
+    let protocol_version = addon
+        .min_zem_protocol_version
+        .max(zem_addon_protocol::ADDON_PROTOCOL_VERSION);
     toml.push_str(&format!(
         "min_zem_version = \"{}\"\nmin_zem_protocol_version = {}\nplatforms        = [{}]\n",
         toml_string(&addon.min_zem_version),
@@ -301,6 +374,9 @@ pub fn generate_manifest(addon: &Addon) -> String {
             .join(", ");
         toml.push_str(&format!("required_zem_capabilities = [{}]\n", capabilities));
     }
+
+    serialize_backend_operations(&addon.backend_queries, "[[query]]", &mut toml);
+    serialize_backend_operations(&addon.backend_mutations, "[[mutation]]", &mut toml);
 
     for pane in &addon.panes {
         toml.push_str(&format!(

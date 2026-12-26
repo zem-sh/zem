@@ -17,6 +17,7 @@ pub mod task_runner;
 pub mod task_scheduler;
 pub mod types;
 pub mod util;
+pub mod workspace;
 
 // Re-export types
 pub use pane_addon::PaneOutputEvent;

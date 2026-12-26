@@ -36,6 +36,17 @@ pub struct AuthUser {
 }
 
 impl AuthUser {
+    pub fn caller_context(&self) -> zem_addon_protocol::CallerContext {
+        zem_addon_protocol::CallerContext {
+            user_uuid: self.uuid.clone(),
+            role: match self.role {
+                UserRole::Admin => zem_addon_protocol::CallerRole::Admin,
+                UserRole::User => zem_addon_protocol::CallerRole::User,
+                UserRole::ReadOnly => zem_addon_protocol::CallerRole::ReadOnly,
+            },
+        }
+    }
+
     pub fn from_user(user: User, transport: Transport, credential: Option<String>) -> Self {
         Self {
             uuid: user.uuid,
@@ -598,6 +609,27 @@ mod tests {
     use crate::api::trust::loopback_addr;
     use crate::db::Database;
     use axum::http::HeaderMap;
+
+    #[test]
+    fn caller_context_uses_authenticated_identity_and_role() {
+        for (role, expected) in [
+            (UserRole::Admin, zem_addon_protocol::CallerRole::Admin),
+            (UserRole::User, zem_addon_protocol::CallerRole::User),
+            (UserRole::ReadOnly, zem_addon_protocol::CallerRole::ReadOnly),
+        ] {
+            let auth = AuthUser {
+                uuid: "authenticated-user".into(),
+                username: "display-name".into(),
+                role,
+                transport: Transport::External,
+                credential: None,
+                tailnet_login: None,
+            };
+            let caller = auth.caller_context();
+            assert_eq!(caller.user_uuid, auth.uuid);
+            assert_eq!(caller.role, expected);
+        }
+    }
 
     fn headers_with(value: &str) -> HeaderMap {
         let mut h = HeaderMap::new();

@@ -47,11 +47,14 @@ mod server;
 
 // Public API
 pub use builders::{
-    Action, ActionExecuteResponse, ActionRequest, Addon, ConfigField, ConfigFieldChoice, Event,
-    Layout, OperationKind, OperationRequest, Pane, PaneBehavior, PaneOperation, PaneVariant,
+    Action, ActionExecuteResponse, ActionRequest, Addon, BackendOperation, BackendRequest,
+    ConfigField, ConfigFieldChoice, Event, Layout, OperationKind, OperationRequest, OperationScope,
+    Pane, PaneBehavior, PaneOperation, PaneVariant,
 };
-pub use context::{AddonContext, ZemHostInfo};
+pub use context::{AddonContext, CreatedSession, ZemHostInfo};
 pub use init::init;
 pub use manifest::generate_manifest as manifest_generator;
 pub use serve::{ServeBody, ServeOrigins, ServeRequest, ServeResponse};
-pub use zem_addon_protocol::{AddonError, OutputEvent};
+pub use zem_addon_protocol::{
+    AddonError, CallerContext, CallerRole, ExecutionContext, OutputEvent,
+};

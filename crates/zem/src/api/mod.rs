@@ -57,6 +57,7 @@ pub use trust::{AccessPolicy, Transport};
         task::add_task,
         task::update_task,
         task::run_task,
+        task::cancel_task,
         task::list_task_runs,
         task::clear_task_runs,
         task::get_task_run,

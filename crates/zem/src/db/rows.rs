@@ -73,9 +73,12 @@ pub(crate) fn task_meta_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<TaskMe
     let allowed_runners: Vec<String> =
         serde_json::from_str(&allowed_runners_str).unwrap_or_default();
     let schedule: crate::TaskSchedule = serde_json::from_str(&row_text(row, 9)?)?;
+    let executor: crate::TaskExecutor =
+        serde_json::from_str(&row_text(row, 10)?).unwrap_or_default();
     Ok(TaskMeta {
         name: row_text(row, 0)?,
         script: row_text(row, 1)?,
+        executor,
         description: row_text(row, 2)?,
         depends,
         status,
@@ -99,9 +102,12 @@ pub(crate) fn task_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Task> {
     let allowed_runners: Vec<String> =
         serde_json::from_str(&allowed_runners_str).unwrap_or_default();
     let schedule: crate::TaskSchedule = serde_json::from_str(&row_text(row, 10)?)?;
+    let executor: crate::TaskExecutor =
+        serde_json::from_str(&row_text(row, 12)?).unwrap_or_default();
     Ok(Task {
         name: row_text(row, 0)?,
         script: row_text(row, 1)?,
+        executor,
         description: row_text(row, 2)?,
         depends,
         status,

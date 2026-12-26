@@ -8,14 +8,71 @@ use utoipa::IntoParams;
 
 use super::api_types::{
     validate_name, validate_optional_string, validate_script, AddTaskBody, ApiResponse,
-    ListResponse, RunTaskBody, UpdateTaskBody, MAX_DESCRIPTION_LEN,
+    ListResponse, RunTaskBody, UpdateTaskBody, MAX_DESCRIPTION_LEN, MAX_VALUE_LEN,
 };
 use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{bad_request, not_found, too_many_requests, Result};
 use super::middleware::AuthUser;
 
-use crate::types::{Task, TaskMeta, TaskRun, TaskSchedule};
+use crate::addon_manager::{OperationKind, OperationScope};
+use crate::types::{
+    Task, TaskExecutor, TaskMeta, TaskOperationKind, TaskOperationScope, TaskRun, TaskSchedule,
+};
+
+fn operation_kind(kind: TaskOperationKind) -> OperationKind {
+    match kind {
+        TaskOperationKind::Query => OperationKind::Query,
+        TaskOperationKind::Mutation => OperationKind::Mutation,
+    }
+}
+
+fn operation_scope(scope: TaskOperationScope) -> OperationScope {
+    match scope {
+        TaskOperationScope::Server => OperationScope::Server,
+        TaskOperationScope::Session => OperationScope::Session,
+    }
+}
+
+async fn validate_executor(
+    ctx: &AppContext,
+    session_id: i32,
+    executor: &TaskExecutor,
+) -> std::result::Result<(), String> {
+    let TaskExecutor::AddonOperation {
+        addon_id,
+        operation,
+        kind,
+        scope,
+        params,
+    } = executor
+    else {
+        return Ok(());
+    };
+    validate_name(addon_id)?;
+    validate_name(operation)?;
+    validate_optional_string(Some(params.as_str()), "params", MAX_VALUE_LEN)?;
+    if matches!(scope, TaskOperationScope::Session) {
+        if session_id <= 0
+            || ctx
+                .db
+                .get_session(session_id)
+                .await
+                .map_err(|e| e.to_string())?
+                .is_none()
+        {
+            return Err(format!("session '{}' not found", session_id));
+        }
+    }
+    ctx.addon_manager
+        .validate_backend_operation(
+            addon_id,
+            operation_kind(*kind),
+            operation_scope(*scope),
+            operation,
+        )
+        .await
+}
 
 fn validate_schedule(schedule: &TaskSchedule) -> std::result::Result<(), String> {
     let date = match schedule {
@@ -46,6 +103,7 @@ pub fn router() -> Router<()> {
                 .delete(remove_task),
         )
         .route("/run", post(run_task))
+        .route("/cancel", post(cancel_task))
         .route("/runs", get(list_task_runs).delete(clear_task_runs))
         .route("/run/{run_id}", get(get_task_run))
         .route("/{name}/output", get(get_task_output))
@@ -125,7 +183,19 @@ pub async fn add_task(
     check_access(&auth, &Permission::Write)?;
     validate_schedule(&body.schedule).map_err(bad_request)?;
     validate_name(&body.name).map_err(bad_request)?;
-    validate_script(&body.script).map_err(bad_request)?;
+    let executor = body.executor.unwrap_or(TaskExecutor::Script);
+    validate_executor(&ctx, body.session_id, &executor)
+        .await
+        .map_err(bad_request)?;
+    match &executor {
+        TaskExecutor::Script => validate_script(&body.script).map_err(bad_request)?,
+        TaskExecutor::AddonOperation { .. } if !body.script.trim().is_empty() => {
+            return Err(bad_request(
+                "script must be empty for add-on operation tasks",
+            ))
+        }
+        TaskExecutor::AddonOperation { .. } => {}
+    }
     validate_optional_string(
         body.description.as_deref(),
         "description",
@@ -150,6 +220,7 @@ pub async fn add_task(
             } else {
                 &auth.uuid
             },
+            &executor,
         )
         .await?;
 
@@ -190,8 +261,19 @@ pub async fn update_task(
         .get_task(session_id, &name)
         .await?
         .ok_or_else(|| not_found("task not found"))?;
-    if let Some(script) = body.script.as_deref() {
-        validate_script(script).map_err(bad_request)?;
+    let script = body.script.as_deref().unwrap_or(&existing.script);
+    let executor = body.executor.unwrap_or_else(|| existing.executor.clone());
+    validate_executor(&ctx, session_id, &executor)
+        .await
+        .map_err(bad_request)?;
+    match &executor {
+        TaskExecutor::Script => validate_script(script).map_err(bad_request)?,
+        TaskExecutor::AddonOperation { .. } if !script.trim().is_empty() => {
+            return Err(bad_request(
+                "script must be empty for add-on operation tasks",
+            ))
+        }
+        TaskExecutor::AddonOperation { .. } => {}
     }
     validate_optional_string(
         body.description.as_deref(),
@@ -204,7 +286,7 @@ pub async fn update_task(
         .upsert_task(
             session_id,
             &name,
-            body.script.as_deref().unwrap_or(&existing.script),
+            script,
             body.description.as_deref().unwrap_or(&existing.description),
             body.depends.as_deref().unwrap_or(&existing.depends),
             body.allowed_runners
@@ -220,6 +302,7 @@ pub async fn update_task(
             } else {
                 &existing.schedule_user_id
             },
+            &executor,
         )
         .await?;
     Ok(Json(ApiResponse { data: task }))
@@ -270,6 +353,27 @@ pub async fn run_task(
             "output": task.last_output,
             "run_id": run.id,
         }),
+    }))
+}
+
+#[utoipa::path(post, path = "/api/task/cancel", tag = "tasks",
+    params(("pid" = Option<i32>, Query), ("name" = Option<String>, Query)),
+    responses((status = 200, body = ApiResponse<serde_json::Value>))
+)]
+pub async fn cancel_task(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    Query(params): Query<RunTaskQuery>,
+    auth: AuthUser,
+) -> Result<Json<ApiResponse<serde_json::Value>>> {
+    check_access(&auth, &Permission::Write)?;
+    let pid = params.pid.unwrap_or(0);
+    let name = params.name.unwrap_or_default();
+    ctx.task_runner
+        .cancel_task(pid, &name)
+        .await
+        .map_err(|error| bad_request(error.to_string()))?;
+    Ok(Json(ApiResponse {
+        data: serde_json::json!({ "cancelled": true }),
     }))
 }
 

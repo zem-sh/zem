@@ -10,6 +10,7 @@ use super::context::AppContext;
 use super::guard::{check_access, Permission};
 use super::helpers::{forbidden, Result};
 use super::middleware::AuthUser;
+use crate::addon_manager::{AddonInfo, OperationDispatch, OperationKind, OperationScope};
 use crate::db::addon::AddonRegistryEntry;
 use crate::types::UserRole;
 
@@ -176,14 +177,21 @@ pub async fn get_addon_manifest(
         "version": manifest.version,
         "description": manifest.description,
         "author": manifest.author,
-        "operations": manifest.operations.into_iter().map(|operation| serde_json::json!({
-            "name": operation.name,
-            "kind": operation.kind.as_str(),
-            "description": operation.description,
-            "pane": operation.pane,
-            "title": operation.title,
-            "icon": operation.icon,
-        })).collect::<Vec<_>>(),
+        "operations": manifest.operations.into_iter().map(|operation| {
+            let mut item = serde_json::json!({
+                "name": operation.name,
+                "kind": operation.kind.as_str(),
+                "description": operation.description,
+                "scope": operation.scope,
+                "title": operation.title,
+                "icon": operation.icon,
+            });
+            if operation.scope == "pane" {
+                item["pane"] = serde_json::json!(operation.pane);
+                item["requires_instance"] = serde_json::json!(operation.requires_instance);
+            }
+            item
+        }).collect::<Vec<_>>(),
         "collections": manifest.collections.into_iter().map(|(id, name)| serde_json::json!({
             "id": id, "name": name,
         })).collect::<Vec<_>>(),
@@ -322,8 +330,6 @@ pub async fn execute_addon_action(
     auth: AuthUser,
     Json(body): Json<ExecuteAddonActionBody>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>> {
-    let pane_id = body.pane_id.unwrap_or(0);
-
     let action = ctx
         .addon_manager
         .get_addon_action(&addon_id, &action_id)
@@ -337,18 +343,10 @@ pub async fn execute_addon_action(
     };
     check_access(&auth, &required)?;
 
-    let cwd = if pane_id > 0 {
-        super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
-    } else {
-        // Status-bar actions are session-scoped, not pane-scoped: a click with no
-        // pane_id must resolve the same directory the status bar is already
-        // showing, which is the focused session's (see `activate_session_cwd`).
-        // Without this, `cwd` is empty and addons reject the click with
-        // "no working directory for this project".
-        match ctx.get_focused_session_id().await {
-            Some(session_id) => super::helpers::resolve_session_cwd(&ctx.db, session_id).await,
-            None => None,
-        }
+    let (pane_id, session_id, cwd) = resolve_action_target(&ctx, body.target).await?;
+    let context = zem_addon_protocol::ExecutionContext {
+        caller: Some(auth.caller_context()),
+        session_id,
     };
     let result = ctx
         .addon_manager
@@ -356,8 +354,9 @@ pub async fn execute_addon_action(
             &addon_id,
             &action_id,
             body.params.unwrap_or_default().as_bytes(),
-            if pane_id == 0 { None } else { Some(pane_id) },
+            pane_id,
             cwd.as_deref(),
+            &context,
         )
         .await;
 
@@ -385,9 +384,11 @@ pub async fn execute_addon_action(
                     // focus_existing: always focus the first pane of this kind,
                     // falling back to creating a new one.
                     "focus_existing" => {
-                        if let Some(existing) =
-                            find_any_pane_of_kind(&ctx.db, pane_id, open_kind).await
-                        {
+                        let existing = match pane_id {
+                            Some(anchor) => find_any_pane_of_kind(&ctx.db, anchor, open_kind).await,
+                            None => None,
+                        };
+                        if let Some(existing) = existing {
                             let mut resp = serde_json::json!({
                                 "focus_pane_id": existing,
                             });
@@ -407,9 +408,9 @@ pub async fn execute_addon_action(
                     }
                     // Default: match existing pane by params (e.g. noteId).
                     _ => {
-                        if let Some(p) = params {
+                        if let (Some(anchor), Some(p)) = (pane_id, params) {
                             if let Some(existing) =
-                                find_existing_pane_for_params(&ctx.db, pane_id, open_kind, p).await
+                                find_existing_pane_for_params(&ctx.db, anchor, open_kind, p).await
                             {
                                 data = serde_json::json!({
                                     "focus_pane_id": existing,
@@ -515,69 +516,63 @@ pub async fn execute_addon_mutation(
     .await
 }
 
+#[derive(Debug)]
+struct ResolvedOperationTarget {
+    backend_scope: Option<OperationScope>,
+    pane: Option<String>,
+    pane_id: Option<i32>,
+    session_id: Option<i32>,
+    cwd: Option<String>,
+}
+
 /// Enforce the endpoint's permission, then dispatch the operation to the
 /// addon. Queries are read-only (Read); mutations require write access.
 async fn execute_addon_operation(
     ctx: &AppContext,
     auth: &AuthUser,
     required: &Permission,
-    kind: crate::addon_manager::OperationKind,
+    kind: OperationKind,
     addon_id: &str,
     operation: &str,
     body: ExecuteAddonOperationBody,
 ) -> Result<Json<ApiResponse<ExecuteAddonOperationResponse>>> {
-    let pane_id = body.pane_id.unwrap_or(0);
     check_access(auth, required)?;
-
-    // Resolve the working directory for the target pane (pane → tab →
-    // session cwd) and forward it to the addon so commands can run in the
-    // session's working directory without the client passing a cwd.
-    let resolved_cwd = if pane_id > 0 {
-        super::helpers::resolve_pane_cwd(&ctx.db, pane_id).await
-    } else {
-        None
+    let info = ctx
+        .addon_manager
+        .get_addon_manifest(addon_id)
+        .await
+        .ok_or_else(|| super::helpers::not_found("Addon not found"))?;
+    let resolved = resolve_operation_target(&ctx.db, &info, kind, operation, body.target).await?;
+    let context = zem_addon_protocol::ExecutionContext {
+        caller: Some(auth.caller_context()),
+        session_id: resolved.session_id,
     };
-
-    // Merge the pane's resolved session id into the payload so addons can
-    // scope data per session (e.g. notes visible only in their session)
-    // without the client having to know or send it. The server is the
-    // authority on which session a pane belongs to.
-    let session_id = if pane_id > 0 {
-        super::helpers::get_session_id_for_pane(&ctx.db, pane_id)
-            .await
-            .unwrap_or(0)
-    } else {
-        0
-    };
-    let params = inject_session_id(body.params.as_deref(), session_id)
-        .unwrap_or_else(|| body.params.unwrap_or_default());
-
-    let result = match kind {
-        crate::addon_manager::OperationKind::Query => {
-            ctx.addon_manager
-                .execute_addon_query(
-                    addon_id,
-                    operation,
-                    params.as_bytes(),
-                    body.pane.as_deref(),
-                    if pane_id == 0 { None } else { Some(pane_id) },
-                    resolved_cwd.as_deref(),
-                )
-                .await
-        }
-        crate::addon_manager::OperationKind::Mutation => {
-            ctx.addon_manager
-                .execute_addon_mutation(
-                    addon_id,
-                    operation,
-                    params.as_bytes(),
-                    body.pane.as_deref(),
-                    if pane_id == 0 { None } else { Some(pane_id) },
-                    resolved_cwd.as_deref(),
-                )
-                .await
+    let params = body.params.unwrap_or_default();
+    let dispatch = match (resolved.backend_scope, resolved.pane.as_deref()) {
+        (Some(scope), None) => OperationDispatch::Backend { scope },
+        (None, Some(pane)) => OperationDispatch::Pane {
+            pane,
+            pane_id: resolved.pane_id,
+        },
+        _ => {
+            return Err(super::helpers::internal_error(
+                "invalid resolved operation target",
+            ))
         }
     };
+
+    let result = ctx
+        .addon_manager
+        .execute_addon_operation(
+            addon_id,
+            operation,
+            kind,
+            params.as_bytes(),
+            dispatch,
+            resolved.cwd.as_deref(),
+            &context,
+        )
+        .await;
 
     // A coded failure (e.g. unknown command, or the addon process crashed) is
     // delivered in the response body instead of as an HTTP 500, so the client
@@ -607,44 +602,199 @@ async fn execute_addon_operation(
         addon_id = %addon_id,
         operation = %operation,
         kind = ?kind,
-        pane_id = pane_id,
+        pane_id = ?resolved.pane_id,
+        session_id = ?resolved.session_id,
         user = %auth.username,
         "addon operation executed"
     );
 
-    let is_final = result
-        .get("is_final")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
-    let payload_str = result.get("payload").and_then(|v| v.as_str()).unwrap_or("");
-    let error = parse_addon_error(result.get("error"));
-
-    let payload = if payload_str.is_empty() {
-        String::new()
-    } else {
-        use base64::Engine;
-        let decoded = base64::engine::general_purpose::STANDARD
-            .decode(payload_str)
-            .unwrap_or_default();
-        String::from_utf8_lossy(&decoded).to_string()
+    let parsed = match crate::addon_manager::parse_operation_response(&result) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return Ok(Json(ApiResponse {
+                data: ExecuteAddonOperationResponse {
+                    is_final: true,
+                    result: String::new(),
+                    error: Some(error),
+                },
+            }))
+        }
     };
 
     Ok(Json(ApiResponse {
         data: ExecuteAddonOperationResponse {
-            is_final,
-            result: payload,
-            error,
+            is_final: parsed.is_final,
+            result: parsed.payload,
+            error: parsed.error,
         },
     }))
 }
 
-/// Merge `session_id` into a JSON object payload (pane operations send JSON).
-/// Non-JSON or non-object payloads pass through untouched.
-fn inject_session_id(params: Option<&str>, session_id: i32) -> Option<String> {
-    let mut value: serde_json::Value = serde_json::from_str(params?).ok()?;
-    let object = value.as_object_mut()?;
-    object.insert("session_id".to_string(), serde_json::json!(session_id));
-    Some(value.to_string())
+async fn resolve_operation_target(
+    db: &crate::db::Database,
+    info: &AddonInfo,
+    kind: OperationKind,
+    operation: &str,
+    target: AddonOperationTarget,
+) -> Result<ResolvedOperationTarget> {
+    let named: Vec<_> = info
+        .operations
+        .iter()
+        .filter(|candidate| candidate.kind == kind && candidate.name == operation)
+        .collect();
+    if named.is_empty() {
+        return Err(super::helpers::not_found("Operation not found"));
+    }
+
+    match target {
+        AddonOperationTarget::Server => {
+            if !named.iter().any(|candidate| candidate.scope == "server") {
+                return Err(super::helpers::bad_request(
+                    "operation scope does not match target",
+                ));
+            }
+            Ok(ResolvedOperationTarget {
+                backend_scope: Some(OperationScope::Server),
+                pane: None,
+                pane_id: None,
+                session_id: None,
+                cwd: None,
+            })
+        }
+        AddonOperationTarget::Session { session_id } => {
+            if session_id <= 0 {
+                return Err(super::helpers::bad_request("session_id must be positive"));
+            }
+            if !named.iter().any(|candidate| candidate.scope == "session") {
+                return Err(super::helpers::bad_request(
+                    "operation scope does not match target",
+                ));
+            }
+            let session = db
+                .get_session(session_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Session not found"))?;
+            let cwd = super::helpers::resolve_cwd_from_session(&session);
+            Ok(ResolvedOperationTarget {
+                backend_scope: Some(OperationScope::Session),
+                pane: None,
+                pane_id: None,
+                session_id: Some(session_id),
+                cwd,
+            })
+        }
+        AddonOperationTarget::Pane { pane, pane_id } => {
+            if pane.trim().is_empty() {
+                return Err(super::helpers::bad_request("pane is required"));
+            }
+            if !info.panes.iter().any(|declared| declared.id == pane) {
+                return Err(super::helpers::bad_request("pane does not belong to addon"));
+            }
+            let declared = match named
+                .iter()
+                .find(|candidate| candidate.scope == "pane" && candidate.pane == pane)
+            {
+                Some(candidate) => *candidate,
+                None if named.iter().any(|candidate| candidate.scope == "pane") => {
+                    return Err(super::helpers::bad_request(
+                        "operation is not declared for this pane",
+                    ))
+                }
+                None => {
+                    return Err(super::helpers::bad_request(
+                        "operation scope does not match target",
+                    ))
+                }
+            };
+            let requires_instance = declared.requires_instance.unwrap_or(true);
+
+            let Some(pane_id) = pane_id else {
+                if requires_instance {
+                    return Err(super::helpers::bad_request(
+                        "pane_id is required for this operation",
+                    ));
+                }
+                return Ok(ResolvedOperationTarget {
+                    backend_scope: None,
+                    pane: Some(pane),
+                    pane_id: None,
+                    session_id: None,
+                    cwd: None,
+                });
+            };
+            if pane_id <= 0 {
+                return Err(super::helpers::bad_request("pane_id must be positive"));
+            }
+            let stored_pane = db
+                .get_pane(pane_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Pane not found"))?;
+            if stored_pane.kind != pane {
+                return Err(super::helpers::bad_request(
+                    "pane kind does not match pane_id",
+                ));
+            }
+            let tab = db
+                .get_tab(stored_pane.tab_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Tab not found"))?;
+            let session = db
+                .get_session(tab.session_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Session not found"))?;
+            let cwd = super::helpers::resolve_cwd_from_session(&session);
+            Ok(ResolvedOperationTarget {
+                backend_scope: None,
+                pane: Some(pane),
+                pane_id: Some(pane_id),
+                session_id: Some(tab.session_id),
+                cwd,
+            })
+        }
+    }
+}
+
+async fn resolve_action_target(
+    ctx: &AppContext,
+    target: AddonActionTarget,
+) -> Result<(Option<i32>, Option<i32>, Option<String>)> {
+    match target {
+        AddonActionTarget::Server => Ok((None, None, None)),
+        AddonActionTarget::Session { session_id } => {
+            if session_id <= 0 {
+                return Err(super::helpers::bad_request("session_id must be positive"));
+            }
+            let session = ctx
+                .db
+                .get_session(session_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Session not found"))?;
+            let cwd = super::helpers::resolve_cwd_from_session(&session);
+            Ok((None, Some(session_id), cwd))
+        }
+        AddonActionTarget::Pane { pane_id } => {
+            if pane_id <= 0 {
+                return Err(super::helpers::bad_request("pane_id must be positive"));
+            }
+            let pane = ctx
+                .db
+                .get_pane(pane_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Pane not found"))?;
+            let tab = ctx
+                .db
+                .get_tab(pane.tab_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Tab not found"))?;
+            let session = ctx
+                .db
+                .get_session(tab.session_id)
+                .await?
+                .ok_or_else(|| super::helpers::not_found("Session not found"))?;
+            let cwd = super::helpers::resolve_cwd_from_session(&session);
+            Ok((Some(pane_id), Some(tab.session_id), cwd))
+        }
+    }
 }
 
 /// Find any pane of `kind` (a qualified pane id) in the same tab as `pane_id`.
@@ -688,28 +838,6 @@ async fn find_existing_pane_for_params(
         }
     }
     None
-}
-
-/// Extract a coded addon error from the SDK response envelope. An empty string
-/// or absent field means success (`None`); an object is the structured
-/// `AddonError`; a bare string is a legacy add-on-authored error.
-fn parse_addon_error(v: Option<&serde_json::Value>) -> Option<crate::addon_manager::AddonError> {
-    match v {
-        Some(val) if val.is_object() => {
-            Some(serde_json::from_value(val.clone()).unwrap_or_else(|_| {
-                crate::addon_manager::AddonError::internal("malformed addon error")
-            }))
-        }
-        Some(val) if val.is_string() => {
-            let s = val.as_str().unwrap_or("");
-            if s.is_empty() {
-                None
-            } else {
-                Some(crate::addon_manager::AddonError::from(s.to_string()))
-            }
-        }
-        _ => None,
-    }
 }
 
 #[utoipa::path(put, path = "/api/addon/{addon_id}/actions/{action_id}", tag = "addons",
@@ -1267,4 +1395,369 @@ pub async fn get_effective_positions(
     let result: Vec<EffectiveActionGroup> = groups.into_values().collect();
 
     Ok(Json(ApiResponse { data: result }))
+}
+
+#[cfg(test)]
+mod operation_target_tests {
+    use super::*;
+    use crate::addon_manager::{AddonPaneInfo, EventInfo, OperationInfo};
+    use crate::db::Database;
+    use axum::http::StatusCode;
+
+    fn operation(
+        name: &str,
+        kind: OperationKind,
+        scope: &str,
+        pane: &str,
+        requires_instance: Option<bool>,
+    ) -> OperationInfo {
+        OperationInfo {
+            name: name.to_string(),
+            kind,
+            description: String::new(),
+            scope: scope.to_string(),
+            pane: pane.to_string(),
+            requires_instance,
+            title: String::new(),
+            icon: String::new(),
+        }
+    }
+
+    fn addon_info() -> AddonInfo {
+        let pane_id = "com.example.repo:repo";
+        AddonInfo {
+            id: "com.example.repo".into(),
+            name: "repo".into(),
+            version: "1.0.0".into(),
+            description: String::new(),
+            author: String::new(),
+            operations: vec![
+                operation("refresh", OperationKind::Mutation, "server", "", None),
+                operation("status", OperationKind::Query, "session", "", None),
+                operation("status", OperationKind::Query, "server", "", None),
+                operation(
+                    "kind_only",
+                    OperationKind::Query,
+                    "pane",
+                    pane_id,
+                    Some(false),
+                ),
+                operation(
+                    "instance",
+                    OperationKind::Query,
+                    "pane",
+                    pane_id,
+                    Some(true),
+                ),
+            ],
+            collections: Vec::new(),
+            panes: vec![AddonPaneInfo {
+                id: pane_id.into(),
+                name: "repo".into(),
+                variants: Vec::new(),
+            }],
+            events: Vec::<EventInfo>::new(),
+            actions: Vec::new(),
+            config: Vec::new(),
+        }
+    }
+
+    async fn test_db() -> (Database, std::path::PathBuf) {
+        let path = std::env::temp_dir().join(format!(
+            "zem-test-operation-target-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let db = crate::db::open_database(&path)
+            .await
+            .expect("open test database");
+        (db, path)
+    }
+
+    async fn create_session(db: &Database, cwd: Option<&str>) -> (i32, i32) {
+        let mut session = crate::Session::new(format!("test-session-{}", uuid::Uuid::new_v4()));
+        session.cwd = cwd.map(str::to_string);
+        let session = db.upsert_session(&session).await.expect("upsert session");
+        let tab = db
+            .list_tabs(session.id)
+            .await
+            .expect("list tabs")
+            .into_iter()
+            .next()
+            .expect("auto-created tab");
+        let pane = db
+            .upsert_pane(&crate::Pane::new(
+                tab.id,
+                "com.example.repo:repo".to_string(),
+                "Repo".to_string(),
+            ))
+            .await
+            .expect("upsert pane");
+        (session.id, pane.id)
+    }
+
+    fn status(result: Result<ResolvedOperationTarget>) -> StatusCode {
+        match result {
+            Ok(_) => panic!("expected an error"),
+            Err(error) => error.status,
+        }
+    }
+
+    fn cleanup(path: &std::path::Path) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(format!("{}-wal", path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", path.display()));
+    }
+
+    #[test]
+    fn readonly_callers_cannot_invoke_mutations() {
+        let auth = AuthUser {
+            uuid: "reader".into(),
+            username: "reader".into(),
+            role: crate::types::UserRole::ReadOnly,
+            transport: crate::api::Transport::External,
+            credential: None,
+            tailnet_login: None,
+        };
+        assert!(check_access(&auth, &Permission::Read).is_ok());
+        assert!(check_access(&auth, &Permission::Write).is_err());
+    }
+
+    #[test]
+    fn operation_target_rejects_unknown_fields_and_scopes() {
+        for raw in [
+            r#"{"scope":"server","extra":true}"#,
+            r#"{"scope":"session","session_id":1,"extra":true}"#,
+            r#"{"scope":"pane","pane":"a:b","extra":true}"#,
+            r#"{"scope":"invalid"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<AddonOperationTarget>(raw).is_err(),
+                "accepted invalid target {raw}"
+            );
+        }
+        for raw in [
+            r#"{"scope":"server","extra":true}"#,
+            r#"{"scope":"session","session_id":1,"extra":true}"#,
+            r#"{"scope":"pane","pane_id":1,"extra":true}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<AddonActionTarget>(raw).is_err(),
+                "accepted invalid action target {raw}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn server_and_session_targets_resolve_without_panes() {
+        let (db, path) = test_db().await;
+        let info = addon_info();
+        let (session_id, _pane_id) = create_session(&db, Some("/tmp/repo")).await;
+
+        let server = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Mutation,
+            "refresh",
+            AddonOperationTarget::Server,
+        )
+        .await
+        .unwrap();
+        assert_eq!(server.backend_scope, Some(OperationScope::Server));
+        assert_eq!(server.session_id, None);
+        assert_eq!(server.cwd, None);
+
+        let server_status = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "status",
+            AddonOperationTarget::Server,
+        )
+        .await
+        .unwrap();
+        assert_eq!(server_status.backend_scope, Some(OperationScope::Server));
+        let session_status = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "status",
+            AddonOperationTarget::Session { session_id },
+        )
+        .await
+        .unwrap();
+        assert_eq!(session_status.backend_scope, Some(OperationScope::Session));
+        assert_eq!(session_status.session_id, Some(session_id));
+        assert_eq!(session_status.cwd.as_deref(), Some("/tmp/repo"));
+
+        let missing_session = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "status",
+            AddonOperationTarget::Session {
+                session_id: 999_999,
+            },
+        )
+        .await;
+        assert_eq!(status(missing_session), StatusCode::NOT_FOUND);
+
+        let (no_cwd_session, _) = create_session(&db, None).await;
+        let no_cwd = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "status",
+            AddonOperationTarget::Session {
+                session_id: no_cwd_session,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(no_cwd.session_id, Some(no_cwd_session));
+        assert_eq!(no_cwd.cwd, None);
+
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn pane_targets_enforce_instance_requirement_and_kind() {
+        let (db, path) = test_db().await;
+        let info = addon_info();
+        let (session_id, pane_id) = create_session(&db, Some("/tmp/repo")).await;
+        let pane = "com.example.repo:repo";
+
+        let kind_only = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "kind_only",
+            AddonOperationTarget::Pane {
+                pane: pane.into(),
+                pane_id: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(kind_only.pane.as_deref(), Some(pane));
+        assert_eq!(kind_only.pane_id, None);
+        assert_eq!(kind_only.session_id, None);
+        assert_eq!(kind_only.cwd, None);
+
+        let missing_instance = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "instance",
+            AddonOperationTarget::Pane {
+                pane: pane.into(),
+                pane_id: None,
+            },
+        )
+        .await;
+        assert_eq!(status(missing_instance), StatusCode::BAD_REQUEST);
+
+        let instance = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "instance",
+            AddonOperationTarget::Pane {
+                pane: pane.into(),
+                pane_id: Some(pane_id),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(instance.pane_id, Some(pane_id));
+        assert_eq!(instance.session_id, Some(session_id));
+        assert_eq!(instance.cwd.as_deref(), Some("/tmp/repo"));
+
+        let foreign = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "instance",
+            AddonOperationTarget::Pane {
+                pane: "com.example.other:repo".into(),
+                pane_id: Some(pane_id),
+            },
+        )
+        .await;
+        assert_eq!(status(foreign), StatusCode::BAD_REQUEST);
+
+        let missing_pane = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "instance",
+            AddonOperationTarget::Pane {
+                pane: pane.into(),
+                pane_id: Some(123_456),
+            },
+        )
+        .await;
+        assert_eq!(status(missing_pane), StatusCode::NOT_FOUND);
+
+        let mismatch_scope = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Mutation,
+            "refresh",
+            AddonOperationTarget::Pane {
+                pane: pane.into(),
+                pane_id: Some(pane_id),
+            },
+        )
+        .await;
+        assert_eq!(status(mismatch_scope), StatusCode::BAD_REQUEST);
+
+        let unknown = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "does_not_exist",
+            AddonOperationTarget::Server,
+        )
+        .await;
+        assert_eq!(status(unknown), StatusCode::NOT_FOUND);
+
+        cleanup(&path);
+    }
+
+    #[tokio::test]
+    async fn mismatched_pane_kind_is_rejected() {
+        let (db, path) = test_db().await;
+        let info = addon_info();
+        let (session_id, _) = create_session(&db, Some("/tmp/repo")).await;
+        let tab = db
+            .list_tabs(session_id)
+            .await
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        let other_pane = db
+            .upsert_pane(&crate::Pane::new(
+                tab.id,
+                "com.example.repo:other".to_string(),
+                "Other".to_string(),
+            ))
+            .await
+            .unwrap();
+
+        let mismatched = resolve_operation_target(
+            &db,
+            &info,
+            OperationKind::Query,
+            "instance",
+            AddonOperationTarget::Pane {
+                pane: "com.example.repo:repo".into(),
+                pane_id: Some(other_pane.id),
+            },
+        )
+        .await;
+        assert_eq!(status(mismatched), StatusCode::BAD_REQUEST);
+
+        cleanup(&path);
+    }
 }

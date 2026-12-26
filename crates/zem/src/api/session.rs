@@ -66,24 +66,21 @@ pub async fn create_session(
     Json(body): Json<CreateSessionBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<Session>>)> {
     check_access(&auth, &Permission::Write)?;
-    validate_name(&body.name).map_err(bad_request)?;
-    if let Some(ref base_dir) = body.base_directory {
-        crate::util::path::validate_session_base(base_dir, None)
-            .map_err(|e| bad_request(e.to_string()))?;
-    }
-    let mut session = Session::new(body.name.clone());
-    session.cwd = body.cwd;
-    session.base_directory = body.base_directory;
-    session.icon = body.icon;
-    session.color = body.color.filter(|c| !c.trim().is_empty());
-    let mut session = ctx.db.upsert_session(&session).await?;
-    super::helpers::attach_resolved_cwd_one(&ctx.db, &mut session).await;
-
-    let event_payload = serde_json::json!({ "session_id": session.id, "name": session.name });
-    ctx.addon_manager
-        .fire_app_event("session_created", &event_payload)
-        .await;
-    ctx.broadcast_event("session_created", &event_payload);
+    let session = crate::workspace::create_session_for_context(
+        &ctx,
+        crate::workspace::NewSession {
+            name: body.name,
+            cwd: body.cwd,
+            base_directory: body.base_directory,
+            icon: body.icon,
+            color: body.color,
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        crate::workspace::CreateSessionError::Invalid(message) => bad_request(message),
+        crate::workspace::CreateSessionError::Internal(error) => error.into(),
+    })?;
 
     tracing::info!(
         session_id = session.id,

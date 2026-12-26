@@ -10,8 +10,8 @@ use zem_addon_protocol::framing::{read_message, write_message, write_output_even
 use zem_addon_protocol::{AddonError, JsonMessage};
 
 use crate::builders::{
-    ActionHandler, ActionRequest, AppEventHandler, OnCreate, OnDestroy, OnResize, OperationHandler,
-    OperationRequest, SubscribeOutput,
+    ActionHandler, ActionRequest, AppEventHandler, BackendOperationHandler, BackendRequest,
+    OnCreate, OnDestroy, OnResize, OperationHandler, OperationRequest, SubscribeOutput,
 };
 use crate::context::AddonContext;
 
@@ -54,8 +54,66 @@ where
 // JSON helpers
 // ---------------------------------------------------------------------------
 
+fn decode_execution_request(
+    v: &serde_json::Value,
+) -> Result<
+    (
+        Vec<u8>,
+        serde_json::Value,
+        zem_addon_protocol::ExecutionContext,
+    ),
+    AddonError,
+> {
+    let context = json_execution_context(v)?;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(v.get("payload").and_then(|v| v.as_str()).unwrap_or(""))
+        .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {e}")))?;
+    let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+    Ok((raw, payload, context))
+}
+
+fn json_execution_context(
+    v: &serde_json::Value,
+) -> Result<zem_addon_protocol::ExecutionContext, AddonError> {
+    serde_json::from_value(
+        v.get("context")
+            .cloned()
+            .ok_or_else(|| AddonError::invalid_payload("host execution context is required"))?,
+    )
+    .map_err(|e| AddonError::invalid_payload(format!("invalid host execution context: {e}")))
+}
+
 fn json_pane_id(v: &serde_json::Value) -> i32 {
     v.get("pane_id").and_then(|x| x.as_i64()).unwrap_or(0) as i32
+}
+
+fn json_optional_pane_id(v: &serde_json::Value) -> Option<i32> {
+    v.get("pane_id")
+        .and_then(|x| x.as_i64())
+        .filter(|id| *id > 0)
+        .map(|id| id as i32)
+}
+
+fn operation_response(
+    result: Result<serde_json::Value, AddonError>,
+) -> Result<serde_json::Value, AddonError> {
+    match result {
+        Ok(v) => {
+            let out = serde_json::to_vec(&v).map_err(|e| {
+                AddonError::internal(format!("failed to serialize response: {}", e))
+            })?;
+            Ok(serde_json::json!({
+                "is_final": true,
+                "payload": base64::engine::general_purpose::STANDARD.encode(&out),
+                "error": "",
+            }))
+        }
+        Err(e) => Ok(serde_json::json!({
+            "is_final": true,
+            "payload": "",
+            "error": serde_json::to_value(&e).unwrap_or(serde_json::Value::Null),
+        })),
+    }
 }
 
 fn json_str(v: &serde_json::Value, key: &str) -> String {
@@ -75,6 +133,65 @@ fn json_extra(v: &serde_json::Value) -> serde_json::Value {
             }
         })
         .unwrap_or(serde_json::Value::Object(serde_json::Map::new()))
+}
+
+#[cfg(test)]
+mod caller_context_tests {
+    use super::*;
+    use zem_addon_protocol::{CallerContext, CallerRole, ExecutionContext};
+
+    #[test]
+    fn payload_cannot_spoof_host_context_and_raw_json_is_preserved() {
+        let raw = b" { \"user_uuid\": \"spoof\", \"role\": \"admin\", \"session_id\": 999, \"context\": {\"caller\":null} }\n";
+        let trusted = ExecutionContext {
+            caller: Some(CallerContext {
+                user_uuid: "authenticated".into(),
+                role: CallerRole::ReadOnly,
+            }),
+            session_id: Some(42),
+        };
+        let wire = serde_json::json!({
+            "payload": base64::engine::general_purpose::STANDARD.encode(raw),
+            "context": trusted,
+        });
+        let (decoded, payload, context) = decode_execution_request(&wire).unwrap();
+        assert_eq!(decoded, raw);
+        assert_eq!(payload["user_uuid"], "spoof");
+        assert_eq!(payload["session_id"], 999);
+        assert_eq!(context, trusted);
+    }
+
+    #[test]
+    fn binary_input_preserves_bytes_and_internal_call_has_no_caller() {
+        let raw = [0, 255, 27, 13, 10];
+        let wire = serde_json::json!({
+            "payload": base64::engine::general_purpose::STANDARD.encode(raw),
+            "context": { "caller": null, "session_id": 42 },
+        });
+        let (decoded, payload, context) = decode_execution_request(&wire).unwrap();
+        assert_eq!(decoded, raw);
+        assert!(payload.is_null());
+        assert!(context.caller.is_none());
+        assert_eq!(context.session_id, Some(42));
+    }
+
+    #[tokio::test]
+    async fn path_authorization_rejects_internal_calls_without_contacting_host() {
+        let ctx = AddonContext::new("/nonexistent-caller-context-test.sock", "base");
+        let error = ctx.validate_path_access("/", None).await.unwrap_err();
+        assert_eq!(error.to_string(), "authenticated caller is required");
+    }
+
+    #[test]
+    fn payload_context_does_not_substitute_for_missing_host_metadata() {
+        let wire = serde_json::json!({
+            "payload": base64::engine::general_purpose::STANDARD.encode(b"{\"caller\":{\"user_uuid\":\"spoof\",\"role\":\"admin\"}}"),
+        });
+        assert_eq!(
+            decode_execution_request(&wire).unwrap_err().code,
+            zem_addon_protocol::ERR_INVALID_PAYLOAD
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -106,6 +223,8 @@ impl Clone for PaneLifecycle {
 pub(crate) struct JsonServer {
     pub queries: HashMap<String, OperationHandler>,
     pub mutations: HashMap<String, OperationHandler>,
+    pub backend_queries: HashMap<String, BackendOperationHandler>,
+    pub backend_mutations: HashMap<String, BackendOperationHandler>,
     pub actions: HashMap<String, ActionHandler>,
     pub input_handlers: HashMap<String, crate::builders::InputHandler>,
     pub pane_lifecycle: HashMap<String, PaneLifecycle>,
@@ -133,10 +252,10 @@ impl JsonServer {
             "on_destroy" => self.handle_on_destroy(&params).await,
             "on_resize" => self.handle_on_resize(&params).await,
             "on_app_event" => self.handle_on_app_event(&params).await,
-            "layout_init" | "layout_apply" | "layout_place" | "layout_remove" | "layout_present" => {
-                self.handle_layout(method, &params).await
-            }
+            "layout_init" | "layout_apply" | "layout_place" | "layout_remove"
+            | "layout_present" => self.handle_layout(method, &params).await,
             "execute_pane_operation" => self.handle_execute_pane_operation(&params).await,
+            "execute_backend_operation" => self.handle_execute_backend_operation(&params).await,
             "execute_action" => self.handle_execute_action(&params).await,
             "write_input" => self.handle_write_input(&params).await,
             _ => Err(AddonError::code(
@@ -250,7 +369,8 @@ impl JsonServer {
 
         if let Some(handler) = self.app_events.get(&event_type) {
             if let Err(e) = catch_panic(handler(&payload, &self.ctx)).await {
-                tracing::warn!("app event handler failed: {}", e);
+                tracing::warn!(event_type = %event_type, error = %e, "app event handler failed");
+                return Err(e);
             }
         }
 
@@ -284,17 +404,12 @@ impl JsonServer {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, AddonError> {
-        let pane_id = json_pane_id(params);
+        let pane_id = json_optional_pane_id(params);
         let pane = json_str(params, "pane");
         let operation = json_str(params, "operation");
         let kind = json_str(params, "kind");
         let cwd = json_str(params, "cwd");
-        let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
-
-        let raw = base64::engine::general_purpose::STANDARD
-            .decode(payload_b64)
-            .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
-        let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+        let (raw, payload, context) = decode_execution_request(params)?;
 
         if pane.is_empty() {
             return Err(AddonError::invalid_payload(
@@ -315,25 +430,42 @@ impl JsonServer {
             cwd: &cwd,
             payload: &payload,
             raw: &raw,
+            context: &context,
         };
 
-        match catch_panic(handler(&req, &self.ctx)).await {
-            Ok(v) => {
-                let out = serde_json::to_vec(&v).map_err(|e| {
-                    AddonError::internal(format!("failed to serialize response: {}", e))
-                })?;
-                Ok(serde_json::json!({
-                    "is_final": true,
-                    "payload": base64::engine::general_purpose::STANDARD.encode(&out),
-                    "error": "",
-                }))
-            }
-            Err(e) => Ok(serde_json::json!({
-                "is_final": true,
-                "payload": "",
-                "error": serde_json::to_value(&e).unwrap_or(serde_json::Value::Null),
-            })),
+        operation_response(catch_panic(handler(&req, &self.ctx)).await)
+    }
+
+    async fn handle_execute_backend_operation(
+        &self,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value, AddonError> {
+        let operation = json_str(params, "operation");
+        let kind = json_str(params, "kind");
+        let scope = json_str(params, "scope");
+        let cwd = json_str(params, "cwd");
+        let (raw, payload, context) = decode_execution_request(params)?;
+
+        if scope != "server" && scope != "session" {
+            return Err(AddonError::invalid_payload(
+                "scope must be 'server' or 'session'",
+            ));
         }
+        let key = format!("{}.{}", scope, operation);
+        let handler = match kind.as_str() {
+            "query" => self.backend_queries.get(&key).cloned(),
+            "mutation" => self.backend_mutations.get(&key).cloned(),
+            _ => None,
+        };
+        let handler = handler.ok_or_else(|| AddonError::unknown_operation(&key))?;
+        let request = BackendRequest {
+            cwd: &cwd,
+            payload: &payload,
+            raw: &raw,
+            context: &context,
+        };
+
+        operation_response(catch_panic(handler(&request, &self.ctx)).await)
     }
 
     async fn handle_execute_action(
@@ -341,11 +473,7 @@ impl JsonServer {
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, AddonError> {
         let cwd = json_str(params, "cwd");
-        let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
-        let raw = base64::engine::general_purpose::STANDARD
-            .decode(payload_b64)
-            .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
-        let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+        let (raw, payload, context) = decode_execution_request(params)?;
         let action = json_str(params, "action");
         let handler = self
             .actions
@@ -353,10 +481,11 @@ impl JsonServer {
             .cloned()
             .ok_or_else(|| AddonError::unknown_action(&action))?;
         let request = ActionRequest {
-            pane_id: json_pane_id(params),
+            pane_id: json_optional_pane_id(params),
             cwd: &cwd,
             payload: &payload,
             raw: &raw,
+            context: &context,
         };
         let response = catch_panic(handler(&request, &self.ctx)).await?;
         Ok(serde_json::to_value(response).map_err(|e| AddonError::internal(e.to_string()))?)
@@ -366,23 +495,21 @@ impl JsonServer {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, AddonError> {
-        let pane_id = json_pane_id(params);
+        let pane_id = json_optional_pane_id(params)
+            .ok_or_else(|| AddonError::invalid_payload("pane_id is required for input"))?;
         let pane = json_str(params, "pane");
         let cwd = json_str(params, "cwd");
-        let payload_b64 = params.get("payload").and_then(|v| v.as_str()).unwrap_or("");
-        let raw = base64::engine::general_purpose::STANDARD
-            .decode(payload_b64)
-            .map_err(|e| AddonError::invalid_payload(format!("invalid payload encoding: {}", e)))?;
-        let payload = serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null);
+        let (raw, payload, context) = decode_execution_request(params)?;
         let handler = self.input_handlers.get(&pane).cloned().ok_or_else(|| {
             AddonError::not_supported(format!("input is not supported for pane '{}'", pane))
         })?;
         let request = OperationRequest {
-            pane_id,
+            pane_id: Some(pane_id),
             pane: &pane,
             cwd: &cwd,
             payload: &payload,
             raw: &raw,
+            context: &context,
         };
         catch_panic(handler(&request, &self.ctx)).await?;
         Ok(serde_json::json!({ "ok": true }))
@@ -453,4 +580,181 @@ pub(crate) async fn handle_connection(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod backend_operation_tests {
+    use super::*;
+    use serde_json::json;
+    use zem_addon_protocol::ExecutionContext;
+
+    fn test_server(
+        queries: HashMap<String, OperationHandler>,
+        backend_queries: HashMap<String, BackendOperationHandler>,
+    ) -> JsonServer {
+        let (_layer, handle) =
+            tracing_subscriber::reload::Layer::new(tracing_subscriber::EnvFilter::new("info"));
+        JsonServer {
+            queries,
+            mutations: HashMap::new(),
+            backend_queries,
+            backend_mutations: HashMap::new(),
+            actions: HashMap::new(),
+            input_handlers: HashMap::new(),
+            pane_lifecycle: HashMap::new(),
+            pane_collections: HashMap::new(),
+            app_events: HashMap::new(),
+            layouts: HashMap::new(),
+            ctx: AddonContext::new("/nonexistent-backend-test.sock", "test"),
+            panes: Arc::new(Mutex::new(HashMap::new())),
+            log_level_handle: handle,
+        }
+    }
+
+    fn encoded_payload(raw: &[u8]) -> serde_json::Value {
+        serde_json::Value::String(base64::engine::general_purpose::STANDARD.encode(raw))
+    }
+
+    fn decoded_result(response: &JsonMessage) -> serde_json::Value {
+        assert!(
+            response.error.is_none(),
+            "unexpected error: {:?}",
+            response.error
+        );
+        let payload = response
+            .result
+            .as_ref()
+            .and_then(|result| result.get("payload"))
+            .and_then(|payload| payload.as_str())
+            .expect("response payload");
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(payload)
+            .expect("base64 payload");
+        serde_json::from_slice(&bytes).expect("json payload")
+    }
+
+    #[tokio::test]
+    async fn backend_operation_runs_without_pane_fields() {
+        let handler: BackendOperationHandler = Arc::new(|req, _ctx| {
+            let cwd = req.cwd.to_string();
+            let payload = req.payload.clone();
+            let raw = req.raw.to_vec();
+            let session_id = req.context.session_id;
+            Box::pin(async move {
+                Ok(json!({
+                    "cwd": cwd,
+                    "payload": payload,
+                    "raw": raw,
+                    "session_id": session_id,
+                }))
+            })
+        });
+        let mut queries = HashMap::new();
+        queries.insert("session.repository_status".to_string(), handler);
+        let server = test_server(HashMap::new(), queries);
+        let raw = b"{ \"untrusted\": true }";
+        let response = server
+            .handle_message(JsonMessage::request(
+                1,
+                "execute_backend_operation",
+                json!({
+                    "operation": "repository_status",
+                    "kind": "query",
+                    "scope": "session",
+                    "cwd": "/tmp/repo",
+                    "payload": encoded_payload(raw),
+                    "context": ExecutionContext {
+                        caller: None,
+                        session_id: Some(42),
+                    },
+                }),
+            ))
+            .await;
+        let result = decoded_result(&response);
+        assert_eq!(result["cwd"], "/tmp/repo");
+        assert_eq!(result["session_id"], 42);
+        assert_eq!(result["payload"], json!({ "untrusted": true }));
+        assert_eq!(
+            result["raw"].as_array().unwrap(),
+            &raw.iter().map(|b| json!(b)).collect::<Vec<_>>()
+        );
+    }
+
+    #[tokio::test]
+    async fn kind_only_pane_operation_has_no_instance_id() {
+        let handler: OperationHandler = Arc::new(|req, _ctx| {
+            let pane_id = req.pane_id;
+            let pane = req.pane.to_string();
+            let cwd = req.cwd.to_string();
+            Box::pin(async move { Ok(json!({ "pane_id": pane_id, "pane": pane, "cwd": cwd })) })
+        });
+        let mut queries = HashMap::new();
+        queries.insert("repo.kind_only".to_string(), handler);
+        let server = test_server(queries, HashMap::new());
+        let response = server
+            .handle_message(JsonMessage::request(
+                2,
+                "execute_pane_operation",
+                json!({
+                    "pane": "repo",
+                    "operation": "kind_only",
+                    "kind": "query",
+                    "cwd": "",
+                    "payload": encoded_payload(b"{}"),
+                    "context": ExecutionContext {
+                        caller: None,
+                        session_id: None,
+                    },
+                }),
+            ))
+            .await;
+        let result = decoded_result(&response);
+        assert_eq!(result["pane_id"], serde_json::Value::Null);
+        assert_eq!(result["pane"], "repo");
+        assert_eq!(result["cwd"], "");
+    }
+
+    #[tokio::test]
+    async fn backend_operation_requires_host_context_and_known_scope() {
+        let server = test_server(HashMap::new(), HashMap::new());
+        let response = server
+            .handle_message(JsonMessage::request(
+                3,
+                "execute_backend_operation",
+                json!({
+                    "operation": "status",
+                    "kind": "query",
+                    "scope": "pane",
+                    "cwd": "",
+                    "payload": encoded_payload(b"{}"),
+                    "context": ExecutionContext {
+                        caller: None,
+                        session_id: None,
+                    },
+                }),
+            ))
+            .await;
+        assert_eq!(
+            response.error.unwrap().code,
+            zem_addon_protocol::ERR_INVALID_PAYLOAD
+        );
+
+        let response = server
+            .handle_message(JsonMessage::request(
+                4,
+                "execute_backend_operation",
+                json!({
+                    "operation": "status",
+                    "kind": "query",
+                    "scope": "server",
+                    "cwd": "",
+                    "payload": encoded_payload(b"{}"),
+                }),
+            ))
+            .await;
+        assert_eq!(
+            response.error.unwrap().code,
+            zem_addon_protocol::ERR_INVALID_PAYLOAD
+        );
+    }
 }

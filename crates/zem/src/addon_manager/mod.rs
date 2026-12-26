@@ -19,9 +19,9 @@ use crate::db::Database;
 use manifest::AddonManifest;
 use stream_manager::PaneStreamManager;
 
-pub use commands::AddonMeta;
+pub use commands::{parse_operation_response, AddonMeta, OperationDispatch, OperationResponse};
 pub use info::*;
-pub use manifest::OperationKind;
+pub use manifest::{OperationKind, OperationScope};
 pub use zem_addon_protocol::AddonError;
 
 /// Canonical id of zem's core addon (github.com/zem-sh/base). It ships every
@@ -53,6 +53,78 @@ pub struct AddonReloadFailure {
     pub error: String,
 }
 
+const APP_EVENT_QUEUE_CAPACITY: usize = 64;
+const APP_EVENT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
+
+struct QueuedAppEvent {
+    event_type: String,
+    payload: serde_json::Value,
+    deadline: tokio::time::Instant,
+}
+
+/// One worker and at most 64 waiting observations per process generation.
+struct AppEventQueue {
+    sender: tokio::sync::mpsc::Sender<QueuedAppEvent>,
+    worker: tokio::task::JoinHandle<()>,
+}
+
+impl AppEventQueue {
+    fn new(addon_id: String, client: JsonClient) -> Self {
+        let (sender, mut receiver) =
+            tokio::sync::mpsc::channel::<QueuedAppEvent>(APP_EVENT_QUEUE_CAPACITY);
+        let worker = tokio::spawn(async move {
+            while let Some(event) = receiver.recv().await {
+                if tokio::time::Instant::now() >= event.deadline {
+                    tracing::warn!(addon = %addon_id, event_type = %event.event_type,
+                        "dropping expired observational app event");
+                    continue;
+                }
+                // Cancellation resets this dedicated connection; the transport
+                // also bounds each request and never retries an uncertain send.
+                let result = tokio::time::timeout_at(
+                    event.deadline,
+                    client.request(
+                        "on_app_event",
+                        serde_json::json!({
+                            "event_type": event.event_type,
+                            "payload": event.payload,
+                        }),
+                    ),
+                )
+                .await;
+                match result {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => {
+                        tracing::warn!(addon = %addon_id,
+                            event_type = %event.event_type, error = %error,
+                            "observational app event delivery failed");
+                        if error.downcast_ref::<AddonError>().is_none() {
+                            tracing::warn!(addon = %addon_id, dropped = receiver.len(),
+                                "stopping observational delivery after uncertain transport failure");
+                            break;
+                        }
+                    }
+                    Err(_) => {
+                        tracing::warn!(addon = %addon_id,
+                            event_type = %event.event_type, dropped = receiver.len(),
+                            "observational app event deadline exceeded; stopping delivery for this process");
+                        // A cancelled RPC may still be executing in the addon.
+                        // Do not accumulate hung handlers by reconnecting.
+                        break;
+                    }
+                }
+            }
+        });
+        Self { sender, worker }
+    }
+}
+
+impl Drop for AppEventQueue {
+    fn drop(&mut self) {
+        self.worker.abort();
+    }
+}
+
 pub struct AddonEntry {
     pub manifest: AddonManifest,
     /// Directory the addon was loaded from. Reload compares it against the
@@ -73,9 +145,24 @@ pub struct AddonEntry {
     /// serves each connection in its own task, so a second connection keeps
     /// input off that queue.
     pub(crate) input_client: JsonClient,
+    app_events: Option<AppEventQueue>,
 }
 
 impl AddonEntry {
+    fn enqueue_app_event(&self, event_type: &str, payload: &serde_json::Value) {
+        let Some(queue) = &self.app_events else {
+            return;
+        };
+        if let Err(error) = queue.sender.try_send(QueuedAppEvent {
+            event_type: event_type.to_string(),
+            payload: payload.clone(),
+            deadline: tokio::time::Instant::now() + APP_EVENT_DEADLINE,
+        }) {
+            tracing::warn!(addon = %self.manifest.id, event_type, error = %error,
+                "dropping observational app event");
+        }
+    }
+
     /// Whether the addon's child process is still alive. A crashed or reaped
     /// process reads as not running, which reload treats as needing a restart.
     async fn is_running(&self) -> bool {
@@ -318,6 +405,37 @@ impl AddonManager {
         let mut manager = Self::empty();
         manager.app_event_tap = Some(tap);
         manager
+    }
+
+    /// Test-only manifest registration for host RPC tests that need a loaded
+    /// addon declaration without spawning a process.
+    #[cfg(test)]
+    pub(crate) fn register_manifest_for_test(&self, manifest: AddonManifest) {
+        self.register_manifest_with_socket_for_test(
+            manifest,
+            "/nonexistent-test-addon.sock".to_string(),
+        );
+    }
+
+    /// Like [`register_manifest_for_test`] but points the test add-on client at
+    /// a mock socket for operation dispatch tests.
+    #[cfg(test)]
+    pub(crate) fn register_manifest_with_socket_for_test(
+        &self,
+        manifest: AddonManifest,
+        socket_path: String,
+    ) {
+        let short_key = manifest.short_key().to_string();
+        let entry = Arc::new(AddonEntry {
+            manifest,
+            dir: PathBuf::new(),
+            fingerprint: None,
+            child: Mutex::new(None),
+            client: JsonClient::new(socket_path.clone()),
+            input_client: JsonClient::new(socket_path),
+            app_events: None,
+        });
+        self.state().addons.insert(short_key, entry);
     }
 
     pub(crate) async fn is_dead(&self, short_key: &str) -> bool {
@@ -961,6 +1079,9 @@ impl AddonManager {
 /// so the group is signalled to also catch grandchildren (e.g. shells spawned
 /// by the terminal addon).
 async fn kill_addon_child(key: &str, entry: &AddonEntry) {
+    if let Some(queue) = &entry.app_events {
+        queue.worker.abort();
+    }
     let mut guard = entry.child.lock().await;
     let Some(mut child) = guard.take() else {
         tracing::debug!("Addon '{}' has no running process — skipping kill", key);
@@ -1096,7 +1217,8 @@ async fn load_single_addon(
     let fingerprint = addon_fingerprint(path, &manifest);
 
     let addon_dir = std::env::temp_dir().join("zem-addons");
-    let socket_path = addon_dir.join(format!("{}.sock", short_key));
+    // A retired entry must never reconnect to the replacement process.
+    let socket_path = addon_dir.join(format!("{}.sock", uuid::Uuid::new_v4()));
     if let Err(e) = tokio::fs::remove_file(&socket_path).await {
         if e.kind() != std::io::ErrorKind::NotFound {
             tracing::warn!(
@@ -1151,7 +1273,7 @@ async fn load_single_addon(
 
     let socket = socket_path.to_str().unwrap_or_default().to_string();
     let client = JsonClient::new(socket.clone());
-    let input_client = JsonClient::new(socket);
+    let input_client = JsonClient::new(socket.clone());
 
     for pane_def in &manifest.pane {
         let pane_id = pane_def.id(&manifest.id);
@@ -1184,6 +1306,10 @@ async fn load_single_addon(
             .join(", ")
     );
 
+    let app_events = Some(AppEventQueue::new(
+        manifest.id.clone(),
+        JsonClient::new(socket),
+    ));
     Ok(Some((
         short_key,
         AddonEntry {
@@ -1193,6 +1319,7 @@ async fn load_single_addon(
             child: tokio::sync::Mutex::new(Some(child)),
             client,
             input_client,
+            app_events,
         },
     )))
 }
@@ -1232,6 +1359,292 @@ async fn wait_for_socket(path: &str, timeout_ms: u64) -> bool {
 }
 
 #[cfg(test)]
+mod app_event_delivery_tests {
+    use super::*;
+    use futures_util::FutureExt;
+    use tokio::io::BufReader;
+    use tokio::net::UnixListener;
+    use zem_addon_protocol::framing::{read_message, write_message};
+    use zem_addon_protocol::JsonMessage;
+
+    struct TestSocket(PathBuf);
+
+    impl TestSocket {
+        fn bind() -> (Self, UnixListener) {
+            let path = std::env::temp_dir().join(format!("{}.sock", uuid::Uuid::new_v4()));
+            let listener = UnixListener::bind(&path).expect("bind unique test socket");
+            (Self(path), listener)
+        }
+
+        fn client(&self) -> JsonClient {
+            JsonClient::new(self.0.to_string_lossy().into_owned())
+        }
+    }
+
+    impl Drop for TestSocket {
+        fn drop(&mut self) {
+            // Only the UUID-named socket created by this test is removed.
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    fn entry(socket: &TestSocket) -> Arc<AddonEntry> {
+        let manifest: AddonManifest =
+            toml::from_str("id = 'com.example.events'\nname = 'events'\nversion = '1.0.0'\n")
+                .unwrap();
+        Arc::new(AddonEntry {
+            app_events: Some(AppEventQueue::new(manifest.id.clone(), socket.client())),
+            manifest,
+            dir: PathBuf::new(),
+            fingerprint: None,
+            child: Mutex::new(None),
+            client: socket.client(),
+            input_client: socket.client(),
+        })
+    }
+
+    fn event(name: &str, deadline: tokio::time::Instant) -> QueuedAppEvent {
+        QueuedAppEvent {
+            event_type: name.into(),
+            payload: serde_json::json!({ "name": name }),
+            deadline,
+        }
+    }
+
+    async fn within<T>(future: impl std::future::Future<Output = T>) -> T {
+        tokio::time::timeout(std::time::Duration::from_secs(2), future)
+            .await
+            .expect("event test exceeded deadline")
+    }
+
+    #[tokio::test]
+    async fn bounded_queue_and_nonblocking_fire_preserve_synchronous_tap() {
+        let (socket, _listener) = TestSocket::bind();
+        let entry = entry(&socket);
+        let (tap, mut observations) = tokio::sync::broadcast::channel(128);
+        let manager = AddonManager::with_event_tap(tap);
+        manager
+            .state()
+            .addons
+            .insert("events".into(), entry.clone());
+        // This current-thread test never yields: the worker cannot consume yet.
+        for index in 0..=APP_EVENT_QUEUE_CAPACITY {
+            assert!(manager
+                .fire_app_event("observed", &serde_json::json!({ "index": index }))
+                .now_or_never()
+                .is_some());
+            let observed = observations.try_recv().expect("tap must be synchronous");
+            assert_eq!(observed.event_type, "observed");
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&observed.payload).unwrap()["index"],
+                index
+            );
+        }
+        let queue = entry.app_events.as_ref().unwrap();
+        assert_eq!(queue.sender.capacity(), 0);
+        assert!(matches!(
+            queue.sender.try_send(event(
+                "overflow",
+                tokio::time::Instant::now() + APP_EVENT_DEADLINE
+            )),
+            Err(tokio::sync::mpsc::error::TrySendError::Full(_))
+        ));
+        assert!(!queue.worker.is_finished());
+    }
+
+    #[tokio::test]
+    async fn coded_handler_failure_is_observed_without_stopping_fifo_delivery() {
+        let (socket, listener) = TestSocket::bind();
+        let queue = AppEventQueue::new("events".into(), socket.client());
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            for name in ["fails", "succeeds"] {
+                let request = read_message(&mut reader).await.unwrap().unwrap();
+                assert_eq!(request.method.as_deref(), Some("on_app_event"));
+                assert_eq!(request.params.as_ref().unwrap()["event_type"], name);
+                let response = if name == "fails" {
+                    JsonMessage::error(request.id, AddonError::internal("handler failed"))
+                } else {
+                    JsonMessage::response(request.id, serde_json::Value::Null)
+                };
+                write_message(&mut writer, &response).await.unwrap();
+            }
+        });
+        for name in ["fails", "succeeds"] {
+            queue
+                .sender
+                .try_send(event(
+                    name,
+                    tokio::time::Instant::now() + APP_EVENT_DEADLINE,
+                ))
+                .unwrap();
+        }
+        within(server).await.unwrap();
+        assert!(!queue.sender.is_closed());
+    }
+
+    #[tokio::test]
+    async fn uncertain_transport_failure_stops_worker_and_discards_queue() {
+        let (socket, listener) = TestSocket::bind();
+        let queue = AppEventQueue::new("events".into(), socket.client());
+        for name in ["first", "must_not_retry"] {
+            queue
+                .sender
+                .try_send(event(
+                    name,
+                    tokio::time::Instant::now() + APP_EVENT_DEADLINE,
+                ))
+                .unwrap();
+        }
+        let (stream, _) = within(listener.accept()).await.unwrap();
+        let mut reader = BufReader::new(stream);
+        let request = within(read_message(&mut reader)).await.unwrap().unwrap();
+        assert_eq!(request.params.unwrap()["event_type"], "first");
+        drop(reader); // Execution may have happened, but no response is returned.
+        within(queue.sender.closed()).await;
+        assert!(queue.worker.is_finished());
+        assert!(queue
+            .sender
+            .try_send(event(
+                "later",
+                tokio::time::Instant::now() + APP_EVENT_DEADLINE
+            ))
+            .is_err());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), listener.accept())
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn in_flight_deadline_stops_worker_and_closes_connection() {
+        let (socket, listener) = TestSocket::bind();
+        let queue = AppEventQueue::new("events".into(), socket.client());
+        queue
+            .sender
+            .try_send(event(
+                "stalls",
+                tokio::time::Instant::now() + std::time::Duration::from_millis(200),
+            ))
+            .unwrap();
+        queue
+            .sender
+            .try_send(event(
+                "discarded",
+                tokio::time::Instant::now() + APP_EVENT_DEADLINE,
+            ))
+            .unwrap();
+        let (stream, _) = within(listener.accept()).await.unwrap();
+        let mut reader = BufReader::new(stream);
+        assert!(within(read_message(&mut reader)).await.unwrap().is_some());
+        within(queue.sender.closed()).await;
+        assert!(queue.worker.is_finished());
+        assert!(within(read_message(&mut reader)).await.unwrap().is_none());
+        assert!(queue
+            .sender
+            .try_send(event(
+                "later",
+                tokio::time::Instant::now() + APP_EVENT_DEADLINE
+            ))
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn expired_queued_event_is_dropped_before_rpc() {
+        let (socket, listener) = TestSocket::bind();
+        let queue = AppEventQueue::new("events".into(), socket.client());
+        queue
+            .sender
+            .try_send(event("expired", tokio::time::Instant::now()))
+            .unwrap();
+        queue
+            .sender
+            .try_send(event(
+                "fresh",
+                tokio::time::Instant::now() + APP_EVENT_DEADLINE,
+            ))
+            .unwrap();
+        let (stream, _) = within(listener.accept()).await.unwrap();
+        let (reader, mut writer) = stream.into_split();
+        let mut reader = BufReader::new(reader);
+        let request = within(read_message(&mut reader)).await.unwrap().unwrap();
+        assert_eq!(request.params.unwrap()["event_type"], "fresh");
+        write_message(
+            &mut writer,
+            &JsonMessage::response(request.id, serde_json::Value::Null),
+        )
+        .await
+        .unwrap();
+        assert!(!queue.sender.is_closed());
+    }
+
+    #[tokio::test]
+    async fn unload_and_replacement_do_not_cross_event_generations() {
+        let (old_socket, old_listener) = TestSocket::bind();
+        let (new_socket, new_listener) = TestSocket::bind();
+        assert_ne!(old_socket.0, new_socket.0);
+        let old_entry = entry(&old_socket);
+        let manager = AddonManager::empty();
+        manager
+            .state()
+            .addons
+            .insert("events".into(), old_entry.clone());
+        manager
+            .fire_app_event("old_in_flight", &serde_json::Value::Null)
+            .await;
+        let (stream, _) = within(old_listener.accept()).await.unwrap();
+        let mut old_reader = BufReader::new(stream);
+        let old_request = within(read_message(&mut old_reader))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(old_request.params.unwrap()["event_type"], "old_in_flight");
+        manager
+            .fire_app_event("old_queued", &serde_json::Value::Null)
+            .await;
+        within(manager.hot_unload_addon("com.example.events"))
+            .await
+            .unwrap();
+        within(old_entry.app_events.as_ref().unwrap().sender.closed()).await;
+        assert!(within(read_message(&mut old_reader))
+            .await
+            .unwrap()
+            .is_none());
+        // Simulate the catalog commit of reload, without starting an addon binary.
+        let replacement = entry(&new_socket);
+        manager
+            .state()
+            .addons
+            .insert("events".into(), replacement.clone());
+        old_entry.enqueue_app_event("stale_reference", &serde_json::Value::Null);
+        manager
+            .fire_app_event("new_generation", &serde_json::Value::Null)
+            .await;
+        let (stream, _) = within(new_listener.accept()).await.unwrap();
+        let (reader, mut writer) = stream.into_split();
+        let mut reader = BufReader::new(reader);
+        let request = within(read_message(&mut reader)).await.unwrap().unwrap();
+        assert_eq!(request.params.unwrap()["event_type"], "new_generation");
+        write_message(
+            &mut writer,
+            &JsonMessage::response(request.id, serde_json::Value::Null),
+        )
+        .await
+        .unwrap();
+        assert!(tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            read_message(&mut reader)
+        )
+        .await
+        .is_err());
+        within(manager.hot_unload_addon("events")).await.unwrap();
+    }
+}
+
+#[cfg(test)]
 mod hot_reload_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
@@ -1260,6 +1673,7 @@ icon = "nerd:test"
             child: tokio::sync::Mutex::new(None),
             client: JsonClient::new("/nonexistent.sock".to_string()),
             input_client: JsonClient::new("/nonexistent.sock".to_string()),
+            app_events: None,
         });
         let pane_id = format!("{}:{}", id, pane);
         let mut state = manager.state();
@@ -1554,6 +1968,7 @@ icon = "nerd:test"
             child: tokio::sync::Mutex::new(Some(child)),
             client: JsonClient::new("/nonexistent.sock".to_string()),
             input_client: JsonClient::new("/nonexistent.sock".to_string()),
+            app_events: None,
         });
         let pane_id = format!("{}:{}", id, pane);
         let mut state = manager.state();

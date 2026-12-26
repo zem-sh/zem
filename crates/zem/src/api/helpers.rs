@@ -6,6 +6,7 @@ use crate::types::Event;
 
 use super::guard::GuardError;
 
+#[derive(Debug)]
 pub struct AppError {
     pub error: anyhow::Error,
     pub status: StatusCode,

@@ -3,6 +3,28 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Authenticated identity supplied by the host, never by operation payloads.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallerContext {
+    pub user_uuid: String,
+    pub role: CallerRole,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallerRole {
+    Admin,
+    User,
+    ReadOnly,
+}
+
+/// Host-resolved metadata. Internal calls explicitly have no authenticated caller.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecutionContext {
+    pub caller: Option<CallerContext>,
+    pub session_id: Option<i32>,
+}
+
 // ---------------------------------------------------------------------------
 // Error codes
 //

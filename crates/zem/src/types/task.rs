@@ -20,6 +20,65 @@ impl Default for TaskSchedule {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskOperationKind {
+    Query,
+    Mutation,
+}
+
+impl TaskOperationKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Query => "query",
+            Self::Mutation => "mutation",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskOperationScope {
+    Server,
+    Session,
+}
+
+impl TaskOperationScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Server => "server",
+            Self::Session => "session",
+        }
+    }
+}
+
+fn default_task_params() -> String {
+    "{}".to_string()
+}
+
+/// What executing a task actually runs. Existing tasks are shell scripts;
+/// add-on tasks call a declared pane-independent add-on query or mutation
+/// through the existing task runner and scheduler.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TaskExecutor {
+    Script,
+    AddonOperation {
+        addon_id: String,
+        operation: String,
+        kind: TaskOperationKind,
+        scope: TaskOperationScope,
+        #[serde(default = "default_task_params")]
+        params: String,
+    },
+}
+
+impl Default for TaskExecutor {
+    fn default() -> Self {
+        Self::Script
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct ScheduledTask {
     pub session_id: i32,
@@ -32,6 +91,8 @@ pub struct ScheduledTask {
 pub struct TaskMeta {
     pub name: String,
     pub script: String,
+    #[serde(default)]
+    pub executor: TaskExecutor,
     pub description: String,
     pub depends: Vec<String>,
     pub status: String,
@@ -46,6 +107,8 @@ pub struct TaskMeta {
 pub struct Task {
     pub name: String,
     pub script: String,
+    #[serde(default)]
+    pub executor: TaskExecutor,
     pub description: String,
     pub depends: Vec<String>,
     pub status: String,

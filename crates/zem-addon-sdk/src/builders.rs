@@ -16,7 +16,8 @@ pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 /// Request context passed to pane queries and mutations.
 #[derive(Debug)]
 pub struct OperationRequest<'a> {
-    pub pane_id: i32,
+    /// Present only when the operation targets an existing pane instance.
+    pub pane_id: Option<i32>,
     pub pane: &'a str,
     /// The resolved session working directory for the pane (pane → tab → session).
     pub cwd: &'a str,
@@ -24,19 +25,42 @@ pub struct OperationRequest<'a> {
     pub payload: &'a serde_json::Value,
     /// The raw request payload bytes (for non-JSON payloads like terminal input).
     pub raw: &'a [u8],
+    /// Trusted host metadata, independent of the caller-supplied payload.
+    pub context: &'a zem_addon_protocol::ExecutionContext,
+}
+
+/// Request context passed to pane-independent queries and mutations.
+#[derive(Debug)]
+pub struct BackendRequest<'a> {
+    /// Effective session cwd for session-scoped operations; empty otherwise.
+    pub cwd: &'a str,
+    /// The request payload parsed as JSON, or `null` when not valid JSON.
+    pub payload: &'a serde_json::Value,
+    /// The raw request payload bytes.
+    pub raw: &'a [u8],
+    /// Trusted host metadata, independent of the caller-supplied payload.
+    pub context: &'a zem_addon_protocol::ExecutionContext,
 }
 
 /// Request context passed to a global action.
 #[derive(Debug)]
 pub struct ActionRequest<'a> {
-    pub pane_id: i32,
+    pub pane_id: Option<i32>,
     pub cwd: &'a str,
     pub payload: &'a serde_json::Value,
     pub raw: &'a [u8],
+    /// Trusted host metadata, independent of the caller-supplied payload.
+    pub context: &'a zem_addon_protocol::ExecutionContext,
 }
 
 pub(crate) type OperationHandler = Arc<
     dyn Fn(&OperationRequest, &AddonContext) -> BoxFuture<Result<serde_json::Value, AddonError>>
+        + Send
+        + Sync,
+>;
+
+pub(crate) type BackendOperationHandler = Arc<
+    dyn Fn(&BackendRequest, &AddonContext) -> BoxFuture<Result<serde_json::Value, AddonError>>
         + Send
         + Sync,
 >;
@@ -181,6 +205,22 @@ impl OperationKind {
     }
 }
 
+/// Where a top-level add-on operation runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OperationScope {
+    Server,
+    Session,
+}
+
+impl OperationScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OperationScope::Server => "server",
+            OperationScope::Session => "session",
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Pane operation
 // ---------------------------------------------------------------------------
@@ -216,11 +256,12 @@ impl AddonCollection {
 pub struct PaneOperation {
     pub name: String,
     pub kind: OperationKind,
+    pub requires_instance: bool,
     pub(crate) handler: OperationHandler,
 }
 
 impl PaneOperation {
-    fn query<F, Fut>(name: &str, f: F) -> Self
+    fn query<F, Fut>(name: &str, requires_instance: bool, f: F) -> Self
     where
         F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
@@ -228,11 +269,12 @@ impl PaneOperation {
         Self {
             name: name.to_string(),
             kind: OperationKind::Query,
+            requires_instance,
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
     }
 
-    fn mutation<F, Fut>(name: &str, f: F) -> Self
+    fn mutation<F, Fut>(name: &str, requires_instance: bool, f: F) -> Self
     where
         F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
@@ -240,6 +282,30 @@ impl PaneOperation {
         Self {
             name: name.to_string(),
             kind: OperationKind::Mutation,
+            requires_instance,
+            handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
+        }
+    }
+}
+
+/// A pane-independent query or mutation declared at the addon level.
+pub struct BackendOperation {
+    pub name: String,
+    pub kind: OperationKind,
+    pub scope: OperationScope,
+    pub(crate) handler: BackendOperationHandler,
+}
+
+impl BackendOperation {
+    fn new<F, Fut>(name: &str, kind: OperationKind, scope: OperationScope, f: F) -> Self
+    where
+        F: Fn(&BackendRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        Self {
+            name: name.to_string(),
+            kind,
+            scope,
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
     }
@@ -395,13 +461,24 @@ impl Pane {
         self
     }
 
-    /// Add a read-only query operation to this pane.
+    /// Add a read-only query operation to this pane. The operation requires an
+    /// existing pane instance unless declared with [`kind_only_query`](Self::kind_only_query).
     pub fn query<F, Fut>(mut self, name: &str, f: F) -> Self
     where
         F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
-        self.queries.push(PaneOperation::query(name, f));
+        self.queries.push(PaneOperation::query(name, true, f));
+        self
+    }
+
+    /// Add a query that only needs the pane kind, not an open pane instance.
+    pub fn kind_only_query<F, Fut>(mut self, name: &str, f: F) -> Self
+    where
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.queries.push(PaneOperation::query(name, false, f));
         self
     }
 
@@ -438,13 +515,25 @@ impl Pane {
         self
     }
 
-    /// Add a mutating operation to this pane.
+    /// Add a mutating operation to this pane. The operation requires an
+    /// existing pane instance unless declared with
+    /// [`kind_only_mutation`](Self::kind_only_mutation).
     pub fn mutation<F, Fut>(mut self, name: &str, f: F) -> Self
     where
         F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
     {
-        self.mutations.push(PaneOperation::mutation(name, f));
+        self.mutations.push(PaneOperation::mutation(name, true, f));
+        self
+    }
+
+    /// Add a mutation that only needs the pane kind, not an open pane instance.
+    pub fn kind_only_mutation<F, Fut>(mut self, name: &str, f: F) -> Self
+    where
+        F: Fn(&OperationRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.mutations.push(PaneOperation::mutation(name, false, f));
         self
     }
 
@@ -750,6 +839,8 @@ pub struct Addon {
     pub app_events: Vec<Event>,
     pub actions: Vec<Action>,
     pub config_fields: Vec<ConfigField>,
+    pub backend_queries: Vec<BackendOperation>,
+    pub backend_mutations: Vec<BackendOperation>,
     pub on_startup: Option<AppEventHandler>,
 }
 
@@ -778,6 +869,8 @@ impl Addon {
             app_events: Vec::new(),
             actions: Vec::new(),
             config_fields: Vec::new(),
+            backend_queries: Vec::new(),
+            backend_mutations: Vec::new(),
             on_startup: None,
         }
     }
@@ -875,6 +968,32 @@ impl Addon {
     /// Declare several config fields at once (e.g. a generated settings set).
     pub fn configs(mut self, fields: Vec<ConfigField>) -> Self {
         self.config_fields.extend(fields);
+        self
+    }
+
+    /// Declare a pane-independent read-only query.
+    pub fn query<F, Fut>(mut self, name: &str, scope: OperationScope, f: F) -> Self
+    where
+        F: Fn(&BackendRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.backend_queries
+            .push(BackendOperation::new(name, OperationKind::Query, scope, f));
+        self
+    }
+
+    /// Declare a pane-independent mutation.
+    pub fn mutation<F, Fut>(mut self, name: &str, scope: OperationScope, f: F) -> Self
+    where
+        F: Fn(&BackendRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        self.backend_mutations.push(BackendOperation::new(
+            name,
+            OperationKind::Mutation,
+            scope,
+            f,
+        ));
         self
     }
 

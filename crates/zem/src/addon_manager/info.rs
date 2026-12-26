@@ -8,12 +8,17 @@ pub struct RuntimeAction {
 
 use super::manifest::OperationKind;
 
-/// Static metadata about a pane query or mutation surfaced to the frontend.
+/// Static metadata about an add-on operation surfaced to clients.
 pub struct OperationInfo {
     pub name: String,
     pub kind: OperationKind,
     pub description: String,
+    /// `server`, `session`, or `pane`.
+    pub scope: String,
+    /// Qualified pane identity for pane operations; empty for top-level operations.
     pub pane: String,
+    /// Present for pane operations only.
+    pub requires_instance: Option<bool>,
     pub title: String,
     pub icon: String,
 }

@@ -488,6 +488,10 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
     let cleanup_addon_mgr = addon_mgr.clone();
     let cleanup_pane_kind = pane_kind_clone.clone();
 
+    let input_context = zem_addon_protocol::ExecutionContext {
+        caller: Some(auth.caller_context()),
+        session_id: Some(session_id),
+    };
     // Input reader: WebSocket -> addon
     let mut input_reader = tokio::spawn(async move {
         while let Some(Ok(Message::Text(data))) = receiver.next().await {
@@ -496,7 +500,12 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
                     "input" => {
                         let started = std::time::Instant::now();
                         let result = input_reader_addon_mgr
-                            .write_input(&input_reader_pane_kind, pane_id, &input.data)
+                            .write_input(
+                                &input_reader_pane_kind,
+                                pane_id,
+                                &input.data,
+                                &input_context,
+                            )
                             .await;
                         let took = started.elapsed();
                         if took > std::time::Duration::from_millis(20) {

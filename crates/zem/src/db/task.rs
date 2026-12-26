@@ -1,4 +1,4 @@
-use crate::{ScheduledTask, Task, TaskMeta, TaskRun, TaskSchedule};
+use crate::{ScheduledTask, Task, TaskExecutor, TaskMeta, TaskRun, TaskSchedule};
 use anyhow::{Context, Result};
 use sqlx::Row;
 
@@ -9,7 +9,7 @@ use super::{task_from_row, task_meta_from_row, task_run_from_row, Database};
 impl Database {
     pub async fn list_tasks(&self, session_id: i32) -> Result<Vec<Task>> {
         let rows = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE session_id = ?1 ORDER BY name",
+            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id, executor_json FROM tasks WHERE session_id = ?1 ORDER BY name",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -23,7 +23,7 @@ impl Database {
 
     pub async fn list_task_meta(&self, session_id: i32) -> Result<Vec<TaskMeta>> {
         let rows = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners, schedule_json FROM tasks WHERE session_id = ?1 ORDER BY name",
+            "SELECT name, command, description, depends, status, last_exit_code, last_run_at, last_run_by, allowed_runners, schedule_json, executor_json FROM tasks WHERE session_id = ?1 ORDER BY name",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -37,7 +37,7 @@ impl Database {
 
     pub async fn get_task(&self, session_id: i32, name: &str) -> Result<Option<Task>> {
         let row = sqlx::query(
-            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id FROM tasks WHERE session_id = ?1 AND name = ?2",
+            "SELECT name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id, executor_json FROM tasks WHERE session_id = ?1 AND name = ?2",
         )
         .bind(session_id)
         .bind(name)
@@ -59,12 +59,14 @@ impl Database {
         allowed_runners: &[String],
         schedule: &TaskSchedule,
         schedule_user_id: &str,
+        executor: &TaskExecutor,
     ) -> Result<Task> {
         let depends_json = serde_json::to_string(depends)?;
         let runners_json = serde_json::to_string(allowed_runners)?;
         let schedule_json = serde_json::to_string(schedule)?;
+        let executor_json = serde_json::to_string(executor)?;
         let row = sqlx::query(
-            "INSERT INTO tasks (session_id, name, command, description, depends, allowed_runners, schedule_json, schedule_user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(session_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends, allowed_runners = excluded.allowed_runners, schedule_json = excluded.schedule_json, schedule_user_id = excluded.schedule_user_id RETURNING name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id",
+            "INSERT INTO tasks (session_id, name, command, description, depends, allowed_runners, schedule_json, schedule_user_id, executor_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(session_id, name) DO UPDATE SET command = excluded.command, description = excluded.description, depends = excluded.depends, allowed_runners = excluded.allowed_runners, schedule_json = excluded.schedule_json, schedule_user_id = excluded.schedule_user_id, executor_json = excluded.executor_json RETURNING name, command, description, depends, status, last_exit_code, last_output, last_run_at, last_run_by, allowed_runners, schedule_json, schedule_user_id, executor_json",
         )
         .bind(session_id)
         .bind(name)
@@ -74,6 +76,7 @@ impl Database {
         .bind(runners_json.as_str())
         .bind(schedule_json)
         .bind(schedule_user_id)
+        .bind(executor_json)
         .fetch_one(&self.pool)
         .await?;
         task_from_row(&row).context("task not found after upsert")

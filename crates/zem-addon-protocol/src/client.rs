@@ -2,9 +2,10 @@
 //!
 //! Used by the zem host to talk to addon processes and by addons to talk to
 //! the host's addon DB service. Requests are serialized over one persistent
-//! connection that is transparently reconnected on failure.
+//! connection. Failed requests are never resent; later requests reconnect.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
@@ -12,7 +13,9 @@ use tokio::net::UnixStream;
 use tokio::sync::{mpsc, Mutex};
 
 use crate::framing::{read_message, read_output_event, write_message};
-use crate::{JsonMessage, OutputEvent};
+use crate::{AddonError, JsonMessage, OutputEvent};
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// How many unmatched lines a request will skip before the connection is
 /// treated as desynchronized. Events and leftover replies from a cancelled
@@ -78,52 +81,63 @@ impl JsonClient {
         Ok(())
     }
 
-    /// Send a request and await the response that carries the same id.
+    /// Send once and await the response that carries the same id.
+    /// The 30-second deadline includes queueing, connection, and all I/O.
+    /// A transport failure does not imply the request was not executed.
     pub async fn request(
         &self,
         method: &str,
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
-        let mut inner = self.inner.lock().await;
+        self.request_with_timeout(method, params, REQUEST_TIMEOUT)
+            .await
+    }
 
-        if inner.reader.is_none() {
-            Self::connect(&mut inner).await?;
-        }
+    async fn request_with_timeout(
+        &self,
+        method: &str,
+        params: serde_json::Value,
+        timeout: Duration,
+    ) -> Result<serde_json::Value> {
+        tokio::time::timeout(timeout, async {
+            let mut inner = self.inner.lock().await;
+            // Only the lock owner can reset the socket. Cancelling a queued
+            // request must not disturb the request currently using it.
+            let mut reset = ResetConnectionOnDrop {
+                inner: &mut inner,
+                armed: true,
+            };
 
-        let id = inner.next_id;
-        inner.next_id += 1;
-        let msg = JsonMessage::request(id, method, params);
-        let mut line = serde_json::to_string(&msg)?;
-        line.push('\n');
+            if reset.inner.reader.is_none() {
+                Self::connect(reset.inner).await?;
+            }
 
-        // Arm after the first connect so a cancelled in-flight request cannot
-        // leave an unread reply on the socket for the next caller.
-        let mut reset = ResetConnectionOnDrop {
-            inner: &mut inner,
-            armed: true,
-        };
+            let id = reset.inner.next_id;
+            reset.inner.next_id += 1;
+            let msg = JsonMessage::request(id, method, params);
+            let mut line = serde_json::to_string(&msg)?;
+            line.push('\n');
 
-        // Send, reconnecting once if the connection is dead.
-        if Self::write_line(reset.inner, &line).await.is_err() {
-            drop_connection(reset.inner);
-            Self::connect(reset.inner).await?;
+            // Even a failed write may have delivered the mutation. Never retry
+            // a request whose execution outcome is unknown.
             Self::write_line(reset.inner, &line).await?;
-        }
+            let resp = Self::read_matching(reset.inner, id).await?;
+            reset.armed = false;
 
-        let resp = Self::read_matching(reset.inner, id, &line).await?;
-        reset.armed = false;
-
-        if let Some(err) = resp.error {
-            return Err(anyhow::Error::new(err));
-        }
-        Ok(resp.result.unwrap_or(serde_json::Value::Null))
+            if let Some(err) = resp.error {
+                return Err(anyhow::Error::new(err));
+            }
+            Ok(resp.result.unwrap_or(serde_json::Value::Null))
+        })
+        .await
+        .map_err(|_| anyhow::Error::new(AddonError::timeout("addon request deadline exceeded")))?
     }
 
     /// Read until the reply for `id` arrives. Skip events and leftover
     /// responses so a cancelled or late message cannot shift every later
-    /// caller onto the wrong payload. On a dropped connection, reconnect and
-    /// resend so the request is never silently lost.
-    async fn read_matching(inner: &mut Inner, id: u64, line: &str) -> Result<JsonMessage> {
+    /// caller onto the wrong payload. A lost reply is an error, not permission
+    /// to resend a potentially executed mutation.
+    async fn read_matching(inner: &mut Inner, id: u64) -> Result<JsonMessage> {
         let mut unmatched = 0usize;
         loop {
             let mut response_line = String::new();
@@ -133,9 +147,7 @@ impl JsonClient {
             };
             match read {
                 Ok(0) => {
-                    drop_connection(inner);
-                    Self::connect(inner).await?;
-                    Self::write_line(inner, line).await?;
+                    anyhow::bail!("addon connection closed before response for request {id}");
                 }
                 Ok(_) => {
                     let resp = serde_json::from_str::<JsonMessage>(&response_line)?;
@@ -207,10 +219,7 @@ mod tests {
 
     fn socket_path() -> PathBuf {
         let n = SOCKET_SEQ.fetch_add(1, Ordering::Relaxed);
-        std::env::temp_dir().join(format!(
-            "zem-jsonclient-{}-{n}.sock",
-            std::process::id()
-        ))
+        std::env::temp_dir().join(format!("zem-jsonclient-{}-{n}.sock", std::process::id()))
     }
 
     async fn bind_listener() -> (PathBuf, UnixListener) {
@@ -284,14 +293,42 @@ mod tests {
     #[tokio::test]
     async fn cancelled_request_does_not_shift_the_next_reply() {
         let (path, listener) = bind_listener().await;
-        tokio::spawn(serve_echo(listener));
+        let (received_tx, received_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            let req: JsonMessage = serde_json::from_str(&line).unwrap();
+            received_tx.send(()).unwrap();
+            line.clear();
+            assert_eq!(reader.read_line(&mut line).await.unwrap(), 0);
+            // A late reply on the cancelled connection cannot reach the next caller.
+            let _ = write_message(
+                &mut writer,
+                &JsonMessage::response(req.id, serde_json::json!("cancelled")),
+            )
+            .await;
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            reader.read_line(&mut line).await.unwrap();
+            let req: JsonMessage = serde_json::from_str(&line).unwrap();
+            write_message(
+                &mut writer,
+                &JsonMessage::response(req.id, serde_json::json!({ "method": req.method })),
+            )
+            .await
+            .unwrap();
+        });
         let client = JsonClient::new(path.to_string_lossy().into_owned());
 
         let slow = {
             let client = client.clone();
             tokio::spawn(async move { client.request("slow", serde_json::json!({})).await })
         };
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        received_rx.await.unwrap();
         slow.abort();
         let _ = slow.await;
 
@@ -300,6 +337,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(result["method"], "after-cancel");
+        server.await.unwrap();
         let _ = std::fs::remove_file(&path);
     }
 
@@ -322,10 +360,8 @@ mod tests {
             let req2: JsonMessage = serde_json::from_str(&second).unwrap();
 
             for req in [req1, req2] {
-                let resp = JsonMessage::response(
-                    req.id,
-                    serde_json::json!({ "method": req.method }),
-                );
+                let resp =
+                    JsonMessage::response(req.id, serde_json::json!({ "method": req.method }));
                 let mut line = serde_json::to_string(&resp).unwrap();
                 line.push('\n');
                 writer.write_all(line.as_bytes()).await.unwrap();
@@ -336,7 +372,7 @@ mod tests {
         // covers the skip-until-match path on a live connection.
         let stream = UnixStream::connect(&path).await.unwrap();
         let (reader, mut writer) = stream.into_split();
-        let mut reader = AsyncBufReader::new(reader);
+        let reader = AsyncBufReader::new(reader);
         let req1 = JsonMessage::request(1, "first", serde_json::json!({}));
         let req2 = JsonMessage::request(2, "second", serde_json::json!({}));
         for req in [&req1, &req2] {
@@ -352,12 +388,211 @@ mod tests {
             writer: Some(writer),
             next_id: 3,
         };
-        let matched = JsonClient::read_matching(&mut inner, 2, "{}\n")
-            .await
-            .unwrap();
+        let matched = JsonClient::read_matching(&mut inner, 2).await.unwrap();
         assert_eq!(matched.id, Some(2));
         assert_eq!(matched.result.unwrap()["method"], "second");
         let _ = std::fs::remove_file(&path);
+    }
+
+    fn assert_timeout(err: anyhow::Error) {
+        assert_eq!(
+            err.downcast_ref::<AddonError>().unwrap().code,
+            crate::ERR_TIMEOUT
+        );
+    }
+
+    #[tokio::test]
+    async fn lost_mutation_response_is_not_resent_and_next_request_recovers() {
+        let (path, listener) = bind_listener().await;
+        let executions = Arc::new(AtomicU64::new(0));
+        let server_executions = executions.clone();
+        let server = tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (reader, mut writer) = stream.into_split();
+                let mut reader = BufReader::new(reader);
+                let mut line = String::new();
+                reader.read_line(&mut line).await.unwrap();
+                let req: JsonMessage = serde_json::from_str(&line).unwrap();
+                if req.method.as_deref() == Some("mutate") {
+                    server_executions.fetch_add(1, Ordering::SeqCst);
+                    // Execute, then lose the response by closing the socket.
+                    continue;
+                }
+                write_message(
+                    &mut writer,
+                    &JsonMessage::response(req.id, serde_json::json!("fresh")),
+                )
+                .await
+                .unwrap();
+                break;
+            }
+        });
+        let client = JsonClient::new(path.to_string_lossy().into_owned());
+        let err = client
+            .request_with_timeout("mutate", serde_json::json!({}), Duration::from_millis(200))
+            .await
+            .unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("connection closed before response"));
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
+        let result = client
+            .request("fresh", serde_json::json!({}))
+            .await
+            .unwrap();
+        assert_eq!(result, "fresh");
+        server.await.unwrap();
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_write_is_not_resent_and_next_request_recovers() {
+        let (path, listener) = bind_listener().await;
+        let client = JsonClient::new(path.to_string_lossy().into_owned());
+        {
+            let mut inner = client.inner.lock().await;
+            JsonClient::connect(&mut inner).await.unwrap();
+            inner.writer.as_mut().unwrap().shutdown().await.unwrap();
+        }
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut line = String::new();
+            assert_eq!(
+                BufReader::new(&mut stream)
+                    .read_line(&mut line)
+                    .await
+                    .unwrap(),
+                0
+            );
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            reader.read_line(&mut line).await.unwrap();
+            let req: JsonMessage = serde_json::from_str(&line).unwrap();
+            assert_eq!(req.method.as_deref(), Some("fresh"));
+            write_message(
+                &mut writer,
+                &JsonMessage::response(req.id, serde_json::json!("fresh")),
+            )
+            .await
+            .unwrap();
+        });
+        assert!(client
+            .request("mutate", serde_json::json!({}))
+            .await
+            .is_err());
+        assert_eq!(
+            client
+                .request("fresh", serde_json::json!({}))
+                .await
+                .unwrap(),
+            "fresh"
+        );
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stalled_partial_response_times_out_and_next_request_recovers() {
+        let (path, listener) = bind_listener().await;
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            writer.write_all(b"{\"id\":1,\"result\":").await.unwrap();
+            line.clear();
+            // The deadline must close the interrupted connection.
+            assert_eq!(reader.read_line(&mut line).await.unwrap(), 0);
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            reader.read_line(&mut line).await.unwrap();
+            let req: JsonMessage = serde_json::from_str(&line).unwrap();
+            write_message(
+                &mut writer,
+                &JsonMessage::response(req.id, serde_json::json!("fresh")),
+            )
+            .await
+            .unwrap();
+        });
+        let client = JsonClient::new(path.to_string_lossy().into_owned());
+        let started = tokio::time::Instant::now();
+        let err = client
+            .request_with_timeout("stall", serde_json::json!({}), Duration::from_millis(100))
+            .await
+            .unwrap_err();
+        assert_timeout(err);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        let inner = client.inner.lock().await;
+        assert!(inner.reader.is_none() && inner.writer.is_none());
+        drop(inner);
+        assert_eq!(
+            client
+                .request("fresh", serde_json::json!({}))
+                .await
+                .unwrap(),
+            "fresh"
+        );
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn queued_request_times_out_without_cancelling_lock_owner() {
+        let (path, listener) = bind_listener().await;
+        let (received_tx, received_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let server = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            let req: JsonMessage = serde_json::from_str(&line).unwrap();
+            received_tx.send(()).unwrap();
+            release_rx.await.unwrap();
+            write_message(
+                &mut writer,
+                &JsonMessage::response(req.id, serde_json::json!("owner")),
+            )
+            .await
+            .unwrap();
+            line.clear();
+            reader.read_line(&mut line).await.unwrap();
+            let req: JsonMessage = serde_json::from_str(&line).unwrap();
+            assert_eq!(req.method.as_deref(), Some("fresh"));
+            write_message(
+                &mut writer,
+                &JsonMessage::response(req.id, serde_json::json!("fresh")),
+            )
+            .await
+            .unwrap();
+        });
+        let client = JsonClient::new(path.to_string_lossy().into_owned());
+        let owner = {
+            let client = client.clone();
+            tokio::spawn(async move { client.request("owner", serde_json::json!({})).await })
+        };
+        received_rx.await.unwrap();
+        let started = tokio::time::Instant::now();
+        let err = client
+            .request_with_timeout("queued", serde_json::json!({}), Duration::from_millis(50))
+            .await
+            .unwrap_err();
+        assert_timeout(err);
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(!owner.is_finished());
+        release_tx.send(()).unwrap();
+        assert_eq!(owner.await.unwrap().unwrap(), "owner");
+        assert_eq!(
+            client
+                .request("fresh", serde_json::json!({}))
+                .await
+                .unwrap(),
+            "fresh"
+        );
+        server.await.unwrap();
     }
 
     #[tokio::test]

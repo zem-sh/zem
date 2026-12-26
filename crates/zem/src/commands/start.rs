@@ -280,7 +280,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         db: db.clone(),
         addon_manager: addon_manager.clone(),
         registry: registry.clone(),
-        task_runner: Arc::new(TaskRunner::new(event_tx.clone())),
+        task_runner: Arc::new(TaskRunner::new(event_tx.clone(), addon_manager.clone())),
         event_tx: event_tx.clone(),
         log_tx: log_tx.clone(),
         log_buffer: log_buffer.clone(),

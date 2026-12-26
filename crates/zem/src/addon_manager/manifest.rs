@@ -5,13 +5,35 @@ use std::path::{Path, PathBuf};
 pub(crate) const MANIFEST_FILE: &str = "manifest.toml";
 const DEFAULT_EXECUTABLE: &str = "addon";
 
-pub const HOST_CAPABILITIES: &[&str] = &["notification.unfocused"];
+pub const CAPABILITY_WORKSPACE_CREATE_SESSION: &str = "workspace.create_session";
+pub const HOST_CAPABILITIES: &[&str] = &[
+    "notification.unfocused",
+    CAPABILITY_WORKSPACE_CREATE_SESSION,
+];
 
 /// Whether an addon operation or action is a read-only query or a mutation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperationKind {
     Query,
     Mutation,
+}
+
+/// Where a top-level add-on operation runs. Pane operations are always
+/// pane-scoped and are not represented by this enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationScope {
+    Server,
+    Session,
+}
+
+impl OperationScope {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OperationScope::Server => "server",
+            OperationScope::Session => "session",
+        }
+    }
 }
 
 impl OperationKind {
@@ -50,6 +72,21 @@ impl<'de> serde::Deserialize<'de> for OperationKind {
 #[serde(deny_unknown_fields)]
 pub struct AddonOperation {
     pub name: String,
+    pub requires_instance: bool,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub icon: String,
+}
+
+/// A pane-independent operation declared at the addon level.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddonBackendOperation {
+    pub name: String,
+    pub scope: OperationScope,
     #[serde(default)]
     pub description: String,
     #[serde(default)]
@@ -251,6 +288,10 @@ pub struct AddonManifest {
     #[serde(default)]
     pub required_zem_capabilities: Vec<String>,
     #[serde(default)]
+    pub query: Vec<AddonBackendOperation>,
+    #[serde(default)]
+    pub mutation: Vec<AddonBackendOperation>,
+    #[serde(default)]
     pub pane: Vec<AddonPane>,
     #[serde(default)]
     pub layout: Vec<AddonLayout>,
@@ -319,6 +360,66 @@ impl AddonManifest {
                     required,
                     HOST_CAPABILITIES.join(", ")
                 ));
+            }
+        }
+
+        let mut backend_identities = std::collections::HashSet::new();
+        for (kind, operations) in [
+            (OperationKind::Query, &self.query),
+            (OperationKind::Mutation, &self.mutation),
+        ] {
+            for operation in operations {
+                if operation.name.trim().is_empty() {
+                    return Err(format!(
+                        "{} declaration has an empty operation name",
+                        kind.as_str()
+                    ));
+                }
+                if !backend_identities.insert((kind, operation.scope, operation.name.as_str())) {
+                    return Err(format!(
+                        "{} '{}' is declared more than once in scope '{}'",
+                        kind.as_str(),
+                        operation.name,
+                        operation.scope.as_str()
+                    ));
+                }
+            }
+        }
+
+        let mut pane_names = std::collections::HashSet::new();
+        let mut pane_identities = std::collections::HashSet::new();
+        for pane in &self.pane {
+            if pane.name.trim().is_empty() {
+                return Err("pane declaration has an empty name".to_string());
+            }
+            if !pane_names.insert(pane.name.as_str()) {
+                return Err(format!("pane '{}' is declared more than once", pane.name));
+            }
+            for (kind, operations) in [
+                (OperationKind::Query, &pane.query),
+                (OperationKind::Mutation, &pane.mutation),
+            ] {
+                for operation in operations {
+                    if operation.name.trim().is_empty() {
+                        return Err(format!(
+                            "pane '{}' {} declaration has an empty operation name",
+                            pane.name,
+                            kind.as_str()
+                        ));
+                    }
+                    if !pane_identities.insert((
+                        kind.as_str(),
+                        pane.name.as_str(),
+                        operation.name.as_str(),
+                    )) {
+                        return Err(format!(
+                            "pane '{}' {} '{}' is declared more than once",
+                            pane.name,
+                            kind.as_str(),
+                            operation.name
+                        ));
+                    }
+                }
             }
         }
 
@@ -423,6 +524,144 @@ params = '{"command":"claude"}'
     fn manifest_without_variants_still_parses() {
         let manifest = manifest_with_variants("").expect("manifest parses");
         assert!(manifest.pane[0].variant.is_empty());
+    }
+
+    #[test]
+    fn checked_in_base_manifest_parses_and_validates() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../manifest.toml");
+        if !path.exists() {
+            return;
+        }
+        let mut manifest =
+            AddonManifest::load(path.parent().unwrap()).expect("base manifest loads");
+        manifest
+            .validate_compatibility()
+            .expect("base manifest validates");
+        assert!(!manifest.pane.is_empty());
+        assert!(manifest.pane.iter().all(|pane| pane
+            .query
+            .iter()
+            .chain(pane.mutation.iter())
+            .all(|operation| !operation.name.is_empty())));
+        for name in ["repository_status", "repository_branches"] {
+            assert!(
+                manifest.query.iter().any(|operation| operation.name == name
+                    && operation.scope == OperationScope::Session),
+                "base manifest missing session query {name}"
+            );
+        }
+        assert!(manifest.mutation.iter().any(|operation| {
+            operation.name == "create_worktree_session" && operation.scope == OperationScope::Server
+        }));
+        assert!(manifest
+            .required_zem_capabilities
+            .iter()
+            .any(|capability| capability == CAPABILITY_WORKSPACE_CREATE_SESSION));
+    }
+
+    #[test]
+    fn top_level_operations_parse_and_validate_shared_names_across_scopes() {
+        let manifest: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.repo"
+name = "repo"
+version = "1.0.0"
+
+[[query]]
+name = "status"
+scope = "server"
+
+[[query]]
+name = "status"
+scope = "session"
+
+[[mutation]]
+name = "refresh"
+scope = "server"
+
+[[pane]]
+name = "repo"
+
+[[pane.query]]
+name = "status"
+requires_instance = true
+
+[[pane.query]]
+name = "kind_only"
+requires_instance = false
+"#,
+        )
+        .expect("manifest parses");
+        assert_eq!(manifest.query.len(), 2);
+        assert_eq!(manifest.mutation.len(), 1);
+        assert_eq!(manifest.query[0].scope, OperationScope::Server);
+        assert!(!manifest.pane[0].query[1].requires_instance);
+        manifest.validate_compatibility().unwrap();
+    }
+
+    #[test]
+    fn duplicate_operation_identities_are_rejected() {
+        let backend: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.dup"
+name = "dup"
+version = "1.0.0"
+
+[[query]]
+name = "status"
+scope = "server"
+
+[[query]]
+name = "status"
+scope = "server"
+"#,
+        )
+        .expect("manifest parses");
+        assert!(backend
+            .validate_compatibility()
+            .unwrap_err()
+            .contains("more than once"));
+
+        let pane: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.dup"
+name = "dup"
+version = "1.0.0"
+
+[[pane]]
+name = "repo"
+
+[[pane.mutation]]
+name = "save"
+requires_instance = true
+
+[[pane.mutation]]
+name = "save"
+requires_instance = false
+"#,
+        )
+        .expect("manifest parses");
+        assert!(pane
+            .validate_compatibility()
+            .unwrap_err()
+            .contains("more than once"));
+    }
+
+    #[test]
+    fn pane_operations_require_requires_instance() {
+        let manifest = r#"
+id = "com.example.legacy"
+name = "legacy"
+version = "1.0.0"
+
+[[pane]]
+name = "repo"
+
+[[pane.query]]
+name = "status"
+"#;
+        let error = toml::from_str::<AddonManifest>(manifest).unwrap_err();
+        assert!(error.to_string().contains("requires_instance"));
     }
 
     #[test]
