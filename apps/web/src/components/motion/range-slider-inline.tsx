@@ -274,6 +274,7 @@ export function InlineSlider({
       onPointerUp={endGesture}
       onPointerCancel={endGesture}
       onLostPointerCapture={endGesture}
+      data-slot="inline-slider"
       className={cn(
         "relative h-10 w-full touch-none select-none overflow-hidden rounded-lg bg-muted",
         TOUCH_GESTURE_CLASS,

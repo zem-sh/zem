@@ -11,6 +11,7 @@ export function NerdIcon({ icon, className }: { icon: keyof typeof nerdIcons; cl
   if (!code) return null
   return (
     <span
+      data-nerd-font=""
       className={`size-full flex items-center justify-center leading-none ${className ?? ''}`}
       style={{ fontFamily: "'SymbolsNerdFontMono', monospace" }}
     >

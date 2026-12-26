@@ -6,6 +6,7 @@ export interface AddonOperationDef {
   kind: 'query' | 'mutation'
   description: string
   pane: string
+  requiresInstance: boolean
   addonId: string
 }
 
@@ -33,12 +34,14 @@ class AddonOperationCache {
         try {
           const manifest = await addonApi.getManifest(meta.id)
           for (const operation of manifest.operations ?? []) {
+            if (operation.scope !== 'pane' || !operation.pane) continue
             const definition: AddonOperationDef = {
               name: operation.name,
               title: operation.title || undefined,
               kind: operation.kind === 'query' ? 'query' : 'mutation',
               description: operation.description || '',
               pane: operation.pane,
+              requiresInstance: operation.requires_instance !== false,
               addonId: meta.id,
             }
             const entries = collected.get(operation.pane) ?? []

@@ -252,10 +252,10 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
       </Popover>
 
       <Dialog open={selectedRunId !== null} onOpenChange={open => { if (!open) { setSelectedRunId(null); setSelectedRunDetails(null) } }}>
-        <DialogContent className="sm:max-w-4xl gap-0 overflow-hidden border border-border p-0" style={{ backgroundColor: 'var(--secondary)' }}>
+        <DialogContent className="sm:max-w-4xl gap-0 overflow-hidden border border-border p-0" style={{ backgroundColor: 'var(--surface)' }}>
           <DialogTitle className="sr-only">{selectedRun?.task_name ?? 'Task run'}</DialogTitle>
           <DialogDescription className="sr-only">Task output and run status</DialogDescription>
-          <div className="flex items-center justify-between gap-3 border-b border-border p-4 pr-12" style={{ backgroundColor: 'var(--secondary)' }}>
+          <div className="flex items-center justify-between gap-3 border-b border-border p-4 pr-12" style={{ backgroundColor: 'var(--surface)' }}>
             <div className="flex min-w-0 items-center gap-2">
               <p className="truncate text-sm font-medium">
                 {selectedRun?.task_name ?? 'Loading task run'}
@@ -300,7 +300,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-1 text-[10px] text-muted-foreground" style={{ backgroundColor: 'var(--secondary)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-1 text-[10px] text-muted-foreground" style={{ backgroundColor: 'var(--surface)' }}>
             <span className="flex items-center gap-1.5">
               <span className={cn('size-1.5 rounded-full', selectedRun?.status === 'running' ? 'animate-pulse bg-blue-600 dark:bg-blue-400' : selectedRun?.status === 'success' ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-red-600 dark:bg-red-400')} />
               {selectedRun?.status === 'running' ? 'Running' : selectedRun?.status === 'success' ? 'Completed successfully' : selectedRun ? 'Failed' : 'Loading run'}

@@ -1,5 +1,6 @@
 import { setPaneUserUuid } from './pane-runtime'
 import { isHostOwned } from './connections-bridge'
+import type { AddonOperationTarget } from './api/types'
 
 // ─── Per-server credentials ──────────────────────────────────────────────────
 //
@@ -132,8 +133,8 @@ export function authHeaders(serverId?: string | null): Record<string, string> {
  * `/queries/{query}` endpoint enforces read access, so no manifest lookup is
  * needed to know a query is safe for viewers.
  */
-export async function addonQuery<T>(addonId: string, query: string, params: Record<string, unknown>, pane?: string, serverId?: string): Promise<T> {
-  return addonOperation<T>('queries', addonId, query, params, pane, serverId)
+export async function addonQuery<T>(addonId: string, query: string, params: Record<string, unknown>, target: AddonOperationTarget, serverId?: string): Promise<T> {
+  return addonOperation<T>('queries', addonId, query, params, target, serverId)
 }
 
 /**
@@ -141,8 +142,8 @@ export async function addonQuery<T>(addonId: string, query: string, params: Reco
  * self-explanatory: the `/mutations/{mutation}` endpoint enforces write access,
  * so no manifest lookup is needed to know a mutation requires an editor.
  */
-export async function addonMutation<T>(addonId: string, mutation: string, params: Record<string, unknown>, pane?: string, serverId?: string): Promise<T> {
-  return addonOperation<T>('mutations', addonId, mutation, params, pane, serverId)
+export async function addonMutation<T>(addonId: string, mutation: string, params: Record<string, unknown>, target: AddonOperationTarget, serverId?: string): Promise<T> {
+  return addonOperation<T>('mutations', addonId, mutation, params, target, serverId)
 }
 
 async function addonOperation<T>(
@@ -150,15 +151,15 @@ async function addonOperation<T>(
   addonId: string,
   name: string,
   params: Record<string, unknown>,
-  pane?: string,
+  target: AddonOperationTarget,
   serverId?: string,
 ): Promise<T> {
   const creds = resolveCredentials(serverId)
   if (!creds) throw new Error('no server connected')
   const body: Record<string, unknown> = {
-    params: JSON.stringify({ ...params, user_uuid: creds.uuid }),
+    params: JSON.stringify(params),
+    target,
   }
-  if (pane) body.pane = pane
   const res = await fetch(`${creds.baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
     method: 'POST',
     headers: {

@@ -133,9 +133,11 @@ export function PaneItem({
       <div
         onClick={onFocusPane}
         onContextMenu={onContextMenu}
+        data-sidebar-row=""
         data-flash
         data-flash-action="click"
         data-flash-label={title}
+        aria-current={isFocused ? 'page' : undefined}
         className={cn(
           'group/pane relative z-10 p-3 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
           menuRowHoverClass,

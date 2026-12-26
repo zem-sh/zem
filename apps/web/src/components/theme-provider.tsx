@@ -53,8 +53,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // Only the desktop shell has a transparent window behind the page; the
     // browser client always keeps the opaque canvas colour.
     const bg = vars['--background']
+    const sidebar = vars['--sidebar']
     if (isTauri() && transparentBackground && bg) {
       root.style.setProperty('--background', withAlpha(bg, transparentBackgroundAlpha))
+      if (sidebar) root.style.setProperty('--sidebar', withAlpha(sidebar, transparentBackgroundAlpha))
     }
     // index.html paints the boot loader by setting an inline opaque background
     // on <html>. Drop it once the theme owns --background, otherwise that

@@ -74,12 +74,14 @@
   --resize-dur: 300ms;
   --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --font-sans: -apple-system, "system-ui", Inter, system-ui, "Helvetica Neue", Arial, sans-serif;
+  --sidebar: var(--background);
 }
 
 
 @theme inline {
   --font-sans: -apple-system, "system-ui", Inter, system-ui, "Helvetica Neue", Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
   --color-background: var(--background);
+  --color-sidebar: var(--sidebar);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);

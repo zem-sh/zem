@@ -25,7 +25,7 @@ export function ThemePreview({ theme, className }: ThemePreviewProps) {
       )}
     >
       {/* Sidebar */}
-      <div className="absolute inset-y-0 left-0 flex w-[26%] flex-col gap-1.5 border-r border-border bg-background p-2">
+      <div className="absolute inset-y-0 left-0 flex w-[26%] flex-col gap-1.5 border-r border-border bg-sidebar p-2">
         <div className="mb-1 h-1.5 w-1/2 rounded-full bg-foreground/80" />
         {[70, 55, 62].map((w, i) => (
           <div
@@ -44,11 +44,11 @@ export function ThemePreview({ theme, className }: ThemePreviewProps) {
       {/* Main area */}
       <div className="absolute inset-y-0 right-0 flex w-[74%] flex-col">
         {/* Tab strip */}
-        <div className="flex h-[16%] items-end gap-1 border-b border-border bg-secondary px-1.5 pb-0">
-          <div className="flex h-[82%] items-center gap-1 rounded-t-md border border-b-0 border-border bg-pane px-1.5">
+        <div className="flex h-[16%] items-center gap-1 px-1.5">
+          <div className="flex h-[62%] items-center gap-1 rounded-md border border-border bg-pane px-1.5">
             <span className="h-1.5 w-6 rounded-full bg-foreground/80" />
           </div>
-          <div className="flex h-[82%] items-center px-1.5">
+          <div className="flex h-[62%] items-center rounded-md border border-border bg-pane px-1.5">
             <span className="h-1.5 w-5 rounded-full bg-muted-foreground/70" />
           </div>
         </div>

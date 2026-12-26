@@ -8,7 +8,7 @@ import { InlineSlider } from '@/components/motion/range-slider-inline'
 import { useDialogStore } from '@/store/dialog-store'
 import { isTauri, openTextFiles } from '@/lib/platform'
 import { ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, useZoom, zoomBy } from '@/lib/zoom'
-import { findThemes, parseThemeJson, themeChoices, themeForMode, themeToJson, type ThemeDefinition } from '@/lib/theme'
+import { parseThemeJson, themeChoices, themeForMode, themeIsPinned, themeToJson, type ThemeDefinition } from '@/lib/theme'
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { ThemePreview } from './theme-preview'
@@ -251,12 +251,11 @@ export function ZoomRow() {
 /** System / Light / Dark, each painting the active theme; a theme that ships
  *  one mode only pins the choice. */
 export function AppearanceModeCards({ showHints = true }: { showHints?: boolean }) {
-  const { theme: mode, resolvedTheme, setTheme: setMode } = useTheme()
+  const { theme: mode, setTheme: setMode } = useTheme()
   const themeId = useThemeStore(s => s.theme)
   const customThemes = useThemeStore(s => s.customThemes)
 
-  const active = themeForMode(themeId, resolvedTheme, customThemes)
-  const pinned = findThemes(themeId, customThemes).length === 1 && active.appearance !== undefined
+  const pinned = themeIsPinned(themeId, customThemes)
 
   return (
     <div className="grid grid-cols-3 gap-2">
@@ -348,9 +347,8 @@ export function ThemeCards({ actions }: { actions?: (theme: ThemeDefinition) => 
     <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">
       {themeChoices(customThemes).map(c => {
         // A theme not written for the current mode still previews, in its own pinned mode.
-        const entries = findThemes(c.id, customThemes)
-        const preview = entries.find(t => (t.appearance ?? resolvedTheme) === resolvedTheme) ?? entries[0]
-        const pinnedToOne = entries.length === 1 && preview.appearance !== undefined
+        const preview = themeForMode(c.id, resolvedTheme, customThemes)
+        const pinnedToOne = themeIsPinned(c.id, customThemes)
         return (
           <PreviewCard
             key={c.id}

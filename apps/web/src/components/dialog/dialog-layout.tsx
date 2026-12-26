@@ -335,7 +335,7 @@ export function DialogLayout({
         )}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <div className={cn('flex min-h-0 shrink-0 flex-col bg-background', !isMobile && 'w-60 border-r border-border')}>
+        <div className={cn('flex min-h-0 shrink-0 flex-col bg-sidebar', !isMobile && 'w-60 border-r border-border')}>
           <div className={cn('flex flex-col gap-2 px-2 pb-4 pt-3', !isMobile && 'sm:pt-4')}>
             <div className={cn('flex items-center pl-1 pr-8', !isMobile && 'sm:pr-1')}>
               {/* The mobile dialog is edge-to-edge, so it passes under the native
@@ -460,7 +460,7 @@ export function DialogLayout({
                         'shrink-0 whitespace-nowrap rounded-lg p-2.5 text-left text-sm transition-colors cursor-pointer',
                         item.icon && 'flex items-center gap-2',
                         activeTab === item.value
-                          ? 'text-foreground font-medium bg-foreground/5'
+                          ? 'text-foreground font-medium bg-muted'
                           : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5',
                       )}
                     >

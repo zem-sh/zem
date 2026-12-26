@@ -117,7 +117,7 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
     if (!statusData?.action || statusData.action.type !== 'click') return
     try {
       const { ERR_ADDON_PROCESS_DEAD } = await import('@/lib/api/types')
-      const result = await addonApi.execute(item.addon_id, item.item_id, {}, useLayoutStore.getState().focusedPaneId ?? undefined)
+      const result = await addonApi.execute(item.addon_id, item.item_id, {})
       if (!result.success && result.error) {
         // React to the coded error instead of parsing message text: a dead
         // addon is a host condition, distinct from a handler-level failure.
@@ -137,7 +137,7 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
   const handleSelect = async (value: string) => {
     if (!statusData?.action || statusData.action.type !== 'select') return
     try {
-      const result = await addonApi.execute(item.addon_id, item.item_id, { format: value }, useLayoutStore.getState().focusedPaneId ?? undefined)
+      const result = await addonApi.execute(item.addon_id, item.item_id, { format: value })
       if (!result.success && result.error) {
         showToast({ title: 'Action Error', description: result.error.message, status: 'error', duration: 5000 })
       } else if (!handleActionResponse(result.data)) {
@@ -239,16 +239,19 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
         <SelectTrigger
           chevron={false}
           size="sm"
-          className="min-w-0 gap-1 border-none bg-transparent text-[11px]"
+          className="min-w-0 gap-1 border-none bg-transparent hover:bg-transparent text-[11px] shadow-none"
           // The trigger's base styles set their own height, padding, radius and
-          // background; inline values keep status-bar items on the same compact
-          // 20px rhythm and transparent against the bar.
+          // background; inline values keep bar items on the same compact rhythm
+          // and unfilled against the bar. hover:bg-transparent also drops the
+          // base hover:bg-input/50 class, which theme CSS treats as an input fill.
           style={{
             height: isTall ? 32 : 20,
             minHeight: 0,
             padding: isTall ? '0 8px' : '0 4px',
             borderRadius: 4,
             background: 'transparent',
+            border: 'none',
+            boxShadow: 'none',
           }}
         >
           <div className="flex items-center gap-1">

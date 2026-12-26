@@ -17,12 +17,10 @@ export function useAddonActionsSource(actions: PaletteAddonAction[]): PaletteIte
   return useMemo(() => {
     const runAddonAction = async (action: PaletteAddonAction, params: Record<string, unknown>) => {
       try {
-        const state = useLayoutStore.getState()
         const result = await addonApi.execute(
           action.addonId,
           action.id,
           params,
-          state.focusedPaneId ?? undefined,
         )
         if (!result.success && result.error) {
           showToast({

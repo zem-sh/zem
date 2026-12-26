@@ -27,8 +27,9 @@ export function Index() {
 
   return (
     <div
+      data-workspace-area="conversation"
       className={cn(
-        'flex min-w-0 flex-col border-border/70 h-full bg-secondary',
+        'flex min-w-0 flex-col border-border/70 h-full bg-background',
         // The docked sidebar owns the left edge and inset on desktop. On
         // mobile the sidebar is an overlay drawer, so content goes edge to edge.
         isMobile ? 'border-l-0' :
@@ -45,7 +46,7 @@ export function Index() {
           onHoverChange={setHoveredTabBar}
         />
       )}
-      <div className="flex-1 min-h-0 pt-2.5">
+      <div data-chat-canvas className="flex-1 min-h-0 pt-2.5 h-full">
         <LayoutHost />
       </div>
       {hasSession && !zen && (

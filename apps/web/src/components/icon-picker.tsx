@@ -233,6 +233,7 @@ export function IconPicker({ value, onSelect, children, align = 'center', side =
                                 'size-8 flex items-center justify-center rounded text-lg transition-colors',
                                 isSelected ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
                               )}
+                              data-nerd-font=""
                               style={NerdFontStyle}
                             >
                               {code}

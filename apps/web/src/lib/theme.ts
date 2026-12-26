@@ -1,7 +1,7 @@
 /**
  * App color system. A theme is one JSON file:
  *
- *   { version, id, name, appearance?, colors: { background: "...", ... }, ansi?, css? }
+ *   { version, id, name, appearance?, colors: { canvas: "...", ... }, ansi?, css? }
  *
  * `colors` maps semantic keys (see THEME_TOKENS) to any CSS color. Each key
  * feeds the CSS custom properties the UI and every pane already consume, so
@@ -10,6 +10,11 @@
  * the theme to dark or light; without it the same colors serve both modes.
  * `ansi` is an optional 16-entry terminal palette. `css` is arbitrary extra
  * CSS injected once into the document, for what a color map cannot reach.
+ *
+ * Imported T3 Code themes use a wider role set (`toolbar`, `messageAction`,
+ * …). Those files are converted into Zem's keys on read. `canvas` paints the
+ * workspace (`--background`) and `sidebar` paints the sidebar (`--sidebar`).
+ * Built-in palettes keep applying through THEME_TOKENS unchanged.
  */
 
 export interface ThemeDefinition {
@@ -18,6 +23,7 @@ export interface ThemeDefinition {
   name: string
   appearance?: 'dark' | 'light'
   colors: Record<string, string>
+  variants?: Partial<Record<'dark' | 'light', Record<string, string>>>
   ansi?: string[]
   css?: string
 }
@@ -27,6 +33,7 @@ export type ThemeMode = 'dark' | 'light'
 /** Semantic color keys → the CSS custom properties each one feeds. */
 export const THEME_TOKENS: Record<string, string[]> = {
   canvas: ['--background'],
+  sidebar: ['--sidebar'],
   chrome: ['--secondary'],
   surface: ['--popover'],
   surfaceRaised: ['--card'],
@@ -57,6 +64,104 @@ export const THEME_TOKENS: Record<string, string[]> = {
   terminalSelection: ['--term-selection-background'],
   terminalScrollbar: ['--term-scrollbar'],
   terminalScrollbarHover: ['--term-scrollbar-hover'],
+}
+
+/** Extra T3 roles that Zem does not store as native keys. Presence marks a T3 file. */
+const T3_ONLY_ROLES = [
+  'toolbar',
+  'messageAction',
+  'accentSurface',
+  'surfaceOverlay',
+  'codeBackground',
+  'placeholder',
+  'iconMuted',
+  'toolbarForeground',
+  'sidebarForeground',
+] as const
+
+const T3_COLOR_ROLES = new Set<string>([
+  ...Object.keys(THEME_TOKENS),
+  ...T3_ONLY_ROLES,
+  'toolbarBorder',
+  'toolbarControl',
+  'toolbarControlForeground',
+  'toolbarControlHover',
+  'sidebarMutedForeground',
+  'sidebarControlSurface',
+  'sidebarRowHover',
+  'sidebarRowActive',
+  'sidebarRowSelected',
+  'sidebarBorder',
+  'secondaryLabel',
+  'messageSurface',
+  'messageForeground',
+  'messageActionForeground',
+  'messageActionHover',
+  'codeForeground',
+  'searchMatchBackground',
+  'searchMatchForeground',
+  'searchMatchActiveBackground',
+  'searchMatchActiveForeground',
+  'accentSurfaceForeground',
+])
+
+function isT3Colors(colors: Record<string, string>): boolean {
+  return T3_ONLY_ROLES.some(role => role in colors)
+}
+
+function pickColor(...values: Array<string | undefined>): string | undefined {
+  return values.find(value => !!value)
+}
+
+/** Map a T3 role set onto Zem's semantic keys. */
+function convertT3Colors(colors: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  const set = (key: string, ...values: Array<string | undefined>) => {
+    const value = pickColor(...values)
+    if (value) out[key] = value
+  }
+  set('canvas', colors.canvas, colors.chrome, colors.toolbar)
+  set('sidebar', colors.sidebar, colors.canvas)
+  set('chrome', colors.chrome, colors.toolbar, colors.canvas)
+  set('surface', colors.surfaceOverlay, colors.surface)
+  set('surfaceRaised', colors.surfaceRaised, colors.surface, colors.messageSurface)
+  set('pane', colors.pane)
+  set('text', colors.text, colors.sidebarForeground)
+  set('textMuted', colors.textMuted, colors.mutedForeground)
+  set('border', colors.border, colors.sidebarBorder, colors.toolbarBorder)
+  set('input', colors.input)
+  set('focus', colors.focus, colors.accent)
+  set('accent', colors.accent, colors.messageAction)
+  set('accentForeground', colors.accentForeground, colors.messageActionForeground)
+  set('secondary', colors.muted, colors.secondary)
+  set('secondaryForeground', colors.secondaryForeground, colors.text)
+  set('muted', colors.accentSurface, colors.sidebarRowSelected, colors.muted)
+  set('mutedForeground', colors.accentSurfaceForeground, colors.mutedForeground, colors.text)
+  set('error', colors.error)
+  set('errorForeground', colors.errorForeground)
+  set('errorSurface', colors.errorSurface)
+  set('warning', colors.warning)
+  set('warningForeground', colors.warningForeground)
+  set('warningSurface', colors.warningSurface)
+  set('update', colors.update)
+  set('updateForeground', colors.updateForeground)
+  set('updateSurface', colors.updateSurface)
+  set('terminalBackground', colors.terminalBackground, colors.codeBackground, colors.pane)
+  set('terminalForeground', colors.terminalForeground, colors.codeForeground, colors.text)
+  set('terminalCursor', colors.terminalCursor, colors.accent)
+  set('terminalSelection', colors.terminalSelection)
+  set('terminalScrollbar', colors.terminalScrollbar)
+  set('terminalScrollbarHover', colors.terminalScrollbarHover)
+  return out
+}
+
+function appThemeVars(colors: Record<string, string>): Record<string, string> {
+  const vars: Record<string, string> = {}
+  for (const [role, value] of Object.entries(colors)) {
+    const kebab = role.replace(/[A-Z]/g, ch => `-${ch.toLowerCase()}`)
+    vars[`--app-theme-${kebab}`] = value
+  }
+  return vars
 }
 
 export const DEFAULT_THEME_ID = 'default'
@@ -103,7 +208,7 @@ const EXTRA: Record<ThemeMode, Record<string, string>> = {
  * themes changes the colours without moving the surfaces:
  *
  *   surfaces, ascending lightness in both modes
- *     background <= secondary <= popover <= card <= pane
+ *     sidebar <= background <= popover <= card <= pane
  *   overlays, dark (above the pane)     border <= muted <= accent <= input
  *   overlays, light (below the canvas)  input <= accent <= muted <= border
  *
@@ -122,7 +227,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Default',
     dark:
     {
-      '--background': '#000000', '--foreground': '#ffffff', '--card': '#121212', '--card-foreground': '#ffffff',
+      '--background': '#0a0a0a', '--sidebar': '#000000', '--foreground': '#ffffff', '--card': '#121212', '--card-foreground': '#ffffff',
       '--popover': '#0e0e0e', '--popover-foreground': '#ffffff', '--primary': '#0173e4', '--primary-foreground': '#ffffff',
       '--secondary': '#0a0a0a', '--secondary-foreground': '#fafafa', '--muted': '#242424', '--muted-foreground': '#9b9b9b',
       '--accent': '#262626', '--accent-foreground': '#9a9a9a', '--destructive': '#ff6865', '--destructive-foreground': '#fafafa',
@@ -130,7 +235,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': 'hsl(179, 0%, 93%)', '--foreground': '#262626', '--card': 'hsl(180, 100%, 100%)', '--card-foreground': '#262626',
+      '--background': 'hsl(240, 5%, 96%)', '--sidebar': 'hsl(179, 0%, 93%)', '--foreground': '#262626', '--card': 'hsl(180, 100%, 100%)', '--card-foreground': '#262626',
       '--popover': '#ffffff', '--popover-foreground': '#262626', '--primary': '#007aff', '--primary-foreground': '#ffffff',
       '--secondary': 'hsl(240, 5%, 96%)', '--secondary-foreground': '#262626', '--muted': 'hsl(0, 0%, 95%)', '--muted-foreground': '#717171',
       '--accent': '#dcdcdc', '--accent-foreground': '#000000', '--destructive': '#ff383c', '--destructive-foreground': '#ffffff',
@@ -141,7 +246,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Claude',
     dark:
     {
-      '--background': '#171614', '--foreground': '#e3e0dd', '--card': '#272523', '--card-foreground': '#e3e0dd',
+      '--background': '#1e1c1a', '--sidebar': '#171614', '--foreground': '#e3e0dd', '--card': '#272523', '--card-foreground': '#e3e0dd',
       '--popover': '#262422', '--popover-foreground': '#e3e0dd', '--primary': '#cb6f4d', '--primary-foreground': '#ffffff',
       '--secondary': '#1e1c1a', '--secondary-foreground': '#d5d1cd', '--muted': '#2d2b2a', '--muted-foreground': '#928c87',
       '--accent': '#363330', '--accent-foreground': '#cbc7c2', '--destructive': '#d74242', '--destructive-foreground': '#ffffff',
@@ -149,7 +254,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#ebebeb', '--foreground': '#231f1a', '--card': '#ffffff', '--card-foreground': '#231f1a',
+      '--background': '#f8f8f6', '--sidebar': '#ebebeb', '--foreground': '#231f1a', '--card': '#ffffff', '--card-foreground': '#231f1a',
       '--popover': '#ffffff', '--popover-foreground': '#231f1a', '--primary': '#c26847', '--primary-foreground': '#ffffff',
       '--secondary': '#f8f8f6', '--secondary-foreground': '#464039', '--muted': '#ecebe9', '--muted-foreground': '#736e68',
       '--accent': '#e5e2e0', '--accent-foreground': '#38332e', '--destructive': '#dc2828', '--destructive-foreground': '#ffffff',
@@ -160,7 +265,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Catppuccin',
     dark:
     {
-      '--background': '#11111b', '--foreground': '#cdd6f4', '--card': '#1f1f30', '--card-foreground': '#cdd6f4',
+      '--background': '#181825', '--sidebar': '#11111b', '--foreground': '#cdd6f4', '--card': '#1f1f30', '--card-foreground': '#cdd6f4',
       '--popover': '#1e1e2e', '--popover-foreground': '#cdd6f4', '--primary': '#cba6f7', '--primary-foreground': '#11111b',
       '--secondary': '#181825', '--secondary-foreground': '#cdd6f4', '--muted': '#47495c', '--muted-foreground': '#a6adc8',
       '--accent': '#585b70', '--accent-foreground': '#cdd6f4', '--destructive': '#f38ba8', '--destructive-foreground': '#11111b',
@@ -168,7 +273,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#e6e9ef', '--foreground': '#4c4f69', '--card': '#f3f5f9', '--card-foreground': '#4c4f69',
+      '--background': '#eff1f5', '--sidebar': '#e6e9ef', '--foreground': '#4c4f69', '--card': '#f3f5f9', '--card-foreground': '#4c4f69',
       '--popover': '#f1f3f7', '--popover-foreground': '#4c4f69', '--primary': '#8839ef', '--primary-foreground': '#ffffff',
       '--secondary': '#eff1f5', '--secondary-foreground': '#4c4f69', '--muted': '#ced2dc', '--muted-foreground': '#65687e',
       '--accent': '#ccd0da', '--accent-foreground': '#4c4f69', '--destructive': '#d20f39', '--destructive-foreground': '#eff1f5',
@@ -179,7 +284,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Dracula',
     dark:
     {
-      '--background': '#191a21', '--foreground': '#f8f8f2', '--card': '#292b38', '--card-foreground': '#f8f8f2',
+      '--background': '#21222c', '--sidebar': '#191a21', '--foreground': '#f8f8f2', '--card': '#292b38', '--card-foreground': '#f8f8f2',
       '--popover': '#282a36', '--popover-foreground': '#f8f8f2', '--primary': '#bd93f9', '--primary-foreground': '#191a21',
       '--secondary': '#21222c', '--secondary-foreground': '#f8f8f2', '--muted': '#444652', '--muted-foreground': '#7081b4',
       '--accent': '#44475a', '--accent-foreground': '#f8f8f2', '--destructive': '#ff5555', '--destructive-foreground': '#191a21',
@@ -187,7 +292,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#f5f6fb', '--foreground': '#191a21', '--card': '#ffffff', '--card-foreground': '#191a21',
+      '--background': '#f7f8ff', '--sidebar': '#f5f6fb', '--foreground': '#191a21', '--card': '#ffffff', '--card-foreground': '#191a21',
       '--popover': '#fdffff', '--popover-foreground': '#191a21', '--primary': '#9268ca', '--primary-foreground': '#ffffff',
       '--secondary': '#f7f8ff', '--secondary-foreground': '#191a21', '--muted': 'hsl(240, 25%, 97%)', '--muted-foreground': '#5c6375',
       '--accent': '#dbdde9', '--accent-foreground': '#191a21', '--destructive': '#da2e36', '--destructive-foreground': '#ffffff',
@@ -198,7 +303,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'GitHub',
     dark:
     {
-      '--background': '#010409', '--foreground': '#f0f6fc', '--card': '#161c24', '--card-foreground': '#f0f6fc',
+      '--background': '#0d1117', '--sidebar': '#010409', '--foreground': '#f0f6fc', '--card': '#161c24', '--card-foreground': '#f0f6fc',
       '--popover': '#151b23', '--popover-foreground': '#f0f6fc', '--primary': '#4493f8', '--primary-foreground': '#ffffff',
       '--secondary': '#0d1117', '--secondary-foreground': '#f0f6fc', '--muted': 'hsl(212, 16%, 17%)', '--muted-foreground': '#9198a1',
       '--accent': '#404750', '--accent-foreground': '#f0f6fc', '--destructive': '#f85149', '--destructive-foreground': '#010409',
@@ -206,7 +311,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#e1e7ec', '--foreground': '#1f2328', '--card': '#ffffff', '--card-foreground': '#1f2328',
+      '--background': '#f1f2f2', '--sidebar': '#e1e7ec', '--foreground': '#1f2328', '--card': '#ffffff', '--card-foreground': '#1f2328',
       '--popover': '#ffffff', '--popover-foreground': '#1f2328', '--primary': '#0969da', '--primary-foreground': '#ffffff',
       '--secondary': '#f1f2f2', '--secondary-foreground': '#1f2328', '--muted': 'hsl(212, 38%, 96%)', '--muted-foreground': '#59636e',
       '--accent': '#d1d9e0', '--accent-foreground': '#1f2328', '--destructive': '#d1242f', '--destructive-foreground': '#ffffff',
@@ -217,7 +322,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'VS Code',
     dark:
     {
-      '--background': '#181818', '--foreground': '#cccccc', '--card': '#202020', '--card-foreground': '#cccccc',
+      '--background': '#191919', '--sidebar': '#181818', '--foreground': '#cccccc', '--card': '#202020', '--card-foreground': '#cccccc',
       '--popover': '#1f1f1f', '--popover-foreground': '#cccccc', '--primary': '#0078d4', '--primary-foreground': '#ffffff',
       '--secondary': '#191919', '--secondary-foreground': '#cccccc', '--muted': '#313131', '--muted-foreground': '#9d9d9d',
       '--accent': '#333333', '--accent-foreground': '#cccccc', '--destructive': '#f85149', '--destructive-foreground': '#ffffff',
@@ -225,7 +330,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#f2f2f2', '--foreground': '#3b3b3b', '--card': '#ffffff', '--card-foreground': '#3b3b3b',
+      '--background': '#f1f4f9', '--sidebar': '#f2f2f2', '--foreground': '#3b3b3b', '--card': '#ffffff', '--card-foreground': '#3b3b3b',
       '--popover': '#fafafa', '--popover-foreground': '#3b3b3b', '--primary': '#005fb8', '--primary-foreground': '#ffffff',
       '--secondary': '#f1f4f9', '--secondary-foreground': '#3b3b3b', '--muted': 'hsl(0, 0%, 94%)', '--muted-foreground': '#616161',
       '--accent': '#d3d3d3', '--accent-foreground': '#000000', '--destructive': '#f75048', '--destructive-foreground': '#ffffff',
@@ -236,7 +341,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'One Dark Pro',
     dark:
     {
-      '--background': '#181a1f', '--foreground': '#abb2bf', '--card': '#22262c', '--card-foreground': '#abb2bf',
+      '--background': '#1d1f23', '--sidebar': '#181a1f', '--foreground': '#abb2bf', '--card': '#22262c', '--card-foreground': '#abb2bf',
       '--popover': '#21252b', '--popover-foreground': '#abb2bf', '--primary': '#61afef', '--primary-foreground': '#181a1f',
       '--secondary': '#1d1f23', '--secondary-foreground': '#abb2bf', '--muted': '#2d323d', '--muted-foreground': '#7f848e',
       '--accent': '#3b4048', '--accent-foreground': '#abb2bf', '--destructive': '#e06c75', '--destructive-foreground': '#181a1f',
@@ -244,7 +349,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#f5f6fa', '--foreground': '#181a1f', '--card': '#ffffff', '--card-foreground': '#181a1f',
+      '--background': '#f7f8fb', '--sidebar': '#f5f6fa', '--foreground': '#181a1f', '--card': '#ffffff', '--card-foreground': '#181a1f',
       '--popover': '#fdffff', '--popover-foreground': '#181a1f', '--primary': '#3887c4', '--primary-foreground': '#ffffff',
       '--secondary': '#f7f8fb', '--secondary-foreground': '#181a1f', '--muted': '#e3e6ed', '--muted-foreground': '#616368',
       '--accent': '#dbdee3', '--accent-foreground': '#181a1f', '--destructive': '#c1505b', '--destructive-foreground': '#ffffff',
@@ -255,7 +360,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Tokyo Night',
     dark:
     {
-      '--background': '#101014', '--foreground': '#a9b1d6', '--card': '#17171f', '--card-foreground': '#a9b1d6',
+      '--background': '#13131a', '--sidebar': '#101014', '--foreground': '#a9b1d6', '--card': '#17171f', '--card-foreground': '#a9b1d6',
       '--popover': '#16161e', '--popover-foreground': '#a9b1d6', '--primary': '#7aa2f7', '--primary-foreground': '#101014',
       '--secondary': '#13131a', '--secondary-foreground': '#a9b1d6', '--muted': '#202330', '--muted-foreground': '#787c99',
       '--accent': '#232433', '--accent-foreground': '#a9b1d6', '--destructive': '#f7768e', '--destructive-foreground': '#101014',
@@ -263,7 +368,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#d6d8df', '--foreground': '#343b59', '--card': '#e1e2e8', '--card-foreground': '#343b59',
+      '--background': '#dadce3', '--sidebar': '#d6d8df', '--foreground': '#343b59', '--card': '#e1e2e8', '--card-foreground': '#343b59',
       '--popover': '#dcdee3', '--popover-foreground': '#343b59', '--primary': '#2959aa', '--primary-foreground': '#ffffff',
       '--secondary': '#dadce3', '--secondary-foreground': '#363c4d', '--muted': 'hsl(225, 16%, 87%)', '--muted-foreground': '#5c5e6c',
       '--accent': '#c2c3c8', '--accent-foreground': '#343b59', '--destructive': '#bd4040', '--destructive-foreground': '#ffffff',
@@ -274,7 +379,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Nord',
     dark:
     {
-      '--background': '#2e3440', '--foreground': '#d8dee9', '--card': '#434c5e', '--card-foreground': '#d8dee9',
+      '--background': '#3b4252', '--sidebar': '#2e3440', '--foreground': '#d8dee9', '--card': '#434c5e', '--card-foreground': '#d8dee9',
       '--popover': '#3d4454', '--popover-foreground': '#d8dee9', '--primary': '#88c0d0', '--primary-foreground': '#2e3440',
       '--secondary': '#3b4252', '--secondary-foreground': '#e5e9f0', '--muted': '#4e586c', '--muted-foreground': '#959ca8',
       '--accent': '#4f596d', '--accent-foreground': '#eceff4', '--destructive': '#de7c84', '--destructive-foreground': '#2e3440',
@@ -282,7 +387,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': 'hsl(240, 32.77%, 96.28%)', '--foreground': '#2e3440', '--card': '#fcffff', '--card-foreground': '#2e3440',
+      '--background': 'hsl(240, 16%, 99%)', '--sidebar': 'hsl(240, 32.77%, 96.28%)', '--foreground': '#2e3440', '--card': '#fcffff', '--card-foreground': '#2e3440',
       '--popover': '#fbffff', '--popover-foreground': '#2e3440', '--primary': '#548a9a', '--primary-foreground': '#ffffff',
       '--secondary': 'hsl(240, 16%, 99%)', '--secondary-foreground': '#2e3440', '--muted': '#e0e6f2', '--muted-foreground': '#606369',
       '--accent': '#d8deea', '--accent-foreground': '#2e3440', '--destructive': '#b65963', '--destructive-foreground': '#ffffff',
@@ -293,7 +398,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Gruvbox',
     dark:
     {
-      '--background': '#1d2021', '--foreground': '#ebdbb2', '--card': '#3c3836', '--card-foreground': '#ebdbb2',
+      '--background': '#282828', '--sidebar': '#1d2021', '--foreground': '#ebdbb2', '--card': '#3c3836', '--card-foreground': '#ebdbb2',
       '--popover': '#32302f', '--popover-foreground': '#ebdbb2', '--primary': '#8ec07c', '--primary-foreground': '#1d2021',
       '--secondary': '#282828', '--secondary-foreground': '#ebdbb2', '--muted': '#524b47', '--muted-foreground': '#a89984',
       '--accent': '#665c54', '--accent-foreground': '#ebdbb2', '--destructive': '#fb4934', '--destructive-foreground': '#1d2021',
@@ -301,7 +406,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#f0e5c4', '--foreground': '#282828', '--card': '#faf6d8', '--card-foreground': '#282828',
+      '--background': '#f9f1cf', '--sidebar': '#f0e5c4', '--foreground': '#282828', '--card': '#faf6d8', '--card-foreground': '#282828',
       '--popover': '#fbf3d1', '--popover-foreground': '#282828', '--primary': '#427b58', '--primary-foreground': '#ffffff',
       '--secondary': '#f9f1cf', '--secondary-foreground': '#3c3836', '--muted': 'hsl(47, 46%, 84%)', '--muted-foreground': '#665c54',
       '--accent': '#d3c4a5', '--accent-foreground': '#282828', '--destructive': '#9d0006', '--destructive-foreground': '#fbf1c7',
@@ -312,7 +417,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     name: 'Solarized',
     dark:
     {
-      '--background': '#132226', '--foreground': '#839496', '--card': '#143843', '--card-foreground': '#839496',
+      '--background': '#163038', '--sidebar': '#132226', '--foreground': '#839496', '--card': '#143843', '--card-foreground': '#839496',
       '--popover': '#133742', '--popover-foreground': '#839496', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
       '--secondary': '#163038', '--secondary-foreground': '#93a1a1', '--muted': 'hsl(195, 30%, 27%)', '--muted-foreground': '#7a9199',
       '--accent': '#5b7179', '--accent-foreground': '#f6f0dd', '--destructive': '#e53c37', '--destructive-foreground': '#fdf6e3',
@@ -320,7 +425,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     },
     light:
     {
-      '--background': '#eee8d5', '--foreground': '#556b72', '--card': '#fffae7', '--card-foreground': '#556b72',
+      '--background': '#fdf6e3', '--sidebar': '#eee8d5', '--foreground': '#556b72', '--card': '#fffae7', '--card-foreground': '#556b72',
       '--popover': '#fff8e5', '--popover-foreground': '#556b72', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
       '--secondary': '#fdf6e3', '--secondary-foreground': '#586e75', '--muted': 'hsl(71, 16%, 84%)', '--muted-foreground': '#556b72',
       '--accent': '#859698', '--accent-foreground': '#002b36', '--destructive': '#dc322f', '--destructive-foreground': '#fdf6e3',
@@ -382,6 +487,7 @@ const DEFAULT_ANSI_ID = 'default'
 function fromVars(v: Record<string, string>): Record<string, string> {
   return {
     canvas: v['--background'],
+    sidebar: v['--sidebar'] ?? v['--background'],
     text: v['--foreground'],
     surface: v['--popover'],
     surfaceRaised: v['--card'],
@@ -440,10 +546,33 @@ export function findThemes(id: string, custom: ThemeDefinition[] = []): ThemeDef
   return allThemes(custom).filter(t => t.id === id)
 }
 
+/** True when the theme can only paint one appearance. */
+export function themeIsPinned(id: string, custom: ThemeDefinition[] = []): boolean {
+  const entries = findThemes(id, custom)
+  if (entries.some(t => t.variants && Object.keys(t.variants).length > 0)) return false
+  return entries.length === 1 && entries[0].appearance !== undefined
+}
+
+function colorsForMode(theme: ThemeDefinition, mode: ThemeMode): Record<string, string> {
+  if (theme.appearance !== mode && theme.variants?.[mode]) {
+    return { ...theme.colors, ...theme.variants[mode] }
+  }
+  return theme.colors
+}
+
 /** The entry for `id` in `mode`, else its only entry (a theme pinned to one mode), else the default. */
 export function themeForMode(id: string, mode: ThemeMode, custom: ThemeDefinition[] = []): ThemeDefinition {
   const entries = findThemes(id, custom)
-  return entries.find(t => (t.appearance ?? mode) === mode) ?? entries[0] ?? defaultTheme(mode)
+  const match = entries.find(t => (t.appearance ?? mode) === mode)
+    ?? entries.find(t => t.variants?.[mode])
+    ?? entries[0]
+    ?? defaultTheme(mode)
+  const appearance = match.variants?.[mode] ? mode : (match.appearance ?? mode)
+  return {
+    ...match,
+    appearance,
+    colors: colorsForMode(match, appearance),
+  }
 }
 
 /**
@@ -452,20 +581,26 @@ export function themeForMode(id: string, mode: ThemeMode, custom: ThemeDefinitio
  * sparse theme never leaves a variable undefined.
  */
 export function resolveThemeVars(theme: ThemeDefinition): Record<string, string> {
-  const colors = { ...defaultTheme(theme.appearance ?? 'dark').colors, ...theme.colors }
+  const source = theme.colors
+  const converted = isT3Colors(source) ? convertT3Colors(source) : source
+  const colors = { ...defaultTheme(theme.appearance ?? 'dark').colors, ...converted }
   const vars: Record<string, string> = {}
   for (const [key, value] of Object.entries(colors)) {
     for (const target of THEME_TOKENS[key] ?? []) vars[target] = value
   }
   // A theme without its own pane color takes the card surface. Check the raw
   // theme, not the merged colors, so a partial theme still gets the fallback.
-  if (!('pane' in theme.colors)) vars['--pane'] = vars['--card']
+  if (!('pane' in converted)) vars['--pane'] = vars['--card']
+  // Sidebar falls back to the canvas so a theme that only sets the workspace
+  // still paints a matching sidebar.
+  if (!('sidebar' in converted)) vars['--sidebar'] = vars['--background']
   vars['--card-foreground'] = colors.text
   vars['--popover-foreground'] = colors.text
   vars['--term-cursor-text'] = vars['--term-background']
   vars['--term-selection-foreground'] = vars['--term-foreground']
   vars['--term-scrollbar-hover'] ??= vars['--term-scrollbar']
     ; (theme.ansi ?? ANSI[DEFAULT_ANSI_ID][theme.appearance ?? 'dark']).forEach((c, i) => { vars[`--term-ansi-${i}`] = c })
+  if (isT3Colors(source)) Object.assign(vars, appThemeVars(source))
   return vars
 }
 
@@ -480,7 +615,128 @@ export function themeVariables(theme: ThemeDefinition, overrides: Record<string,
     // per pane (see the tiling theme), so it is never an override here.
     if (key.startsWith('--') && key !== '--border' && value) vars[key] = value
   }
+  // Imported palettes often park `input` on top of the dialog surface.
+  // Fields keep a readable theme fill, off switches use that same fill, and
+  // one thumb stays readable on both the off track and primary.
+  if (themeIsImported(theme)) adjustImportedControls(vars)
   return vars
+}
+
+const BUILTIN_THEME_IDS = new Set(builtinThemes.map(t => t.id))
+
+/** Built-in palettes keep Zem's own control styling; imported files do not. */
+function themeIsImported(theme: ThemeDefinition): boolean {
+  return isT3Colors(theme.colors) || !BUILTIN_THEME_IDS.has(theme.id)
+}
+
+type Rgb = [number, number, number]
+type Rgba = [number, number, number, number]
+
+function cssRgba(color: string): Rgba | null {
+  if (typeof document === 'undefined' || !document.body || !color) return null
+  const probe = document.createElement('div')
+  probe.style.color = color
+  document.body.appendChild(probe)
+  const computed = getComputedStyle(probe).color
+  probe.remove()
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  if (!ctx) return null
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = UNPARSEABLE
+  ctx.fillStyle = computed
+  if (ctx.fillStyle === UNPARSEABLE) return null
+  ctx.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+  return a === 0 ? null : [r, g, b, a / 255]
+}
+
+function cssRgb(color: string, over?: Rgb | null): Rgb | null {
+  const rgba = cssRgba(color)
+  if (!rgba) return null
+  const [r, g, b, a] = rgba
+  if (a >= 0.999 || !over) return [r, g, b]
+  return [
+    Math.round(r * a + over[0] * (1 - a)),
+    Math.round(g * a + over[1] * (1 - a)),
+    Math.round(b * a + over[2] * (1 - a)),
+  ]
+}
+
+function relLum([r, g, b]: Rgb): number {
+  const lin = (c: number) => {
+    const s = c / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+function contrastRatio(a: Rgb, b: Rgb): number {
+  const [hi, lo] = relLum(a) > relLum(b) ? [relLum(a), relLum(b)] : [relLum(b), relLum(a)]
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+function mixRgb(a: Rgb, b: Rgb, t: number): Rgb {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ]
+}
+
+function rgbCss([r, g, b]: Rgb): string {
+  return `rgb(${r} ${g} ${b})`
+}
+
+/**
+ * Keep the theme's own `input` for fields. Off switches use that same field
+ * fill, so the track matches the inputs beside it.
+ */
+function adjustImportedControls(vars: Record<string, string>): void {
+  const foreground = cssRgb(vars['--foreground'] ?? '')
+  const background = cssRgb(vars['--background'] ?? '')
+  const secondary = cssRgb(vars['--secondary'] ?? '')
+  const pane = cssRgb(vars['--pane'] ?? '')
+  if (!foreground || !background) return
+
+  const backdrop = secondary ?? background
+  const border = cssRgb(vars['--border'] ?? '', backdrop)
+  const popover = cssRgb(vars['--popover'] ?? '', backdrop)
+  const card = cssRgb(vars['--card'] ?? '', backdrop)
+  const muted = cssRgb(vars['--muted'] ?? '', backdrop)
+  const primary = cssRgb(vars['--primary'] ?? '', backdrop)
+  const surfaces = [secondary, pane, background].filter((c): c is Rgb => !!c)
+  const surfaceLum = surfaces.reduce((sum, c) => sum + relLum(c), 0) / surfaces.length
+  const towardText = surfaceLum < 0.45 ? foreground : background
+  const input = cssRgb(vars['--input'] ?? '', backdrop) ?? mixRgb(backdrop, towardText, 0.28)
+  const surfaceContrast = (color: Rgb) => Math.min(...surfaces.map(s => contrastRatio(color, s)))
+
+  // Fields stay on the theme palette. If the input surface disappears into the
+  // dialog, use the nearest theme surface that still reads, never a gray wash.
+  let field = input
+  let fieldCss = vars['--input'] ?? rgbCss(field)
+  if (surfaceContrast(field) < 1.45) {
+    const palette = [border, popover, card, muted].filter((c): c is Rgb => !!c)
+    const best = palette.reduce((winner, color) =>
+      surfaceContrast(color) > surfaceContrast(winner) ? color : winner, field)
+    if (surfaceContrast(best) > surfaceContrast(field)) {
+      field = best
+      fieldCss = rgbCss(field)
+    }
+  }
+  vars['--field'] = fieldCss
+  vars['--switch-track'] = fieldCss
+
+  const thumbs = [foreground, background, cssRgb(vars['--primary-foreground'] ?? '', backdrop)].filter((c): c is Rgb => !!c)
+  let thumb = foreground
+  let best = -1
+  for (const candidate of thumbs) {
+    const score = Math.min(contrastRatio(candidate, field), primary ? contrastRatio(candidate, primary) : 99)
+    if (score > best) {
+      best = score
+      thumb = candidate
+    }
+  }
+  vars['--switch-thumb'] = rgbCss(thumb)
 }
 
 /** Names the last `applyTheme` wrote, so the next one clears only its own. */
@@ -525,6 +781,9 @@ const UNPARSEABLE = '#010203'
 export function applyTheme(theme: ThemeDefinition, overrides: Record<string, string> = {}): Record<string, string> {
   const vars = themeVariables(theme, overrides)
   const root = document.documentElement
+  root.dataset.themeId = theme.id
+  if (themeIsImported(theme)) root.dataset.themeImport = 'true'
+  else delete root.dataset.themeImport
   // Clear what the previous theme set, so nothing stale leaks through. Only
   // names this function wrote are removed: the root also carries unrelated
   // inline custom properties (`--app-zoom`), which must survive a theme change.
@@ -564,16 +823,107 @@ export function rememberLoaderColors(vars: Record<string, string>): void {
  */
 const FOOTER_TRANSPARENT = "[data-slot='dialog-footer']{background:transparent !important}"
 
+const DIALOG_SLOT = ':is([data-slot="dialog-popup"],[data-slot="dialog-content"],[data-slot="command-dialog-popup"])'
+const THEME_ROOT = 'html[data-theme-id]:not([data-theme-id=""])'
+
+/** Theme CSS paints T3 footer menu labels; Zem's footer is icon buttons like the header. */
+const SIDEBAR_FOOTER_ICONS = [
+  `${THEME_ROOT} [data-slot="sidebar-inner"] [data-slot="sidebar-footer"]{color:inherit !important}`,
+  `${THEME_ROOT} [data-slot="sidebar-inner"] [data-slot="sidebar-footer"] *{color:inherit !important}`,
+  `${THEME_ROOT} [data-slot="sidebar-inner"] [data-slot="sidebar-footer"] svg{stroke:currentColor !important}`,
+].join('')
+
+/** Theme CSS forces a UI font on every node; nerd-font pane glyphs need their icon face. */
+const NERD_FONT_GLYPHS = `${THEME_ROOT} [data-nerd-font]{font-family:'SymbolsNerdFontMono',monospace !important}`
+
+/**
+ * Imported themes need their own control paint. Zem's field fill is a fraction
+ * of `--input`, and the switch class list always contains `bg-input/80`, so a
+ * blanket input fill hides the on state and swaps the thumb with it.
+ *
+ * Field rules stay overridable: theme CSS comes later and can restyle inputs
+ * and menus. Switch rules stay last so on/off, thumb, and primary keep working.
+ */
+const IMPORT_ROOT = 'html[data-theme-import]'
+const IMPORT_SWITCH_ROOT = 'html[data-theme-import]:not(#zem-import-controls)'
+const IMPORTED_FIELDS = [
+  `${IMPORT_ROOT} :is([data-slot="input"]:not(.bg-transparent),[data-slot="textarea"]:not(.bg-transparent),textarea:not(.bg-transparent),[data-slot="number-input"],[data-slot="combobox-chips"],[data-slot="combobox-chip-input"],[data-slot="select-trigger"]:not(.bg-transparent),[data-slot="color-picker-trigger"],[data-slot="color-picker-input"],[data-slot="color-picker-format-select-trigger"],[data-slot="color-picker-eye-dropper"],[data-slot="autocomplete-input"]){background-color:var(--field);color:var(--foreground);border-style:solid;border-width:1px;border-color:var(--border)}`,
+  `${IMPORT_ROOT} [data-slot="inline-slider"]{background-color:var(--field)}`,
+  `${IMPORT_ROOT} [data-slot="checkbox"]:not([data-checked]){background-color:var(--field);border-color:var(--border)}`,
+  `${IMPORT_ROOT} [data-slot="checkbox"][data-checked]{background-color:var(--primary);border-color:var(--primary);color:var(--switch-thumb)}`,
+  `${IMPORT_ROOT} :is([data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="popover-content"],[data-slot="color-picker-content"],[data-slot="combobox-content"],[data-slot="context-menu-content"]){background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border)}`,
+].join('')
+const IMPORTED_SWITCHES = [
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"]{opacity:1 !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-size="default"]{width:32px !important;height:18.4px !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-size="sm"]{width:24px !important;height:14px !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-unchecked]{background-color:var(--switch-track) !important;border-color:transparent !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-checked]{background-color:var(--primary) !important;border-color:transparent !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"]::after{content:"" !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch-thumb"]{display:block !important;background-color:var(--switch-thumb) !important}`,
+].join('')
+
+/** Imported muted often matches the pane, so secondary buttons and active tabs vanish. */
+const CONTROL_FILLS = [
+  `${THEME_ROOT} [data-pane-tile-id] [data-slot="button"].bg-muted{background-color:color-mix(in oklab, var(--muted) 84%, var(--foreground)) !important;color:var(--secondary-foreground) !important}`,
+  `${THEME_ROOT} [data-pane-tile-id] [data-slot="tabs-trigger"][data-active]{background-color:var(--muted) !important;color:var(--foreground) !important}`,
+].join('')
+
+/** Illustrated T3 themes paint a scene on the conversation area or `body`. Zem pane tiles are opaque covers those themes never target. */
+const SCENE_COVERS = [
+  `html[data-theme-scene] [data-pane-tile-id] .bg-pane,html[data-theme-scene] [data-tab-item].bg-pane,html[data-theme-scene] [data-tab-item] .bg-pane{background-color:color-mix(in oklab, var(--pane) 56%, transparent) !important;-webkit-backdrop-filter:blur(18px) saturate(145%);backdrop-filter:blur(18px) saturate(145%)}`,
+  `html[data-theme-scene] [data-chat-composer-form]{background:transparent !important}`,
+].join('')
+
+/** True when theme CSS paints an illustrated scene behind the workspace. */
+function themeCssPaintsScene(css: string): boolean {
+  return /\[data-workspace-area\s*=\s*['"]conversation['"]\]/.test(css) || /body\s*::?before/.test(css)
+}
+
+/** T3 theme CSS targets T3 slots. Point those selectors at Zem's equivalents. */
+function aliasThemeCss(css: string): string {
+  return css
+    .replace(/\[data-slot="dialog-popup"\]/g, DIALOG_SLOT)
+    .replace(/\[data-slot='dialog-popup'\]/g, DIALOG_SLOT)
+    .replace(/\[data-slot="menu-trigger"\]/g, ':is([data-slot="menu-trigger"],[data-slot="dropdown-menu-trigger"],[data-slot="select-trigger"],[data-slot="color-picker-format-select-trigger"])')
+    .replace(/\[data-slot='menu-trigger'\]/g, ':is([data-slot="menu-trigger"],[data-slot="dropdown-menu-trigger"],[data-slot="select-trigger"],[data-slot="color-picker-format-select-trigger"])')
+    .replace(/\[data-slot="menu-popup"\]/g, ':is([data-slot="menu-popup"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="context-menu-content"])')
+    .replace(/\[data-slot='menu-popup'\]/g, ':is([data-slot="menu-popup"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="context-menu-content"])')
+    .replace(/\[data-slot="popover-popup"\]/g, ':is([data-slot="popover-popup"],[data-slot="popover-content"],[data-slot="color-picker-content"])')
+    .replace(/\[data-slot='popover-popup'\]/g, ':is([data-slot="popover-popup"],[data-slot="popover-content"],[data-slot="color-picker-content"])')
+    .replace(/\[data-slot="select-popup"\]/g, ':is([data-slot="select-popup"],[data-slot="select-content"])')
+    .replace(/\[data-slot='select-popup'\]/g, ':is([data-slot="select-popup"],[data-slot="select-content"])')
+    .replace(/\[data-slot="combobox-popup"\]/g, ':is([data-slot="combobox-popup"],[data-slot="combobox-content"])')
+    .replace(/\[data-slot='combobox-popup'\]/g, ':is([data-slot="combobox-popup"],[data-slot="combobox-content"])')
+    .replace(/\[data-slot="menu-item"\]/g, ':is([data-slot="menu-item"],[data-slot="dropdown-menu-item"],[data-slot="select-item"])')
+    .replace(/\[data-slot='menu-item'\]/g, ':is([data-slot="menu-item"],[data-slot="dropdown-menu-item"],[data-slot="select-item"])')
+    .replace(/\[data-slot\$="backdrop"\]/g, ':is([data-slot$="backdrop"],[data-slot="dialog-overlay"])')
+    .replace(/\[data-slot\$='backdrop'\]/g, ':is([data-slot$="backdrop"],[data-slot="dialog-overlay"])')
+    .replace(/\[class\*="bg-card\/"\]/g, '[class*="bg-card"]')
+    .replace(/\[class\*='bg-card\/'\]/g, '[class*="bg-card"]')
+    // T3 title-bar paint belongs on Zem's tab chips, not the bar itself.
+    .replace(/\[data-chat-header\]/g, '[data-tab-item]')
+    .replace(/\[data-chat-header=/g, '[data-tab-item=')
+}
+
 /** Inject the theme's extra CSS into a single style element; removed when the theme has none. */
 export function applyThemeCss(css?: string): void {
+  const root = document.documentElement
+  if (css && themeCssPaintsScene(css)) root.dataset.themeScene = 'true'
+  else delete root.dataset.themeScene
+  const imported = root.dataset.themeImport === 'true'
   let el = document.getElementById('theme-css')
-  if (!css) { el?.remove(); return }
+  if (!css && !imported) { el?.remove(); return }
   if (!el) {
     el = document.createElement('style')
     el.id = 'theme-css'
     document.head.appendChild(el)
   }
-  el.textContent = `${css}\n${FOOTER_TRANSPARENT}`
+  const themeCss = css ? aliasThemeCss(css) : ''
+  const extras = css
+    ? `${FOOTER_TRANSPARENT}${SIDEBAR_FOOTER_ICONS}${NERD_FONT_GLYPHS}${CONTROL_FILLS}${SCENE_COVERS}`
+    : ''
+  el.textContent = `${imported ? IMPORTED_FIELDS : ''}\n${themeCss}\n${extras}${imported ? IMPORTED_SWITCHES : ''}`
 }
 
 const SVG_ANIMATION = /<(?:animate|animateTransform|animateMotion|animateColor|set)\b[^>]*?\/?>|<\/(?:animate|animateTransform|animateMotion|animateColor|set)>/gi
@@ -611,7 +961,8 @@ function stripSvgAnimations(css: string): string {
  * rewritten into a `<style>` element on every theme apply, so one import must
  * not be able to bloat either without bound.
  */
-export const MAX_THEME_CSS = 64 * 1024
+/** Illustrated T3 themes embed SVG art in `css`; Out at Sea is about 97 KiB. */
+export const MAX_THEME_CSS = 512 * 1024
 
 /**
  * Substitute a literal color for every balanced `var()` call, so `CSS.supports`
@@ -666,32 +1017,62 @@ export function parseThemeJson(text: string): ThemeDefinition {
   return normalizeTheme(parsed)
 }
 
-export function normalizeTheme(input: unknown): ThemeDefinition {
-  const t = input as Partial<ThemeDefinition> | null
-  if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('Expected a theme object.')
-  if (t.version !== undefined && t.version !== 1) {
-    throw new Error(`Unsupported theme version ${String(t.version)}. This build reads version 1.`)
-  }
-  if (typeof t.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(t.id)) {
-    throw new Error('Theme needs a lowercase id like "orange-space".')
-  }
-  if (typeof t.name !== 'string' || !t.name.trim()) throw new Error('Theme needs a name.')
-  if (!t.colors || typeof t.colors !== 'object' || Array.isArray(t.colors)) throw new Error('Theme needs a colors object.')
-
+function parseColorMap(input: unknown, label: string): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(`Theme needs a ${label} object.`)
   const colors: Record<string, string> = {}
   let unknown = 0
-  for (const [key, value] of Object.entries(t.colors)) {
-    if (!(key in THEME_TOKENS)) { unknown++; continue }
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!(key in THEME_TOKENS) && !T3_COLOR_ROLES.has(key)) { unknown++; continue }
     if (typeof value !== 'string' || !value.trim()) continue
     if (!isThemeColor(value.trim())) throw new Error(`"${key}" is not a valid CSS color: ${value}`)
     colors[key] = value.trim()
   }
-  if (Object.keys(colors).length === 0) {
-    throw new Error(unknown > 0 ? 'Theme has no recognized color keys.' : 'Theme has no colors.')
+  if (Object.keys(colors).length === 0 && unknown > 0) {
+    throw new Error('Theme has no recognized color keys.')
   }
+  return colors
+}
 
-  const out: ThemeDefinition = { version: 1, id: t.id, name: t.name.trim(), colors }
+export function normalizeTheme(input: unknown): ThemeDefinition {
+  const t = input as Partial<ThemeDefinition> & { label?: string; canvas?: string; accent?: string } | null
+  if (!t || typeof t !== 'object' || Array.isArray(t)) throw new Error('Expected a theme object.')
+  if (t.version !== undefined && t.version !== 1) {
+    throw new Error(`Unsupported theme version ${String(t.version)}. This build reads version 1.`)
+  }
+  const name = typeof t.name === 'string' && t.name.trim()
+    ? t.name.trim()
+    : typeof t.label === 'string' && t.label.trim()
+      ? t.label.trim()
+      : ''
+  if (!name) throw new Error('Theme needs a name.')
+  const id = typeof t.id === 'string' && t.id.trim()
+    ? t.id.trim()
+    : name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
+    throw new Error('Theme needs a lowercase id like "orange-space".')
+  }
+  if (!t.colors || typeof t.colors !== 'object' || Array.isArray(t.colors)) throw new Error('Theme needs a colors object.')
+
+  const colors = parseColorMap(t.colors, 'colors')
+  if (typeof t.canvas === 'string' && t.canvas.trim() && !colors.canvas) colors.canvas = t.canvas.trim()
+  if (typeof t.accent === 'string' && t.accent.trim() && !colors.accent) colors.accent = t.accent.trim()
+  if (Object.keys(colors).length === 0) throw new Error('Theme has no colors.')
+
+  const out: ThemeDefinition = { version: 1, id, name, colors }
   if (t.appearance === 'dark' || t.appearance === 'light') out.appearance = t.appearance
+
+  if (t.variants !== undefined) {
+    if (!t.variants || typeof t.variants !== 'object' || Array.isArray(t.variants)) {
+      throw new Error('Theme "variants" must be an object.')
+    }
+    const variants: Partial<Record<ThemeMode, Record<string, string>>> = {}
+    for (const mode of ['dark', 'light'] as const) {
+      const raw = t.variants[mode]
+      if (raw === undefined) continue
+      variants[mode] = parseColorMap(raw, `variants.${mode}`)
+    }
+    if (Object.keys(variants).length) out.variants = variants
+  }
 
   if (t.ansi !== undefined) {
     if (!Array.isArray(t.ansi)) throw new Error('Theme "ansi" must be an array of 16 colors.')

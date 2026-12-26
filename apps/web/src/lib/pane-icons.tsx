@@ -93,6 +93,7 @@ export function renderIconOrEmoji(
   const nerdCode = resolvePaneIcon(iconText)
   if (nerdCode) return (
     <span
+      data-nerd-font=""
       className={cn('size-full flex items-center justify-center leading-none', className)}
       style={{ fontFamily: "'SymbolsNerdFontMono', monospace" }}
     >
@@ -115,6 +116,7 @@ export function NerdIcon({ name, className }: { name: string; className?: string
   if (!code) return null
   return (
     <span
+      data-nerd-font=""
       className={cn('size-full flex items-center justify-center leading-none', className)}
       style={{ fontFamily: "'SymbolsNerdFontMono', monospace" }}
     >

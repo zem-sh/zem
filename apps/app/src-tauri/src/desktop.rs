@@ -89,9 +89,61 @@ fn set_traffic_lights(app: &AppHandle, visible: bool) {
                 button.setHidden(!visible);
             }
         }
+        // Hiding/showing a standard window button makes AppKit re-lay the
+        // titlebar out with its default button positions, discarding the
+        // configured `trafficLightPosition` (wry applies that inset only when
+        // the window is built and on the webview parent's draw, which a
+        // titlebar layout change does not trigger). Put the buttons and titlebar
+        // container back where the config asks for them.
+        if let Some(position) = app
+            .config()
+            .app
+            .windows
+            .first()
+            .and_then(|window| window.traffic_light_position.as_ref())
+        {
+            unsafe { inset_traffic_lights(ns_window, position.x, position.y) };
+        }
     }
     #[cfg(not(target_os = "macos"))]
     let _ = (app, visible);
+}
+
+/// Re-apply the configured macOS traffic-light inset. Mirrors wry's
+/// `inset_traffic_lights`, which is otherwise only run at window creation and
+/// from the webview parent view's `drawRect:`.
+#[cfg(target_os = "macos")]
+unsafe fn inset_traffic_lights(ns_window: &objc2_app_kit::NSWindow, x: f64, y: f64) {
+    use objc2_app_kit::{NSView, NSWindowButton};
+
+    let Some(close) = ns_window.standardWindowButton(NSWindowButton::CloseButton) else {
+        return;
+    };
+    let Some(miniaturize) = ns_window.standardWindowButton(NSWindowButton::MiniaturizeButton) else {
+        return;
+    };
+    let zoom = ns_window.standardWindowButton(NSWindowButton::ZoomButton);
+    let Some(title_bar_container_view) = close.superview().and_then(|view| view.superview()) else {
+        return;
+    };
+
+    let close_rect = NSView::frame(&close);
+    let title_bar_frame_height = close_rect.size.height + y;
+    let mut title_bar_rect = NSView::frame(&title_bar_container_view);
+    title_bar_rect.size.height = title_bar_frame_height;
+    title_bar_rect.origin.y = ns_window.frame().size.height - title_bar_frame_height;
+    title_bar_container_view.setFrame(title_bar_rect);
+
+    let space_between = NSView::frame(&miniaturize).origin.x - close_rect.origin.x;
+    let mut buttons = vec![close, miniaturize];
+    if let Some(zoom) = zoom {
+        buttons.push(zoom);
+    }
+    for (i, button) in buttons.into_iter().enumerate() {
+        let mut rect = NSView::frame(&button);
+        rect.origin.x = x + (i as f64 * space_between);
+        button.setFrameOrigin(rect.origin);
+    }
 }
 
 #[derive(Serialize)]

@@ -1,5 +1,5 @@
-import { apiPost, getCurrentUserUuid } from '../api-client'
-import type { AddonError } from './types'
+import { apiPost } from '../api-client'
+import type { AddonError, AddonOperationTarget } from './types'
 
 interface OperationResult {
   success: boolean
@@ -11,28 +11,14 @@ async function runOperation(
   kind: 'queries' | 'mutations',
   addon: string,
   name: string,
-  opts?: { pane?: string; params?: string; paneId?: number },
+  opts: { target: AddonOperationTarget; params?: string },
 ): Promise<OperationResult> {
-  let requestParams = opts?.params ?? JSON.stringify({ user_uuid: getCurrentUserUuid() })
-  if (opts?.params) {
-    try {
-      const parsed = JSON.parse(opts.params) as unknown
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        requestParams = JSON.stringify({
-          ...(parsed as Record<string, unknown>),
-          user_uuid: getCurrentUserUuid(),
-        })
-      }
-    } catch {
-      // Preserve non-JSON operation payloads for addons that use raw input.
-    }
-  }
+  const requestParams = opts.params ?? '{}'
   const res = await apiPost<{ data: { is_final: boolean; result: string; error: AddonError | null } }>(
     `/api/addon/${addon}/${kind}/${name}`,
     {
       params: requestParams,
-      pane: opts?.pane ?? '',
-      pane_id: opts?.paneId ?? null,
+      target: opts.target,
     },
   )
   const result = res.data
@@ -50,11 +36,15 @@ async function runOperation(
 }
 
 export const queryApi = {
-  run: (query: string, opts?: { addon?: string; pane?: string; params?: string; paneId?: number }) =>
-    runOperation('queries', opts?.addon ?? '', query, opts),
+  run: (
+    query: string,
+    opts: { addon: string; target: AddonOperationTarget; params?: string },
+  ) => runOperation('queries', opts.addon, query, opts),
 }
 
 export const mutationApi = {
-  run: (mutation: string, opts?: { addon?: string; pane?: string; params?: string; paneId?: number }) =>
-    runOperation('mutations', opts?.addon ?? '', mutation, opts),
+  run: (
+    mutation: string,
+    opts: { addon: string; target: AddonOperationTarget; params?: string },
+  ) => runOperation('mutations', opts.addon, mutation, opts),
 }

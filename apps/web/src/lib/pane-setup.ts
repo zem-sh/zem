@@ -129,11 +129,15 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
     const paneIdOf = (paneKind: string) =>
       paneKind.includes(':') ? paneKind : `${extensionId}:${paneKind}`
     const addonIdOf = (paneKind: string) => paneIdOf(paneKind).split(':')[0]!
+    const targetOf = (paneKind: string, paneId?: number) =>
+      paneId != null && paneId > 0
+        ? { scope: 'pane' as const, pane: paneIdOf(paneKind), pane_id: paneId }
+        : { scope: 'pane' as const, pane: paneIdOf(paneKind) }
     return {
       runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) =>
-        queryApi.run(query, { addon: addonIdOf(paneKind), pane: paneIdOf(paneKind), params, paneId }).then(unwrap),
+        queryApi.run(query, { addon: addonIdOf(paneKind), target: targetOf(paneKind, paneId), params }).then(unwrap),
       runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) =>
-        mutationApi.run(mutation, { addon: addonIdOf(paneKind), pane: paneIdOf(paneKind), params, paneId }).then(unwrap),
+        mutationApi.run(mutation, { addon: addonIdOf(paneKind), target: targetOf(paneKind, paneId), params }).then(unwrap),
       // A pane's own dynamic icon: no addon round trip, the server resolves it
       // against the icon the user chose and broadcasts the change like any
       // other pane update.

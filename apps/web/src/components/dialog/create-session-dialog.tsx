@@ -73,7 +73,7 @@ export function CreateSessionDialog({ open, onOpenChange, defaultName }: CreateS
     setIsSearching(true)
     setShowDropdown(true)
     try {
-      const result = await addonQuery<{ items: DirHit[] }>('sh.zem.base', 'search_dirs', { query, limit: 20 }, 'explorer')
+      const result = await addonQuery<{ items: DirHit[] }>('sh.zem.base', 'search_dirs', { query, limit: 20 }, { scope: 'pane', pane: 'sh.zem.base:explorer' })
       setSearchResults(result.items || [])
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return

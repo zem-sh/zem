@@ -783,9 +783,9 @@ function ColorPickerTrigger(
         <TriggerPrimitive
           variant={"outline"}
           size={"lg"}
-          data-slot="color-picker-trigger"
           {...triggerProps}
           {...renderProps}
+          data-slot="color-picker-trigger"
           className={cn("h-10", className, renderProps.className)}
         />
       )}

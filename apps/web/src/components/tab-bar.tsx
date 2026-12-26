@@ -7,7 +7,7 @@ import { useLayoutStore, getActiveTab, getActivePanes, cycleFocusedPane, type Ta
 import { layoutApi, tabApi } from '@/lib/api'
 import { applyLayoutSnapshot } from '@/store/layout-store'
 import { useCreateTab, useDeleteTab, cloneTab, savePreset } from '@/lib/queries'
-import { Cancel01Icon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { TrafficLights } from './traffic-lights'
 import { LAST_TAB_CONFIRM_KEY } from '@/lib/confirm-dialog'
 import { revealInHorizontalStrip, scrollHorizontalStripOnWheel } from '@/lib/scroll-strip'
@@ -19,7 +19,19 @@ import { TabbarActions } from './tabbar-actions'
 import { CreateMenu } from './popover/create-menu'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
-import { Icon, Button, Sortable, SortableContent, SortableItem } from '@zem-sh/ui'
+import {
+  Icon,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+  Sortable,
+  SortableContent,
+  SortableItem,
+} from '@zem-sh/ui'
 import { SidebarTrigger, useSidebar } from '@/components/sidebar'
 import { isMinimized } from '@/types/tiling'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
@@ -97,6 +109,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
   const showTextEdit = useDialogStore(s => s.showTextEdit)
 
   const focusedIndex = tabs.findIndex(tab => tab.id === focusedTabId)
+  const focusedTab = tabs.find(tab => tab.id === focusedTabId) ?? tabs[0]
 
   useLayoutEffect(() => {
     const strip = stripRef.current
@@ -241,12 +254,13 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
     <div
       onContextMenu={showBarContextMenu}
       className={cn(
-        'flex select-none items-center gap-1 pr-2.5 pt-2.5',
+        'flex select-none items-center pr-2.5 pt-2.5',
+        // Mobile bar controls sit in one even row: every gap comes from one
+        // gap step, no per-control margins.
+        isMobile ? 'gap-2' : 'gap-1',
         // Reserve the native macOS traffic light area horizontally so the
         // sidebar button and tabs stay together on one row below it.
-        isMobile
-          ? cn(reserveTrafficLightSpace && 'pl-24')
-          : '',
+        isMobile && reserveTrafficLightSpace && 'pl-24',
       )}>
       {isMobile && <SidebarTrigger className="shrink-0" />}
       {showTrafficLights && (
@@ -254,14 +268,52 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
       )}
       <div
         data-zem-drag-region
-        className='flex min-w-0 flex-1 items-center justify-between gap-1'>
-        <div className='flex min-w-0 flex-1 items-center gap-1'>
-          {/* Tabs scroll horizontally instead of forcing the bar wider than the
-              viewport. The strip is the drag region on desktop and a swipeable
-              row on mobile. */}
+        className={cn(
+          'flex min-w-0 flex-1 items-center justify-between',
+          isMobile ? 'gap-2' : 'gap-1',
+        )}>
+        <div className={cn(
+          'flex min-w-0 flex-1 items-center',
+          isMobile ? 'gap-2' : 'gap-1',
+        )}>
+          {isMobile ? (
+            // Mobile has no room for a tab strip next to the other controls:
+            // one dropdown selects among the tabs and restores minimized panes.
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    aria-label="Tabs"
+                    data-tab-item=""
+                    className="h-9 min-w-0 flex-1 justify-between gap-2 rounded-lg border bg-pane px-2.5 text-sm font-normal"
+                  />
+                }
+              >
+                <span className="min-w-0 flex-1 truncate text-left">{focusedTab?.name ?? 'Tabs'}</span>
+                <Icon icon={ChevronDownIcon} size="sm" className="shrink-0 text-muted-foreground" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" sideOffset={8} className="max-h-[60vh]">
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Tabs</DropdownMenuLabel>
+                  {tabs.map(tab => (
+                    <DropdownMenuItem
+                      key={tab.id}
+                      onClick={() => { if (canEdit) selectTab(tab.id) }}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{tab.name}</span>
+                      {tab.id === focusedTabId && <Icon icon={CheckIcon} size="md" className="shrink-0" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+          /* Desktop tabs scroll horizontally instead of forcing the bar wider
+             than the viewport; the strip is the drag region. */
           <div
             ref={stripRef}
-            className={cn('min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none', isMobile && 'flex-1 touch-pan-x')}
+            className='min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none'
           >
             <Sortable
               value={tabs}
@@ -295,6 +347,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                   >
                     {renamingId === tab.id ? (
                       <div
+                        data-tab-item=""
                         className={cn(
                           'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
@@ -320,6 +373,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         data-flash
                         data-flash-action="click"
                         data-flash-label={tab.name}
+                        data-tab-item=""
                         className={cn(
                           'h-9 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
                           isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
@@ -371,6 +425,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               </SortableContent>
             </Sortable>
           </div>
+          )}
           {/* Mobile has no room for the sidebar's create menu, so the tab
               bar's plus becomes it and the plain new-tab action moves into
               that menu. */}
@@ -378,7 +433,9 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
             canEdit && (
               <CreateMenu
                 size="icon-sm"
-                className="ml-1 shrink-0 rounded-full bg-pane border"
+                variant="outline"
+                tabItem
+                className="shrink-0 rounded-full border bg-pane"
                 icon={<Icon icon={PlusIcon} />}
               />
             )
@@ -393,15 +450,83 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               size={"icon-sm"}
               aria-label="New tab"
               title="New tab"
-              className="ml-1 text-muted-foreground shrink-0 rounded-full"
+              data-tab-item=""
+              className="ml-1 text-muted-foreground shrink-0 rounded-full border-border bg-pane"
             >
               <Icon icon={PlusIcon} />
             </Button>
           )}
         </div>
-        <div className='flex shrink-0 items-center'>
-          {minimizedPanes.length > 0 && (
-            <div className='flex items-center gap-2' aria-label="Minimized panes">
+        <div className={cn('flex shrink-0 items-center', isMobile && 'gap-2')}>
+          {!isMobile && <TabbarActions />}
+          {isMobile && minimizedPanes.length > 0 && (() => {
+            const first = minimizedPanes[0]!
+            const firstTitle = resolvePaneTitle(first)
+            return (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      aria-label={`Minimized panes (${minimizedPanes.length})`}
+                      data-tab-item=""
+                      className='h-9 min-w-0 shrink gap-1.5 rounded-full border bg-pane px-2.5 text-xs font-normal text-muted-foreground'
+                    />
+                  }
+                >
+                  <span className='relative flex size-4 shrink-0 items-center justify-center'>
+                    <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
+                      <AgentPaneIcon
+                        icon={first.icon}
+                        agent={getPaneAgent(first.extra)}
+                        addonId={paneAddonId(first.kind)}
+                        fallback={paneRegistry.getIcon(first.kind) ?? SquareIcon}
+                        className='size-full'
+                      />
+                    </span>
+                    {first.status && first.status !== 'idle' && (
+                      <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(first.status))} />
+                    )}
+                  </span>
+                  <span className='max-w-24 truncate'>{firstTitle}</span>
+                  {minimizedPanes.length > 1 && (
+                    <span className='text-[10px]'>+{minimizedPanes.length - 1}</span>
+                  )}
+                  <Icon icon={ChevronDownIcon} size="xs" className='shrink-0' />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={8} className="max-h-[60vh]">
+                  {minimizedPanes.map(pane => {
+                    const title = resolvePaneTitle(pane)
+                    return (
+                      <DropdownMenuItem
+                        key={pane.id}
+                        disabled={!canEdit}
+                        onClick={() => restorePane(pane.id)}
+                      >
+                        <span className='relative flex size-4 shrink-0 items-center justify-center'>
+                          <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
+                            <AgentPaneIcon
+                              icon={pane.icon}
+                              agent={getPaneAgent(pane.extra)}
+                              addonId={paneAddonId(pane.kind)}
+                              fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
+                              className='size-full'
+                            />
+                          </span>
+                          {pane.status && pane.status !== 'idle' && (
+                            <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
+                          )}
+                        </span>
+                        <span className='min-w-0 flex-1 truncate'>{title}</span>
+                      </DropdownMenuItem>
+                    )
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )
+          })()}
+          {!isMobile && minimizedPanes.length > 0 && (
+            <div className='ml-2 flex items-center gap-2' aria-label="Minimized panes">
               {minimizedPanes.map(pane => {
                 const title = resolvePaneTitle(pane)
                 return (
@@ -415,30 +540,34 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                     data-flash
                     data-flash-action="click"
                     data-flash-label={`Restore ${title}`}
-                    className='relative flex size-8 shrink-0 items-center justify-center rounded-full bg-pane border text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
+                    data-tab-item=""
+                    className='relative flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-pane border px-3 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
                   >
                     {/* Every icon type lands in the same box at the same glyph
                         size: a nerd-font glyph takes the inherited font size,
                         an emoji pins its own, and an SVG sizes by its box. */}
-                    <span className='flex size-4 shrink-0 items-center justify-center overflow-hidden text-sm leading-none'>
-                      <AgentPaneIcon
-                        icon={pane.icon}
-                        agent={getPaneAgent(pane.extra)}
-                        addonId={paneAddonId(pane.kind)}
-                        fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
-                        className='size-full'
-                      />
+                    <span className='relative flex size-4 shrink-0 items-center justify-center'>
+                      <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
+                        <AgentPaneIcon
+                          icon={pane.icon}
+                          agent={getPaneAgent(pane.extra)}
+                          addonId={paneAddonId(pane.kind)}
+                          fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
+                          className='size-full'
+                        />
+                      </span>
+                      {pane.status && pane.status !== 'idle' && (
+                        <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
+                      )}
                     </span>
-                    {pane.status && pane.status !== 'idle' && (
-                      <span className={cn('absolute right-0.5 bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
-                    )}
+                    <span className='max-w-32 truncate'>{title}</span>
                   </button>
                 )
               })}
             </div>
           )}
-          {!isMobile && <TabbarActions />}
-          <div className='ml-2 h-9 px-px flex items-center gap-2 rounded-full bg-pane border'>
+
+          <div data-tab-item="" className={cn('h-9 px-px flex items-center gap-2 rounded-full bg-pane border', !isMobile && 'ml-2')}>
             <Button
               onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
               title="Previous pane"
@@ -502,7 +631,7 @@ export const TabBar = memo(function TabBar({ sessionId, tabs, focusedTabId, mode
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform bg-secondary  duration-200 ease-out pb-2.5"
+        className="transition-transform duration-200 ease-out pb-2.5"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent

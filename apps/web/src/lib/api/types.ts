@@ -150,9 +150,23 @@ export type TaskSchedule =
   | { type: 'once'; run_at: string }
   | { type: 'interval'; every_seconds: number; next_run_at: string }
 
+export type TaskOperationKind = 'query' | 'mutation'
+export type TaskOperationScope = 'server' | 'session'
+export type TaskExecutor =
+  | { type: 'script' }
+  | {
+      type: 'addon_operation'
+      addon_id: string
+      operation: string
+      kind: TaskOperationKind
+      scope: TaskOperationScope
+      params?: string
+    }
+
 export interface Task {
   name: string
   script: string
+  executor?: TaskExecutor
   description: string
   depends: string[]
   status: string
@@ -167,6 +181,7 @@ export interface Task {
 export interface TaskMeta {
   name: string
   script: string
+  executor?: TaskExecutor
   description: string
   depends: string[]
   status: string
@@ -289,13 +304,27 @@ export interface AddonReloadReport {
   failed: AddonReloadFailure[]
 }
 
+export type AddonOperationTarget =
+  | { scope: 'server' }
+  | { scope: 'session'; session_id: number }
+  | { scope: 'pane'; pane: string; pane_id?: number }
+
 export interface AddonManifest {
   id: string
   name: string
   version: string
   description: string
   author: string
-  operations: Array<{ name: string; kind: 'query' | 'mutation'; description: string; pane: string; title: string; icon: string }>
+  operations: Array<{
+    name: string
+    kind: 'query' | 'mutation'
+    description: string
+    scope: 'server' | 'session' | 'pane'
+    pane?: string
+    requires_instance?: boolean
+    title: string
+    icon: string
+  }>
   collections: any[]
   panes: AddonPaneRef[]
   events: any[]

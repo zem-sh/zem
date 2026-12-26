@@ -143,6 +143,7 @@ function StatusBarContent({ className }: {
 
   return (
     <div
+      data-chat-composer-form=""
       onContextMenu={showBarContextMenu}
       className={cn(
         "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground",
@@ -261,6 +262,7 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
+        data-chat-composer-form=""
         className="transition-transform bg-background duration-200 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(100%)' }}
       >

@@ -20,12 +20,16 @@ import { MenuItem, MenuSub } from '@/components/menu-item'
 import { PaneMenuItem } from '@/components/pane-menu-item'
 import { openPaneVariant, usePaneVariants } from '@/lib/pane-variants'
 
-export function CreateMenu({ size = 'icon-lg', className, icon }: {
+export function CreateMenu({ size = 'icon-lg', variant = 'ghost', className, icon, tabItem = false }: {
   size?: 'icon-sm' | 'icon-lg'
+  /** Button variant, so callers can match the surrounding bar's controls. */
+  variant?: 'ghost' | 'outline'
   /** Extra classes for the trigger button, so callers can match their own bar. */
   className?: string
   /** Overrides the default plus glyph. */
   icon?: ReactNode
+  /** Marks the trigger as a tab-bar chip so theme title-bar paint lands on it. */
+  tabItem?: boolean
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const createTab = useCreateTab()
@@ -61,7 +65,7 @@ export function CreateMenu({ size = 'icon-lg', className, icon }: {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size={size} variant="ghost" aria-label="New" className={className} />}>
+        <DropdownMenuTrigger render={<Button size={size} variant={variant} aria-label="New" data-tab-item={tabItem ? '' : undefined} className={className} />}>
           {icon ?? <Icon icon={PlusIcon} strokeWidth={2.5} />}
         </DropdownMenuTrigger>
         <DropdownMenuContent sideOffset={10} align="center" className="w-48">

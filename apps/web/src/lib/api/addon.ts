@@ -27,12 +27,19 @@ export const addonApi = {
     return res.data
   },
 
-  execute: async (addonId: string, actionId: string, params: Record<string, unknown> = {}, paneId?: number) => {
+  execute: async (addonId: string, actionId: string, params: Record<string, unknown> = {}) => {
     const { useLayoutStore } = await import('@/store/layout-store')
-    const focusedPaneId = useLayoutStore.getState().focusedPaneId
+    const state = useLayoutStore.getState()
+    const focusedSession = state.sessions[state.focusedWs]
+    const target =
+      state.focusedPaneId != null
+        ? { scope: 'pane', pane_id: state.focusedPaneId }
+        : focusedSession
+          ? { scope: 'session', session_id: focusedSession.id }
+          : { scope: 'server' }
     const res = await apiPost<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}/execute`, {
       params: JSON.stringify(params),
-      pane_id: paneId ?? focusedPaneId ?? null,
+      target,
     })
     const data = res.data
     return {

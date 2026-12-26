@@ -25,9 +25,9 @@
   --color-fd-primary: hsl(210, 99%, 45%);
   --color-fd-primary-foreground: hsl(213.8deg 96.5% 96.8%);
   /*
-   * Secondary surface. zem's `--secondary` is app chrome (dark 4%, near
-   * black), which is not what fumadocs means by a secondary surface — so this
-   * takes zem's own `secondary` theme key, which is `--muted`
+   * Secondary surface. zem's `--secondary` is dialog chrome, which is not
+   * what fumadocs means by a secondary surface — so this takes zem's own
+   * `secondary` theme key, which is `--muted`
    * (apps/web/src/lib/theme.ts THEME_TOKENS).
    */
   --color-fd-secondary: hsl(315deg 0% 93.4%);
@@ -45,7 +45,7 @@
 }
 
 .dark {
-  --color-fd-background: hsl(0, 0%, 0%);
+  --color-fd-background: hsl(0, 0%, 4%);
   --color-fd-foreground: hsl(0deg 0% 100%);
   --color-fd-card: hsl(0, 0%, 7%);
   --color-fd-card-foreground: hsl(0deg 0% 98%);

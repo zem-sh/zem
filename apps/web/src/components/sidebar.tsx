@@ -250,7 +250,7 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
           className={cn(
-            "relative flex size-full flex-col select-none group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-border",
+            "relative flex size-full flex-col select-none bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-border",
             "backdrop-blur-xl"
           )}
         >
@@ -378,7 +378,7 @@ function FloatingSidebar({
       >
         <div
           className={cn(
-            "relative z-40 bg-background text-foreground",
+            "relative z-40 bg-sidebar text-foreground",
             effectiveSide === 'right' ? 'border-l border-border' : 'border-r border-border',
             "shadow-2xl flex flex-col w-full h-full overflow-hidden",
             "backdrop-blur-xl",

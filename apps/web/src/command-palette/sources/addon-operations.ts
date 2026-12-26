@@ -39,10 +39,12 @@ export function useAddonOperationsSource(operations: AddonOperationDef[]): Palet
             if (activePane?.kind !== operation.pane) return
             try {
               const runner = operation.kind === 'query' ? queryApi : mutationApi
+              const target = operation.requiresInstance
+                ? { scope: 'pane' as const, pane: operation.pane, pane_id: activePane.id }
+                : { scope: 'pane' as const, pane: operation.pane }
               const result = await runner.run(operation.name, {
                 addon: operation.addonId,
-                pane: operation.pane,
-                paneId: activePane.id,
+                target,
                 params: '',
               })
               if (!result.success && result.error) {

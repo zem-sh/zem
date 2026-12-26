@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiDelete } from '../api-client'
-import type { Task, TaskMeta, TaskRun, RunTaskResponse, TaskSchedule } from './types'
+import type { Task, TaskExecutor, TaskMeta, TaskRun, RunTaskResponse, TaskSchedule } from './types'
 
 export const tasksApi = {
   list: async (sessionId: number) => {
@@ -12,9 +12,9 @@ export const tasksApi = {
     return res.data
   },
 
-  add: async (sessionId: number, name: string, script: string, description?: string, depends?: string[], schedule?: TaskSchedule) => {
+  add: async (sessionId: number, name: string, script: string, description?: string, depends?: string[], schedule?: TaskSchedule, executor?: TaskExecutor) => {
     const res = await apiPost<{ data: Task }>('/api/task', {
-      session_id: sessionId, name, script, description, depends: depends ?? [], schedule: schedule ?? { type: 'manual' },
+      session_id: sessionId, name, script, description, depends: depends ?? [], schedule: schedule ?? { type: 'manual' }, executor,
     })
     return res.data
   },
@@ -32,6 +32,10 @@ export const tasksApi = {
   run: async (sessionId: number, name: string) => {
     const res = await apiPost<{ data: RunTaskResponse }>(`/api/task/run?pid=${sessionId}&name=${encodeURIComponent(name)}`, { user_id: '' })
     return { exitCode: res.data.exit_code, output: res.data.output, runId: res.data.run_id }
+  },
+
+  cancel: async (sessionId: number, name: string) => {
+    await apiPost(`/api/task/cancel?pid=${sessionId}&name=${encodeURIComponent(name)}`, {})
   },
 
   remove: async (sessionId: number, name: string) =>

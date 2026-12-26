@@ -97,6 +97,7 @@ export function DialogSection({
         </div>
       </div>
       <div
+        data-slot="settings-group"
         className={cn(
           'bg-card p-2 rounded-xl',
           fullHeight && 'flex-1 flex flex-col overflow-hidden min-h-0',

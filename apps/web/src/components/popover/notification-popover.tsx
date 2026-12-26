@@ -53,7 +53,7 @@ function NotificationItem({ notification, onMarkRead, onAction }: {
       }}
     >
       {nerdCode && (
-        <span className={cn('mt-0.5 shrink-0', color)} style={{ fontFamily: "'SymbolsNerdFontMono', monospace", fontSize: '1.125rem' }}>
+        <span data-nerd-font="" className={cn('mt-0.5 shrink-0', color)} style={{ fontFamily: "'SymbolsNerdFontMono', monospace", fontSize: '1.125rem' }}>
           {nerdCode}
         </span>
       )}

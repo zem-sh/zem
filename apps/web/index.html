@@ -7,7 +7,7 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#f6f6f6" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zem</title>
   <!--
@@ -62,7 +62,7 @@
     */
     (function () {
       var dark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      var colors = dark ? { bg: '#000000', fg: '#ffffff' } : { bg: '#f6f6f6', fg: '#262626' }
+      var colors = dark ? { bg: '#0a0a0a', fg: '#ffffff' } : { bg: '#f6f6f6', fg: '#262626' }
       // Only a plain colour is taken from storage, so a hand-edited or
       // tampered entry cannot inject anything into the style below.
       var literal = /^#[0-9a-f]{3,8}$/i
