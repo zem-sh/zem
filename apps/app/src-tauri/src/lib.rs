@@ -11,6 +11,7 @@ mod addons;
 mod autostart;
 mod desktop;
 mod drag;
+mod edit_commands;
 mod extension_install;
 mod file_ops;
 mod host;
@@ -74,6 +75,11 @@ pub fn run() {
                 .ok_or("tauri.conf.json has no window to build")?;
             config.url = tauri::WebviewUrl::External(url);
             let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+
+            // Restore the macOS Edit shortcuts (Cmd+C/V/X/A) in the webviews:
+            // tauri's `unstable` feature puts them on wry's child-webview path,
+            // where tao's view swallows WebKit's edit-command probe.
+            edit_commands::install();
 
             // Make sure the core pane extension (bundle + fonts) is present in
             // ~/.zem/extensions, the host-owned directory the app loads panes
