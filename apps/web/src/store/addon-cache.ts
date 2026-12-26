@@ -1,25 +1,74 @@
-import { addonApi } from '@/lib/api'
+import { addonApi, type AddonOperationParam } from '@/lib/api'
+
+export type AddonOperationScope = 'server' | 'session' | 'pane'
+
+const PARAM_TYPES = new Set<AddonOperationParam['type']>([
+  'string',
+  'textarea',
+  'number',
+  'integer',
+  'boolean',
+  'select',
+])
+
+function normalizeOperationParams(
+  params: AddonOperationParam[] | undefined,
+): AddonOperationParam[] {
+  if (!Array.isArray(params)) return []
+  return params
+    .filter(param => typeof param?.name === 'string' && param.name.trim() !== '')
+    .map(param => {
+      const choices = Array.isArray(param.choices)
+        ? param.choices
+            .filter(choice => typeof choice?.value === 'string' && choice.value !== '')
+            .map(choice => ({
+              value: choice.value,
+              label: choice.label || choice.value,
+            }))
+        : []
+      const paramType =
+        param.type && PARAM_TYPES.has(param.type)
+          ? param.type
+          : choices.length > 0
+            ? 'select'
+            : 'string'
+      return {
+        name: param.name,
+        type: paramType,
+        title: param.title || '',
+        description: param.description || '',
+        required: param.required === true,
+        default: typeof param.default === 'string' ? param.default : '',
+        placeholder: param.placeholder || '',
+        choices,
+      }
+    })
+}
 
 export interface AddonOperationDef {
+  addonId: string
+  addonName: string
   name: string
   title?: string
+  icon?: string
   kind: 'query' | 'mutation'
   description: string
-  pane: string
+  scope: AddonOperationScope
+  /** Qualified pane id for pane operations; absent for server/session operations. */
+  pane?: string
   requiresInstance: boolean
-  addonId: string
+  /** Declared input schema; empty means the client falls back to raw JSON. */
+  params: AddonOperationParam[]
 }
 
 class AddonOperationCache {
-  private operations = new Map<string, AddonOperationDef[]>()
+  private serverOperations: AddonOperationDef[] = []
+  private sessionOperations: AddonOperationDef[] = []
+  private paneOperations = new Map<string, AddonOperationDef[]>()
   private loaded = false
   private loading: Promise<void> | null = null
   /** Bumped by invalidate() so an in-flight fetch cannot commit stale results. */
   private generation = 0
-
-  async getOperationsForKind(paneKind: string): Promise<AddonOperationDef[]> {
-    return this.operations.get(paneKind) ?? []
-  }
 
   async loadAll(): Promise<void> {
     if (this.loaded) return
@@ -29,24 +78,47 @@ class AddonOperationCache {
     const generation = this.generation
     const pending = (async () => {
       const metas = await addonApi.listInstalled()
-      const collected = new Map<string, AddonOperationDef[]>()
+      const server: AddonOperationDef[] = []
+      const session: AddonOperationDef[] = []
+      const pane = new Map<string, AddonOperationDef[]>()
       await Promise.allSettled(metas.map(async meta => {
         try {
           const manifest = await addonApi.getManifest(meta.id)
           for (const operation of manifest.operations ?? []) {
-            if (operation.scope !== 'pane' || !operation.pane) continue
-            const definition: AddonOperationDef = {
+            const scope: AddonOperationScope =
+              operation.scope === 'server' || operation.scope === 'session'
+                ? operation.scope
+                : 'pane'
+            const base: AddonOperationDef = {
+              addonId: meta.id,
+              addonName: meta.name || meta.id,
               name: operation.name,
               title: operation.title || undefined,
+              icon: operation.icon || undefined,
               kind: operation.kind === 'query' ? 'query' : 'mutation',
               description: operation.description || '',
-              pane: operation.pane,
-              requiresInstance: operation.requires_instance !== false,
-              addonId: meta.id,
+              scope,
+              requiresInstance: false,
+              params: normalizeOperationParams(operation.params),
             }
-            const entries = collected.get(operation.pane) ?? []
-            entries.push(definition)
-            collected.set(operation.pane, entries)
+            if (scope === 'pane') {
+              if (!operation.pane) continue
+              const definition: AddonOperationDef = {
+                ...base,
+                pane: operation.pane,
+                requiresInstance: operation.requires_instance !== false,
+              }
+              const entries = pane.get(operation.pane) ?? []
+              entries.push(definition)
+              pane.set(operation.pane, entries)
+            } else {
+              const definition: AddonOperationDef = { ...base }
+              if (scope === 'server') {
+                server.push(definition)
+              } else {
+                session.push(definition)
+              }
+            }
           }
         } catch {
           // One unavailable addon must not hide operations from other addons.
@@ -54,7 +126,9 @@ class AddonOperationCache {
       }))
       // An invalidate() during the fetch discards this result entirely.
       if (generation !== this.generation) return
-      this.operations = collected
+      this.serverOperations = server
+      this.sessionOperations = session
+      this.paneOperations = pane
       this.loaded = true
     })()
     this.loading = pending
@@ -67,15 +141,39 @@ class AddonOperationCache {
     }
   }
 
+  /** Pane-scoped operations declared for a qualified pane id. */
+  async getOperationsForKind(paneKind: string): Promise<AddonOperationDef[]> {
+    await this.loadAll()
+    return this.paneOperations.get(paneKind) ?? []
+  }
+
+  /** All pane-independent operations for one top-level scope. */
+  async getOperationsByScope(
+    scope: Exclude<AddonOperationScope, 'pane'>,
+  ): Promise<AddonOperationDef[]> {
+    await this.loadAll()
+    return scope === 'server' ? this.serverOperations : this.sessionOperations
+  }
+
+  async getServerOperations(): Promise<AddonOperationDef[]> {
+    return this.getOperationsByScope('server')
+  }
+
+  async getSessionOperations(): Promise<AddonOperationDef[]> {
+    return this.getOperationsByScope('session')
+  }
+
   invalidate(): void {
-    this.operations.clear()
+    this.serverOperations = []
+    this.sessionOperations = []
+    this.paneOperations.clear()
     this.loaded = false
     this.loading = null
     this.generation++
   }
 
   invalidateKind(paneKind: string): void {
-    this.operations.delete(paneKind)
+    this.paneOperations.delete(paneKind)
   }
 }
 

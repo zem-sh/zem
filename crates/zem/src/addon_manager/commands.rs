@@ -4,13 +4,13 @@ use anyhow::Result;
 use base64::Engine;
 
 use super::manifest::{
-    AddonBackendOperation, AddonConfigField, AddonManifest, AddonOperation, AddonPane,
-    OperationKind, OperationScope,
+    AddonBackendOperation, AddonConfigField, AddonManifest, AddonOperation, AddonOperationParam,
+    AddonPane, OperationKind, OperationScope,
 };
 use super::{
     ActionInfo, AddonError, AddonInfo, AddonManager, AddonPaneInfo, AddonVariantInfo,
-    ConfigFieldChoiceInfo, ConfigFieldInfo, EventInfo, OperationInfo, RuntimeAction, StatusBadge,
-    StatusElement,
+    ConfigFieldChoiceInfo, ConfigFieldInfo, EventInfo, OperationInfo, OperationParamChoiceInfo,
+    OperationParamInfo, RuntimeAction, StatusBadge, StatusElement,
 };
 
 pub struct AddonMeta {
@@ -133,6 +133,30 @@ fn build_action_info(
     }
 }
 
+fn operation_param_info(param: &AddonOperationParam) -> OperationParamInfo {
+    OperationParamInfo {
+        name: param.name.clone(),
+        param_type: param.param_type.as_str().to_string(),
+        title: param.title.clone(),
+        description: param.description.clone(),
+        required: param.required,
+        default: param.default.clone(),
+        placeholder: param.placeholder.clone(),
+        choices: param
+            .choice
+            .iter()
+            .map(|choice| OperationParamChoiceInfo {
+                value: choice.value.clone(),
+                label: if choice.label.is_empty() {
+                    choice.value.clone()
+                } else {
+                    choice.label.clone()
+                },
+            })
+            .collect(),
+    }
+}
+
 fn operation_info(operation: &AddonOperation, pane: &str, kind: OperationKind) -> OperationInfo {
     OperationInfo {
         name: operation.name.clone(),
@@ -143,6 +167,7 @@ fn operation_info(operation: &AddonOperation, pane: &str, kind: OperationKind) -
         requires_instance: Some(operation.requires_instance),
         title: operation.title.clone(),
         icon: operation.icon.clone(),
+        params: operation.params.iter().map(operation_param_info).collect(),
     }
 }
 
@@ -156,6 +181,7 @@ fn backend_operation_info(operation: &AddonBackendOperation, kind: OperationKind
         requires_instance: None,
         title: operation.title.clone(),
         icon: operation.icon.clone(),
+        params: operation.params.iter().map(operation_param_info).collect(),
     }
 }
 
@@ -672,6 +698,56 @@ requires_instance = true
             .find(|operation| operation.name == "instance")
             .unwrap();
         assert_eq!(instance.requires_instance, Some(true));
+    }
+
+    #[test]
+    fn discovery_exposes_operation_parameter_schema() {
+        let manifest: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.repo"
+name = "repo"
+version = "1.0.0"
+
+[[mutation]]
+name = "create_worktree"
+scope = "server"
+title = "Create worktree"
+
+[[mutation.params]]
+name = "path"
+type = "string"
+title = "Worktree path"
+required = true
+
+[[mutation.params]]
+name = "mode"
+type = "select"
+default = "worktree"
+
+[[mutation.params.choice]]
+value = "worktree"
+label = "Worktree"
+
+[[mutation.params.choice]]
+value = "clone"
+"#,
+        )
+        .unwrap();
+        let mut collections = Vec::new();
+        let operations = build_operations(&manifest.id, &manifest, &mut collections);
+        let operation = operations
+            .iter()
+            .find(|operation| operation.name == "create_worktree")
+            .unwrap();
+        assert_eq!(operation.title, "Create worktree");
+        assert_eq!(operation.params.len(), 2);
+        assert_eq!(operation.params[0].name, "path");
+        assert_eq!(operation.params[0].param_type, "string");
+        assert!(operation.params[0].required);
+        assert_eq!(operation.params[1].param_type, "select");
+        assert_eq!(operation.params[1].choices[0].value, "worktree");
+        assert_eq!(operation.params[1].choices[0].label, "Worktree");
+        assert_eq!(operation.params[1].choices[1].label, "clone");
     }
 
     #[tokio::test]

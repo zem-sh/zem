@@ -1,6 +1,5 @@
 import { setPaneUserUuid } from './pane-runtime'
 import { isHostOwned } from './connections-bridge'
-import type { AddonOperationTarget } from './api/types'
 
 // ─── Per-server credentials ──────────────────────────────────────────────────
 //
@@ -124,64 +123,6 @@ export function authHeaders(serverId?: string | null): Record<string, string> {
   const creds = resolveCredentials(serverId)
   const token = creds?.token
   return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
-// ─── Addon operations ────────────────────────────────────────────────────────
-
-/**
- * Execute a read-only query on an addon. Queries are self-explanatory: the
- * `/queries/{query}` endpoint enforces read access, so no manifest lookup is
- * needed to know a query is safe for viewers.
- */
-export async function addonQuery<T>(addonId: string, query: string, params: Record<string, unknown>, target: AddonOperationTarget, serverId?: string): Promise<T> {
-  return addonOperation<T>('queries', addonId, query, params, target, serverId)
-}
-
-/**
- * Execute a mutating command on an addon. Mutations change state and are
- * self-explanatory: the `/mutations/{mutation}` endpoint enforces write access,
- * so no manifest lookup is needed to know a mutation requires an editor.
- */
-export async function addonMutation<T>(addonId: string, mutation: string, params: Record<string, unknown>, target: AddonOperationTarget, serverId?: string): Promise<T> {
-  return addonOperation<T>('mutations', addonId, mutation, params, target, serverId)
-}
-
-async function addonOperation<T>(
-  kind: 'queries' | 'mutations',
-  addonId: string,
-  name: string,
-  params: Record<string, unknown>,
-  target: AddonOperationTarget,
-  serverId?: string,
-): Promise<T> {
-  const creds = resolveCredentials(serverId)
-  if (!creds) throw new Error('no server connected')
-  const body: Record<string, unknown> = {
-    params: JSON.stringify(params),
-    target,
-  }
-  const res = await fetch(`${creds.baseUrl}/api/addon/${addonId}/${kind}/${name}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...authHeaders(serverId),
-    },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(`addon error ${res.status}: ${text}`)
-  }
-  const body_parsed = await res.json()
-  const data = body_parsed.data || body_parsed
-  if (data.error) {
-    throw new Error(data.error)
-  }
-  try {
-    return JSON.parse(data.result || '{}') as T
-  } catch {
-    throw new Error(`failed to parse addon response: raw="${data.result}" body=${JSON.stringify(body_parsed)}`)
-  }
 }
 
 // ─── REST helpers ────────────────────────────────────────────────────────────

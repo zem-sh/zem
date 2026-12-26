@@ -1,11 +1,12 @@
 import type { DialogSearchItem } from '../dialog-layout'
+import type { TaskExecutor } from '@/lib/api/types'
 
 const ITEMS: DialogSearchItem[] = [
   {
     id: 'session-general-color',
     tab: 'general',
     title: 'Color',
-    description: 'Pick a background color, keep the default surface, or make it transparent',
+    description: 'Pick a background color or keep the default surface',
     keywords: ['appearance', 'background', 'sidebar', 'theme', 'session color'],
     section: 'APPEARANCE',
     targetId: 'session-general-color',
@@ -16,15 +17,6 @@ const ITEMS: DialogSearchItem[] = [
     title: 'Default session color',
     description: 'Use the default surface for this session',
     keywords: ['appearance', 'background', 'reset color'],
-    section: 'APPEARANCE',
-    targetId: 'session-general-color',
-  },
-  {
-    id: 'session-general-color-transparent',
-    tab: 'general',
-    title: 'Transparent session color',
-    description: 'Show the sidebar background through this session',
-    keywords: ['appearance', 'background', 'transparent'],
     section: 'APPEARANCE',
     targetId: 'session-general-color',
   },
@@ -49,18 +41,9 @@ const ITEMS: DialogSearchItem[] = [
   {
     id: 'session-directory-save',
     tab: 'general',
-    title: 'Save directory',
-    description: 'Apply the directory change to this session',
-    keywords: ['cwd', 'directory', 'save'],
-    section: 'DIRECTORY',
-    targetId: 'session-directory',
-  },
-  {
-    id: 'session-directory-clear',
-    tab: 'general',
-    title: 'Clear directory',
-    description: "Clear this session's working directory",
-    keywords: ['cwd', 'directory', 'clear', 'reset'],
+    title: 'Save session settings',
+    description: 'Apply the session color and working directory changes',
+    keywords: ['cwd', 'directory', 'save', 'color'],
     section: 'DIRECTORY',
     targetId: 'session-directory',
   },
@@ -136,6 +119,7 @@ export function buildSessionTaskSearchItems(
   tasks: readonly {
     name: string
     script: string
+    executor?: TaskExecutor
     description: string
     depends: readonly string[]
     schedule: { type: string }
@@ -143,15 +127,27 @@ export function buildSessionTaskSearchItems(
 ): DialogSearchItem[] {
   return tasks
     .filter((task) => task.name.trim().length > 0)
-    .map((task) => ({
-      id: `session-task:${task.name}`,
-      tab: 'tasks',
-      title: task.name,
-      description: task.description || task.script.split('\n')[0] || 'Task',
-      keywords: ['task', 'script', ...task.depends, task.schedule.type],
-      section: 'TASKS',
-      targetId: `session-task:${task.name}`,
-    }))
+    .map((task) => {
+      const executor = task.executor?.type === 'addon_operation' ? task.executor : null
+      const summary = executor
+        ? `${executor.addon_id}:${executor.operation} · ${executor.kind} · ${executor.scope}`
+        : task.script.split('\n')[0]
+      return {
+        id: `session-task:${task.name}`,
+        tab: 'tasks',
+        title: task.name,
+        description: task.description || summary || 'Task',
+        keywords: [
+          'task',
+          'script',
+          ...(executor ? [executor.addon_id, executor.operation, executor.kind, executor.scope, 'addon', 'operation'] : []),
+          ...task.depends,
+          task.schedule.type,
+        ],
+        section: 'TASKS',
+        targetId: `session-task:${task.name}`,
+      }
+    })
 }
 
 export function buildSessionEnvironmentSearchItems(

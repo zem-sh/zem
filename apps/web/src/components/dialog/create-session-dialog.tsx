@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { createSession } from '@/lib/queries'
-import { apiFetch, addonQuery } from '@/lib/api-client'
+import { apiFetch } from '@/lib/api-client'
+import { addonQuery } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import {

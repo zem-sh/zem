@@ -17,3 +17,7 @@ export const menuShortcutClass = "ml-auto text-[10px] text-muted-foreground"
 export const menuDescriptionClass = "truncate text-[10px] text-muted-foreground/80"
 export const menuChevronClass = "size-3 shrink-0"
 export const menuSeparatorClass = "mx-1 my-1 h-px bg-card-foreground/10"
+
+/** Shared floating surface for dropdown and context menus. */
+export const menuSurfaceClass =
+  "select-none rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"

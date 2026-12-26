@@ -15,6 +15,7 @@ import { usePanesSource } from './panes'
 import { useAddonCatalog, usePaneKindsKey } from './addon-catalog'
 import { useAddonActionsSource } from './addon-actions'
 import { useAddonOperationsSource } from './addon-operations'
+import { useAddonCommandsSource } from './addon-commands'
 import { useLaunchPresetsSource } from './launch-presets'
 import { useServerPresetsSource } from './server-presets'
 import { useSessionToolsSource } from './session-tools'
@@ -23,7 +24,7 @@ export function usePaletteSources(deps: PaletteDeps): PaletteSource[] {
   const paneKindsKey = usePaneKindsKey()
 
   const hasServer = useConnectionStore((s) => s.activeServerId != null)
-  const { operations, actions: addonActions, serverPresets } = useAddonCatalog(
+  const { operations, commands: addonCommands, actions: addonActions, serverPresets } = useAddonCatalog(
     paneKindsKey,
     hasServer,
   )
@@ -44,7 +45,8 @@ export function usePaletteSources(deps: PaletteDeps): PaletteSource[] {
   const settings = useSettingsSource()
   const launchPresets = useLaunchPresetsSource()
   const addonActionItems = useAddonActionsSource(addonActions)
-  const addonOperationItems = useAddonOperationsSource(operations)
+  const addonCommandItems = useAddonCommandsSource(addonCommands, currentUser?.role)
+  const addonOperationItems = useAddonOperationsSource(operations, currentUser?.role)
   const sessionTools = useSessionToolsSource(deps)
   const serverPresetItems = useServerPresetsSource(serverPresets)
   const navigation = useNavigationSource(deps, isAdmin)
@@ -67,6 +69,9 @@ export function usePaletteSources(deps: PaletteDeps): PaletteSource[] {
 
     if (launchPresets.length > 0) push('launch-presets', 'Launch Presets', ['actions'], launchPresets)
     if (addonActionItems.length > 0) push('addon-actions', 'Addon Actions', ['actions'], addonActionItems)
+    if (addonCommandItems.length > 0) {
+      push('addon-commands', 'Add-on Commands', ['actions'], addonCommandItems)
+    }
     if (addonOperationItems.length > 0) {
       push('addon-operations', 'Pane Operations', ['actions'], addonOperationItems)
     }
@@ -85,6 +90,7 @@ export function usePaletteSources(deps: PaletteDeps): PaletteSource[] {
     settings,
     launchPresets,
     addonActionItems,
+    addonCommandItems,
     addonOperationItems,
     sessionTools,
     serverPresetItems,

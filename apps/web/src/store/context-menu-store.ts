@@ -29,7 +29,23 @@ export interface ContextMenuSeparator {
   type: 'separator'
 }
 
-export type ContextMenuEntry = ContextMenuItem | ContextMenuSeparator
+export interface ContextMenuColorPreset {
+  label: string
+  /** Value written to the session; `null` clears the custom color. */
+  value: string | null
+  /** Swatch fill; defaults to `value` (useful when `value` is translucent). */
+  swatch?: string
+}
+
+/** A row of circular presets that apply a value immediately when clicked. */
+export interface ContextMenuColors {
+  type: 'colors'
+  presets: ContextMenuColorPreset[]
+  current?: string | null
+  onSelect: (value: string | null) => void
+}
+
+export type ContextMenuEntry = ContextMenuItem | ContextMenuSeparator | ContextMenuColors
 
 interface ContextMenuState {
   open: boolean

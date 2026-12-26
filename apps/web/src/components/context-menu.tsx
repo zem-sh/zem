@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { useContextMenuStore, type ContextMenuItem, type ContextMenuEntry } from '@/store/context-menu-store'
+import { useContextMenuStore, type ContextMenuItem, type ContextMenuColors, type ContextMenuEntry } from '@/store/context-menu-store'
 import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useBindingShortcuts } from '@/lib/keybinding-format'
-import { Icon, DropdownMenuShortcut, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowClass, menuRowHoverClass, menuSeparatorClass } from '@zem-sh/ui'
+import { Icon, DropdownMenuShortcut, menuChevronClass, menuDescriptionClass, menuIconClass, menuIconTopClass, menuRowClass, menuRowHoverClass, menuSeparatorClass, menuSurfaceClass } from '@zem-sh/ui'
 
 /** Binding id → formatted shortcut, resolved once per registry snapshot. */
 type ShortcutMap = Map<string, string>
@@ -20,29 +20,37 @@ interface MenuContext {
  */
 function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext }) {
   const [submenuOpen, setSubmenuOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
   const hasChildren = !!item.children?.length
   const hasChevronMenu = !!item.chevronChildren?.length
   const shortcut = item.binding ? ctx.shortcuts.get(item.binding) : item.shortcut
+  const highlighted = hovered || submenuOpen
 
   return (
     <div
-      className="relative"
+      className="group/pane-menu-row relative"
       onMouseEnter={() => {
+        setHovered(true)
         if (hasChildren) setSubmenuOpen(true)
       }}
       onMouseLeave={() => {
+        setHovered(false)
         if (hasChildren || hasChevronMenu) setSubmenuOpen(false)
       }}
     >
       <button
         type="button"
+        role="menuitem"
+        data-slot={hasChildren ? 'menu-sub-trigger' : 'menu-item'}
+        data-highlighted={highlighted ? '' : undefined}
+        data-popup-open={submenuOpen ? '' : undefined}
         className={cn(
           menuRowClass,
           menuRowHoverClass,
           // Menu rows are clickable: show the pointer, not the arrow cursor
           // (menuRowClass inherits `cursor-default` from the dropdown spec).
           "cursor-pointer",
-          hasChevronMenu && "pr-9",
+          hasChevronMenu && "pr-9 group-hover/pane-menu-row:bg-muted-foreground/15 group-hover/pane-menu-row:text-foreground",
           item.danger && "text-destructive hover:text-destructive",
           item.disabled && "pointer-events-none opacity-50",
         )}
@@ -77,9 +85,13 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
       {hasChevronMenu && (
         <button
           type="button"
+          data-pane-menu-chevron=""
           aria-label={`${item.label} variants`}
-          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground"
-          onMouseEnter={() => setSubmenuOpen(true)}
+          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
+          onMouseEnter={() => {
+            setHovered(true)
+            setSubmenuOpen(true)
+          }}
           onClick={(e) => {
             e.stopPropagation()
             setSubmenuOpen(open => !open)
@@ -89,7 +101,11 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         </button>
       )}
       {(hasChildren || hasChevronMenu) && submenuOpen && (
-        <div data-slot="context-menu-content" className="absolute left-full top-0 z-50 min-w-72 rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10">
+        <div
+          role="menu"
+          data-slot="context-menu-content"
+          className={cn(menuSurfaceClass, "absolute left-full top-0 z-50 min-w-72 shadow-lg")}
+        >
           {(hasChildren ? item.children! : item.chevronChildren!).map((child, i) => (
             <ContextMenuEntryRow key={i} entry={child} ctx={ctx} />
           ))}
@@ -99,9 +115,54 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
   )
 }
 
+function ContextMenuColorsRow({ entry, ctx }: { entry: ContextMenuColors; ctx: MenuContext }) {
+  return (
+    <div
+      role="group"
+      aria-label="Session color"
+      className="px-2 py-1.5"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {entry.presets.map((preset) => {
+          // The default (null) swatch never shows a selected ring.
+          const selected = preset.value !== null && (entry.current ?? null) === preset.value
+          const label = selected ? `${preset.label} (current)` : preset.label
+          return (
+            <button
+              key={preset.label}
+              type="button"
+              role="menuitemradio"
+              aria-checked={selected}
+              aria-label={label}
+              title={label}
+              className={cn(
+                'relative size-5 cursor-pointer overflow-hidden rounded-full border border-black/15 shadow-sm transition-transform outline-none hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring',
+                selected && 'ring-2 ring-foreground/60 ring-offset-1 ring-offset-popover',
+              )}
+              style={{ backgroundColor: preset.swatch ?? preset.value ?? 'var(--color-foreground)' }}
+              onClick={(e) => {
+                e.stopPropagation()
+                entry.onSelect(preset.value)
+                ctx.onClose()
+              }}
+            >
+              {preset.value === null && (
+                <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-background" />
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function ContextMenuEntryRow({ entry, ctx }: { entry: ContextMenuEntry; ctx: MenuContext }) {
   if (entry.type === 'separator') {
-    return <div className={menuSeparatorClass} />
+    return <div role="separator" className={menuSeparatorClass} />
+  }
+  if (entry.type === 'colors') {
+    return <ContextMenuColorsRow entry={entry} ctx={ctx} />
   }
   return <ContextMenuRow item={entry} ctx={ctx} />
 }
@@ -160,8 +221,9 @@ export function ContextMenu() {
   return (
     <div
       ref={ref}
+      role="menu"
       data-slot="context-menu-content"
-      className="fixed z-9999 min-w-72 select-none bg-popover rounded-lg p-1 shadow-md ring-1 ring-foreground/10 animate-in fade-in-0 zoom-in-95 duration-100"
+      className={cn(menuSurfaceClass, "fixed z-9999 min-w-72 animate-in fade-in-0 zoom-in-95 duration-100")}
       style={{ left: x, top: y }}
       onContextMenu={(e) => { e.preventDefault(); close() }}
     >

@@ -68,6 +68,64 @@ impl<'de> serde::Deserialize<'de> for OperationKind {
     }
 }
 
+/// Input control a client should render for an operation parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OperationParamType {
+    #[default]
+    String,
+    Textarea,
+    Number,
+    Integer,
+    Boolean,
+    Select,
+}
+
+impl OperationParamType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OperationParamType::String => "string",
+            OperationParamType::Textarea => "textarea",
+            OperationParamType::Number => "number",
+            OperationParamType::Integer => "integer",
+            OperationParamType::Boolean => "boolean",
+            OperationParamType::Select => "select",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddonOperationParamChoice {
+    pub value: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+/// Declarative input description for an operation parameter. Clients may use
+/// it to render a form instead of a raw JSON editor; the host does not use it
+/// for validation or coercion.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddonOperationParam {
+    pub name: String,
+    #[serde(rename = "type", default)]
+    pub param_type: OperationParamType,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub required: bool,
+    /// Default value encoded as a string (`"true"`/`"false"` for booleans).
+    #[serde(default)]
+    pub default: String,
+    #[serde(default)]
+    pub placeholder: String,
+    #[serde(default)]
+    pub choice: Vec<AddonOperationParamChoice>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AddonOperation {
@@ -79,6 +137,8 @@ pub struct AddonOperation {
     pub title: String,
     #[serde(default)]
     pub icon: String,
+    #[serde(default)]
+    pub params: Vec<AddonOperationParam>,
 }
 
 /// A pane-independent operation declared at the addon level.
@@ -93,6 +153,8 @@ pub struct AddonBackendOperation {
     pub title: String,
     #[serde(default)]
     pub icon: String,
+    #[serde(default)]
+    pub params: Vec<AddonOperationParam>,
 }
 
 /// A named launch variant of a pane. Creating a pane from it stores `params`
@@ -253,6 +315,62 @@ pub struct AddonConfigField {
     pub choice: Vec<AddonConfigChoice>,
 }
 
+fn validate_operation_params(label: &str, params: &[AddonOperationParam]) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::new();
+    for param in params {
+        if param.name.trim().is_empty() {
+            return Err(format!("{label} has a parameter without a name"));
+        }
+        if !seen.insert(param.name.as_str()) {
+            return Err(format!(
+                "{label} declares parameter '{}' more than once",
+                param.name
+            ));
+        }
+        if param.param_type == OperationParamType::Select {
+            if param.choice.is_empty() {
+                return Err(format!(
+                    "{label} parameter '{}' is a select without choices",
+                    param.name
+                ));
+            }
+            if param
+                .choice
+                .iter()
+                .any(|choice| choice.value.trim().is_empty())
+            {
+                return Err(format!(
+                    "{label} parameter '{}' has a choice with an empty value",
+                    param.name
+                ));
+            }
+        }
+        if !param.default.is_empty() {
+            let valid = match param.param_type {
+                OperationParamType::String | OperationParamType::Textarea => true,
+                OperationParamType::Number => param.default.parse::<f64>().is_ok(),
+                OperationParamType::Integer => param.default.parse::<i64>().is_ok(),
+                OperationParamType::Boolean => {
+                    matches!(param.default.as_str(), "true" | "false")
+                }
+                OperationParamType::Select => param
+                    .choice
+                    .iter()
+                    .any(|choice| choice.value == param.default),
+            };
+            if !valid {
+                return Err(format!(
+                    "{label} parameter '{}' has invalid default '{}' for type '{}'",
+                    param.name,
+                    param.default,
+                    param.param_type.as_str()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn default_requires_write() -> bool {
     true
 }
@@ -383,6 +501,15 @@ impl AddonManifest {
                         operation.scope.as_str()
                     ));
                 }
+                validate_operation_params(
+                    &format!(
+                        "{} '{}' (scope '{}')",
+                        kind.as_str(),
+                        operation.name,
+                        operation.scope.as_str()
+                    ),
+                    &operation.params,
+                )?;
             }
         }
 
@@ -419,6 +546,15 @@ impl AddonManifest {
                             operation.name
                         ));
                     }
+                    validate_operation_params(
+                        &format!(
+                            "pane '{}' {} '{}'",
+                            pane.name,
+                            kind.as_str(),
+                            operation.name
+                        ),
+                        &operation.params,
+                    )?;
                 }
             }
         }
@@ -553,6 +689,22 @@ params = '{"command":"claude"}'
         assert!(manifest.mutation.iter().any(|operation| {
             operation.name == "create_worktree_session" && operation.scope == OperationScope::Server
         }));
+        let worktree = manifest
+            .mutation
+            .iter()
+            .find(|operation| operation.name == "create_worktree_session")
+            .expect("worktree mutation present");
+        let path = worktree
+            .params
+            .iter()
+            .find(|param| param.name == "path")
+            .expect("worktree path parameter present");
+        assert!(path.required);
+        assert_eq!(path.param_type, OperationParamType::String);
+        assert!(worktree
+            .params
+            .iter()
+            .any(|param| param.name == "name" && !param.required));
         assert!(manifest
             .required_zem_capabilities
             .iter()
@@ -710,5 +862,81 @@ title = "Two"
             .validate_compatibility()
             .unwrap_err()
             .contains("more than once"));
+    }
+
+    #[test]
+    fn operation_params_parse_and_validate_types_defaults_and_choices() {
+        let manifest: AddonManifest = toml::from_str(
+            r#"
+id = "com.example.ops"
+name = "ops"
+version = "1.0.0"
+
+[[mutation]]
+name = "create_worktree"
+scope = "server"
+
+[[mutation.params]]
+name = "path"
+type = "string"
+title = "Worktree path"
+required = true
+
+[[mutation.params]]
+name = "mode"
+type = "select"
+default = "worktree"
+
+[[mutation.params.choice]]
+value = "worktree"
+label = "Worktree"
+
+[[mutation.params.choice]]
+value = "clone"
+
+[[mutation.params]]
+name = "force"
+type = "boolean"
+default = "false"
+"#,
+        )
+        .expect("manifest parses");
+        manifest
+            .validate_compatibility()
+            .expect("manifest validates");
+        let params = &manifest.mutation[0].params;
+        assert_eq!(params.len(), 3);
+        assert!(params[0].required);
+        assert_eq!(params[0].param_type, OperationParamType::String);
+        assert_eq!(params[1].param_type, OperationParamType::Select);
+        assert_eq!(params[1].choice[1].value, "clone");
+        assert_eq!(params[2].param_type, OperationParamType::Boolean);
+
+        for (fragment, expected) in [
+            (
+                "[[mutation.params]]\nname = \"mode\"\ntype = \"select\"\n",
+                "select without choices",
+            ),
+            (
+                "[[mutation.params]]\nname = \"count\"\ntype = \"integer\"\ndefault = \"1.5\"\n",
+                "invalid default",
+            ),
+            (
+                "[[mutation.params]]\nname = \"same\"\ntype = \"string\"\n\n[[mutation.params]]\nname = \"same\"\ntype = \"string\"\n",
+                "more than once",
+            ),
+        ] {
+            let invalid: AddonManifest = toml::from_str(&format!(
+                "id = \"com.example.ops\"\nname = \"ops\"\nversion = \"1.0.0\"\n\n[[mutation]]\nname = \"sample\"\nscope = \"server\"\n\n{fragment}"
+            ))
+            .expect("manifest parses");
+            assert!(
+                invalid
+                    .validate_compatibility()
+                    .unwrap_err()
+                    .contains(expected),
+                "expected error containing {expected:?}"
+            );
+        }
     }
 }

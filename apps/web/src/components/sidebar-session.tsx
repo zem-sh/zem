@@ -218,9 +218,24 @@ export function PaneItem({
   )
 }
 
+/** Tinted background presets for sessions. The stored value is translucent so
+ *  sidebar text stays readable in both themes; the swatch shows the solid hue. */
+const SESSION_COLOR_PRESETS = [
+  { label: 'Default', value: null },
+  { label: 'Blue', value: '#3b82f633', swatch: '#3b82f6' },
+  { label: 'Violet', value: '#8b5cf633', swatch: '#8b5cf6' },
+  { label: 'Pink', value: '#ec489933', swatch: '#ec4899' },
+  { label: 'Red', value: '#ef444433', swatch: '#ef4444' },
+  { label: 'Orange', value: '#f9731633', swatch: '#f97316' },
+  { label: 'Green', value: '#22c55e33', swatch: '#22c55e' },
+  { label: 'Teal', value: '#14b8a633', swatch: '#14b8a6' },
+  { label: 'Slate', value: '#64748b33', swatch: '#64748b' },
+]
+
 function showSessionContextMenu(
   e: React.MouseEvent,
   wsIdx: number,
+  treeSession?: TreeSession,
 ) {
   e.preventDefault()
   e.stopPropagation()
@@ -229,14 +244,14 @@ function showSessionContextMenu(
   const session = s.sessions[wsIdx]
   if (!session) return
 
-  const items = [
+  const items: ContextMenuEntry[] = [
     {
-      type: 'item' as const, label: 'Rename Session', onClick: () => {
+      type: 'item', label: 'Rename Session', onClick: () => {
         const event = new CustomEvent('session:start-rename', { detail: { wsIdx, wsId: session.id, wsName: session.name } })
         window.dispatchEvent(event)
       }
     },
-    { type: 'item' as const, label: 'Focus', onClick: () => s.selectSession(wsIdx) },
+    { type: 'item', label: 'Focus', onClick: () => s.selectSession(wsIdx) },
     {
       type: 'item' as const, label: 'Duplicate', onClick: () => cloneSession(session.id).catch(() => { }),
     },
@@ -252,8 +267,16 @@ function showSessionContextMenu(
         window.dispatchEvent(event)
       }
     },
+    {
+      type: 'colors',
+      presets: SESSION_COLOR_PRESETS,
+      current: treeSession?.color ?? null,
+      onSelect: (color) => {
+        updateSession(session.id, undefined, undefined, undefined, undefined, undefined, color ?? '').catch(() => { })
+      },
+    },
     { type: 'separator' as const },
-    { type: 'item' as const, label: 'Close Session', binding: 'layout:close-session', danger: true, onClick: () => deleteSession(session.id).catch(() => { }) },
+    { type: 'item' as const, label: 'Delete Session', binding: 'layout:close-session', danger: true, onClick: () => deleteSession(session.id).catch(() => { }) },
   ]
 
   useContextMenuStore.getState().show(e.clientX, e.clientY, items)
@@ -829,7 +852,7 @@ export function SessionsBody({
                         if (isMobile) setOpen(false)
                       }}
                       onSessionContextMenu={(e, wsIdx) => {
-                        showSessionContextMenu(e, wsIdx)
+                        showSessionContextMenu(e, wsIdx, sessions[wsIdx])
                       }}
                       onPaneContextMenu={(e, wsIdx, paneId, paneKind, tileId) => {
                         const treeWs = sessions[wsIdx]

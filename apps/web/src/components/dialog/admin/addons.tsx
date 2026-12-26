@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { GithubIcon, PackageIcon, PlusIcon, RefreshCwIcon, ReloadIcon, Settings01Icon, TrashIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { useRegisteredPanes } from '@zem-sh/pane'
-import { addonApi, type AddonMeta, type AddonConfigField, type AddonPaneRef } from '@/lib/api'
+import { addonApi, type AddonMeta, type AddonConfigField, type AddonManifest, type AddonPaneRef } from '@/lib/api'
 import { ExtensionCard, type ExtensionCardPane } from '@/components/extension-card'
 import { AddonPaneSettingsDialog } from './addon-variants'
 import { AddonConfigSections } from './addon-config-sections'
@@ -280,10 +280,11 @@ function AddonCard({ addon }: { addon: AddonMeta }) {
   // invalidations refresh the details in place instead of going stale.
   const { data: manifest } = useQuery({
     queryKey: ['addon-manifest', addon.id],
-    queryFn: async () => (await addonApi.getManifest(addon.id)) as any,
+    queryFn: async () => (await addonApi.getManifest(addon.id)) as AddonManifest,
   })
 
   const manifestPanes: AddonPaneRef[] = manifest?.panes ?? []
+  const manifestOperations = manifest?.operations ?? []
   const configFields: AddonConfigField[] = manifest?.config ?? []
   // Stable identity while the manifest is unchanged: a fresh array on every
   // card render would re-run the settings form's reset effect and discard
@@ -392,6 +393,9 @@ function AddonCard({ addon }: { addon: AddonMeta }) {
           meta={(
             <>
               <span className="shrink-0">{paneCount} {paneCount === 1 ? 'pane' : 'panes'}</span>
+              {manifestOperations.length > 0 && (
+                <span className="shrink-0">{manifestOperations.length} {manifestOperations.length === 1 ? 'operation' : 'operations'}</span>
+              )}
               <span className="font-mono shrink-0 min-w-0 truncate">{addon.id}</span>
               {addon.author && (
                 <span className="flex items-center gap-1 min-w-0">
@@ -408,6 +412,60 @@ function AddonCard({ addon }: { addon: AddonMeta }) {
           )}
           panes={panes}
         />
+        {manifestOperations.length > 0 && (
+          <div className="mt-2 rounded-lg bg-muted/50 p-2">
+            <div className="mb-1 flex items-center justify-between gap-2 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span>Operations</span>
+              <span>{manifestOperations.length}</span>
+            </div>
+            <div className="space-y-0.5">
+              {manifestOperations.map((operation, index) => (
+                <div
+                  key={`${operation.scope}:${operation.pane ?? ''}:${operation.kind}:${operation.name}:${index}`}
+                  className="flex items-start justify-between gap-3 rounded px-1 py-1 text-[11px]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                      <span className="truncate font-mono text-foreground" title={operation.name}>{operation.name}</span>
+                      {operation.title && operation.title !== operation.name && (
+                        <span className="truncate text-muted-foreground">· {operation.title}</span>
+                      )}
+                    </div>
+                    {operation.description && (
+                      <p className="truncate text-[10px] text-muted-foreground" title={operation.description}>{operation.description}</p>
+                    )}
+                    {operation.scope === 'pane' && operation.pane && (
+                      <p className="truncate font-mono text-[10px] text-muted-foreground" title={operation.pane}>{operation.pane}</p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span
+                      className={cn(
+                        'rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide',
+                        operation.kind === 'mutation'
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+                      )}
+                    >
+                      {operation.kind === 'mutation' ? 'Write' : 'Read'}
+                    </span>
+                    <span
+                      className="rounded bg-foreground/5 px-1.5 py-0.5 text-[9px] uppercase tracking-wide text-muted-foreground ring-1 ring-border/60 ring-inset"
+                      title={operation.scope === 'pane' && operation.requires_instance === false
+                        ? 'Pane operation (kind-only)'
+                        : operation.scope === 'pane'
+                          ? 'Pane operation (requires an instance)'
+                          : undefined}
+                    >
+                      {operation.scope}
+                      {operation.scope === 'pane' && operation.requires_instance !== false ? ' · instance' : ''}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <AddonPaneSettingsDialog

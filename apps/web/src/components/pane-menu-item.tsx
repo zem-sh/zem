@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { PaneDescriptor } from '@zem-sh/pane'
 import { DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, Icon, menuRowHoverClass } from '@zem-sh/ui'
 import type { AddonPaneVariant } from '@/lib/api'
@@ -19,12 +20,13 @@ export function PaneMenuItem({
   /** Receives the picked variant, or undefined when the plain pane was chosen. */
   onSelect: (variant?: AddonPaneVariant) => void
 }) {
+  const rowRef = useRef<HTMLDivElement>(null)
   const row = (
     <MenuItem
       icon={<Icon icon={pane.icon} />}
       label={pane.title}
       description={pane.description}
-      className={variants?.length ? `pr-9 ${menuRowHoverClass}` : undefined}
+      className={variants?.length ? `pr-9 ${menuRowHoverClass} group-hover/pane-menu-row:bg-muted-foreground/15 group-hover/pane-menu-row:text-foreground` : undefined}
       onClick={(e) => {
         e.stopPropagation()
         onSelect()
@@ -32,13 +34,33 @@ export function PaneMenuItem({
     />
   )
   if (!variants?.length) return row
+
+  const setRowHighlight = (on: boolean) => {
+    const item = rowRef.current?.querySelector('[data-slot="dropdown-menu-item"]')
+    if (!(item instanceof HTMLElement)) return
+    if (on) item.setAttribute('data-highlighted', '')
+    else item.removeAttribute('data-highlighted')
+  }
+
   return (
     <DropdownMenuSub>
-      <div className="relative">
+      <div
+        ref={rowRef}
+        className="group/pane-menu-row relative"
+        onMouseEnter={() => setRowHighlight(true)}
+        onMouseLeave={() => {
+          requestAnimationFrame(() => {
+            const root = rowRef.current
+            if (!root || root.matches(':hover') || root.querySelector('[data-popup-open]')) return
+            setRowHighlight(false)
+          })
+        }}
+      >
         {row}
         <DropdownMenuSubTrigger
+          data-pane-menu-chevron=""
           aria-label={`${pane.title} variants`}
-          className="absolute right-1 top-1/2 w-auto -translate-y-1/2 gap-0 p-1.5 text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground data-open:bg-muted-foreground/15 data-open:text-foreground"
+          className="absolute right-1 top-1/2 w-auto -translate-y-1/2 gap-0 bg-transparent p-1.5 text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground focus:bg-transparent data-highlighted:bg-transparent data-highlighted:text-foreground data-popup-open:bg-transparent data-popup-open:text-foreground"
         />
       </div>
       <DropdownMenuSubContent className="w-60">

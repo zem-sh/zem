@@ -41,3 +41,8 @@ apps/web/public/vendor/
 # the source and every edit to the .ts is dead until it is removed.
 apps/web/vite.config.js
 apps/web/vite.config.d.ts
+
+# Stray build artifacts / misplaced sources at the repo root. The real web build
+# output is apps/web/dist and the vendor bundles live in apps/web/public/vendor.
+/*.css
+/*.tsx

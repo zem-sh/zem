@@ -309,6 +309,30 @@ export type AddonOperationTarget =
   | { scope: 'session'; session_id: number }
   | { scope: 'pane'; pane: string; pane_id?: number }
 
+export type AddonOperationParamType =
+  | 'string'
+  | 'textarea'
+  | 'number'
+  | 'integer'
+  | 'boolean'
+  | 'select'
+
+export interface AddonOperationParamChoice {
+  value: string
+  label: string
+}
+
+export interface AddonOperationParam {
+  name: string
+  type: AddonOperationParamType
+  title: string
+  description: string
+  required: boolean
+  default: string
+  placeholder: string
+  choices: AddonOperationParamChoice[]
+}
+
 export interface AddonManifest {
   id: string
   name: string
@@ -324,6 +348,7 @@ export interface AddonManifest {
     requires_instance?: boolean
     title: string
     icon: string
+    params?: AddonOperationParam[]
   }>
   collections: any[]
   panes: AddonPaneRef[]
@@ -497,7 +522,10 @@ export interface Event {
 //
 // `code` is host-owned (1-9) or authored by the addon (>= 100). Clients should
 // switch on `code` rather than parse `message` text.
+export const ERR_ADDON_INVALID_PAYLOAD = 5
 export const ERR_ADDON_PROCESS_DEAD = 7
+export const ERR_ADDON_PERMISSION_DENIED = 9
+export const ERR_ADDON_BASE = 100
 
 export interface AddonError {
   code: number

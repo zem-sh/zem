@@ -5,7 +5,7 @@ import { Cancel01Icon, CheckIcon, CheckmarkCircle01Icon, ClipboardIcon, Loading0
 import { ScrollFade } from '@/components/scroll-fade'
 import { cn } from '@/lib/utils'
 import { tasksApi, type TaskMeta, type TaskRun } from '@/lib/api'
-import { emptyTask, TaskEditorDialog, type TaskDef } from '@/components/dialog/session-settings/tasks'
+import { emptyTask, TaskEditorDialog, taskExecutor, taskSummary, type TaskDef } from '@/components/dialog/session-settings/tasks'
 import {
   Icon,
   Button,
@@ -119,6 +119,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
     setEditingTask(task ? {
       name: task.name,
       script: task.script,
+      executor: taskExecutor(task),
       description: task.description,
       depends: task.depends,
       schedule: task.schedule,
@@ -129,7 +130,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
   }
 
   const saveTask = async (task: TaskDef) => {
-    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule)
+    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule, task.executor)
     if (originalTaskName && originalTaskName !== task.name) {
       await tasksApi.remove(sessionId, originalTaskName)
     }
@@ -174,12 +175,12 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                     {activeRun ? (
                       <button type="button" onClick={() => setSelectedRunId(activeRun.id)} className="min-w-0 flex-1 text-left" title="View live output">
                         <p className="truncate text-sm font-medium text-foreground">{task.name}</p>
-                        <p className="truncate font-mono text-[10px] text-muted-foreground">{task.script.split('\n')[0]}</p>
+                        <p className="truncate font-mono text-[10px] text-muted-foreground">{taskSummary(task)}</p>
                       </button>
                     ) : (
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">{task.name}</p>
-                        <p className="truncate font-mono text-[10px] text-muted-foreground">{task.script.split('\n')[0]}</p>
+                        <p className="truncate font-mono text-[10px] text-muted-foreground">{taskSummary(task)}</p>
                       </div>
                     )}
                     <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -259,7 +260,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
             <div className="flex min-w-0 items-center gap-2">
               <p className="truncate text-sm font-medium">
                 {selectedRun?.task_name ?? 'Loading task run'}
-                <span className="font-normal text-muted-foreground px-2">Bash task output</span>
+                <span className="font-normal text-muted-foreground px-2">Task output</span>
               </p>
             </div>
           </div>
@@ -294,7 +295,7 @@ export function TaskStatusMenu({ sessionId }: { sessionId: number }) {
                                                           size="sm"
                                                           className="animate-spin"
                                                         />}
-                  <span>{selectedRun?.status === 'running' ? 'Waiting for script output…' : 'No output captured.'}</span>
+                  <span>{selectedRun?.status === 'running' ? 'Waiting for task output…' : 'No output captured.'}</span>
                 </div>
               )}
             </div>

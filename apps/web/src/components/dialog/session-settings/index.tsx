@@ -2,16 +2,14 @@ import { useMemo, useState, useEffect } from 'react'
 import { Layers01Icon, Settings01Icon, Task01Icon, VariableIcon } from '@hugeicons/core-free-icons'
 import { DialogLayout, type DialogNavItem } from '../dialog-layout'
 import { DialogSection } from '../shared'
-import { TasksTab } from './tasks'
+import { TasksTab, taskExecutor, type TaskDef } from './tasks'
 import { EnvVarsTab } from './env'
 import { EnvironmentsTab } from './environments'
-import { DirectoryTab } from './directory'
-import { AppearanceTab } from './appearance'
+import { GeneralTab } from './general'
 import { useLayoutStore } from '@/store/layout-store'
 import { invalidateQueries } from '@/lib/queries'
 import { sessionApi } from '@/lib/api'
 import type { Environment } from '@/lib/api'
-import type { TaskSchedule } from '@/lib/api/types'
 import {
   SESSION_SETTINGS_SEARCH_ITEMS,
   buildSessionEnvironmentSearchItems,
@@ -19,13 +17,6 @@ import {
   buildSessionVariableSearchItems,
 } from './search'
 
-interface TaskDef {
-  name: string
-  script: string
-  description: string
-  depends: string[]
-  schedule: TaskSchedule
-}
 
 interface EnvVar {
   key: string
@@ -120,6 +111,7 @@ export function SessionSettingsDialog({
       setTasks(items.map((t: any) => ({
         name: t.name,
         script: t.script,
+        executor: taskExecutor(t),
         description: t.description,
         depends: t.depends,
         schedule: t.schedule,
@@ -169,7 +161,7 @@ export function SessionSettingsDialog({
 
   const addTask = async (task: TaskDef) => {
     const { tasksApi } = await import('@/lib/api')
-    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule)
+    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule, task.executor)
     await loadTasks()
   }
 
@@ -185,10 +177,11 @@ export function SessionSettingsDialog({
   }
 
   const saveTask = async (idx: number, task: TaskDef) => {
-    if (!task.name.trim() || !task.script.trim()) return
+    if (!task.name.trim()) return
+    if (task.executor.type === 'script' && !task.script.trim()) return
     const previous = tasks[idx]
     const { tasksApi } = await import('@/lib/api')
-    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule)
+    await tasksApi.add(sessionId, task.name, task.script, task.description, task.depends, task.schedule, task.executor)
     if (previous && previous.name !== task.name) await tasksApi.remove(sessionId, previous.name)
     await loadTasks()
   }
@@ -288,10 +281,14 @@ export function SessionSettingsDialog({
       searchPlaceholder="Search session settings..."
     >
       {tab === 'general' && (
-        <>
-          <AppearanceTab sessionId={sessionId} currentColor={sessionColor} onColorChange={setSessionColor} />
-          <DirectoryTab sessionId={sessionId} currentCwd={sessionCwd} resolvedCwd={sessionResolvedCwd} onResolvedCwdChange={setSessionResolvedCwd} />
-        </>
+        <GeneralTab
+          sessionId={sessionId}
+          currentColor={sessionColor}
+          onColorChange={setSessionColor}
+          currentCwd={sessionCwd}
+          resolvedCwd={sessionResolvedCwd}
+          onResolvedCwdChange={setSessionResolvedCwd}
+        />
       )}
       {tab === 'tasks' && (
         <TasksTab

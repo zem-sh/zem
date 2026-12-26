@@ -14,7 +14,16 @@ export { presetApi } from './preset'
 export { notificationApi } from './notification'
 export { adminApi } from './admin'
 export { layoutApi } from './layout'
-export { queryApi, mutationApi } from './operation'
+export {
+  queryApi,
+  mutationApi,
+  addonQuery,
+  addonMutation,
+  runAddonOperation,
+  resolveAddonOperationTarget,
+  canInvokeAddonOperation,
+  AddonOperationError,
+} from './operation'
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
 export { WsConnection, requestWsToken, decodeJson, encodeJson } from '../api-client'

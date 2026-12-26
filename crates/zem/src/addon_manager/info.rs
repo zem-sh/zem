@@ -8,6 +8,24 @@ pub struct RuntimeAction {
 
 use super::manifest::OperationKind;
 
+/// Declarative input metadata for an operation parameter surfaced to clients.
+pub struct OperationParamChoiceInfo {
+    pub value: String,
+    pub label: String,
+}
+
+pub struct OperationParamInfo {
+    pub name: String,
+    /// `string`, `textarea`, `number`, `integer`, `boolean`, or `select`.
+    pub param_type: String,
+    pub title: String,
+    pub description: String,
+    pub required: bool,
+    pub default: String,
+    pub placeholder: String,
+    pub choices: Vec<OperationParamChoiceInfo>,
+}
+
 /// Static metadata about an add-on operation surfaced to clients.
 pub struct OperationInfo {
     pub name: String,
@@ -21,6 +39,7 @@ pub struct OperationInfo {
     pub requires_instance: Option<bool>,
     pub title: String,
     pub icon: String,
+    pub params: Vec<OperationParamInfo>,
 }
 
 pub struct EventInfo {

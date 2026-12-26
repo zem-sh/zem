@@ -164,6 +164,7 @@ cp target/release/addon ~/.zem/addon/hello/
 | `require_zem_capability` | Require a host API capability; incompatible addons are rejected before activation |
 | `query(name, scope, f)` | Declare a pane-independent query (`server` or `session` scope) |
 | `mutation(name, scope, f)` | Declare a pane-independent mutation (`server` or `session` scope) |
+| `operation(BackendOperation)` | Declare a pane-independent query/mutation with title, description, icon, and input parameter schema |
 | `pane(Pane)` | Declare a pane type (optional) |
 | `layout(Layout)` | Declare a layout engine (`layout_init` / `apply` / `place` / `remove` / `present`) |
 | `action(Action)` | Declare a global action (command palette / status bar) |
@@ -229,6 +230,42 @@ Addon::new()
         async move { Ok(json!({ "seen": payload })) }
     });
 ```
+
+### Declared input parameters
+
+An operation can describe its JSON payload so clients render form inputs
+instead of a raw JSON editor:
+
+```rust
+BackendOperation::mutation("create_worktree", OperationScope::Server, |req, ctx| {
+    let payload = req.payload.clone();
+    async move { Ok(json!({ "path": payload["path"] })) }
+})
+    .title("Create worktree")
+    .description("Create a session for an existing worktree")
+    .params(vec![
+        OperationParam::string("path")
+            .title("Worktree path")
+            .placeholder("/Users/me/src/project-feature")
+            .required(),
+        OperationParam::select("mode", &[("worktree", "Worktree"), ("clone", "Clone")])
+            .default_value("worktree"),
+        OperationParam::boolean("reuse").default_value("false"),
+    ])
+```
+
+Use it through `.operation(BackendOperation::mutation(...))` on `Addon`.
+`OperationParam` supports `string`, `textarea`, `number`, `integer`,
+`boolean`, and `select` (with `(value, label)` choices), plus `title`,
+`description`, `placeholder`, `default_value`, and `required`. The handler
+still receives the payload as JSON; the schema is presentation metadata and is
+validated by the host (non-empty unique names, select choices, and defaults
+matching their type).
+
+The manifest exposes these under `[[query.params]]` / `[[mutation.params]]`
+(and `[[pane.query.params]]` / `[[pane.mutation.params]]`), with
+`[[…params.choice]]` entries for `select` parameters. Clients that do not
+render forms can continue sending raw JSON params.
 
 Backend handlers receive a `BackendRequest` with:
 

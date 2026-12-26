@@ -16,7 +16,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
       data-slot="tabs-trigger"
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'default' }),
-        'rounded-lg text-muted-foreground data-active:bg-muted data-active:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
+        'rounded-lg text-secondary-foreground data-active:bg-secondary data-active:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50',
         className,
       )}
       {...props}

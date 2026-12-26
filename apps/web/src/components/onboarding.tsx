@@ -266,7 +266,7 @@ export function OnboardingDialog({ open, onDone }: { open: boolean; onDone: () =
       {/* Fixed height: the chrome must not resize as steps change length. */}
       <DialogContent
         showCloseButton={false}
-        className="h-[min(36rem,calc(var(--app-vh)-2rem))] gap-0 bg-secondary p-0 sm:max-w-2xl"
+        className="h-[min(36rem,calc(var(--app-vh)-2rem))] gap-0 bg-background p-0 sm:max-w-2xl"
       >
         <DialogTitle className="sr-only">Set up Zem</DialogTitle>
         <DialogDescription className="sr-only">{STEPS[step]!.description}</DialogDescription>

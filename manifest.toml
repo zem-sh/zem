@@ -12,14 +12,35 @@ required_zem_capabilities = ["notification.unfocused", "workspace.create_session
 [[query]]
 name = "repository_status"
 scope = "session"
+title = "Repository status"
+description = "Git branch, working-tree state and change counts for the session directory"
 
 [[query]]
 name = "repository_branches"
 scope = "session"
+title = "Repository branches"
+description = "Local branches for the session's git repository"
 
 [[mutation]]
 name = "create_worktree_session"
 scope = "server"
+title = "Create worktree session"
+description = "Create a Zem session for an existing git worktree directory"
+
+[[mutation.params]]
+name = "path"
+type = "string"
+title = "Worktree path"
+description = "Absolute path to an existing git worktree directory"
+required = true
+placeholder = "/Users/me/src/project-feature"
+
+[[mutation.params]]
+name = "name"
+type = "string"
+title = "Session name"
+description = "Defaults to the worktree directory name"
+placeholder = "project-feature"
 
 [[pane]]
 name = "terminal"

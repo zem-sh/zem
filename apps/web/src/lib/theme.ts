@@ -122,10 +122,10 @@ function convertT3Colors(colors: Record<string, string>): Record<string, string>
   }
   set('canvas', colors.canvas, colors.chrome, colors.toolbar)
   set('sidebar', colors.sidebar, colors.canvas)
-  set('chrome', colors.chrome, colors.toolbar, colors.canvas)
+  set('chrome', colors.secondary, colors.chrome, colors.toolbar, colors.canvas)
   set('surface', colors.surfaceOverlay, colors.surface)
-  set('surfaceRaised', colors.surfaceRaised, colors.surface, colors.messageSurface)
-  set('pane', colors.pane)
+  set('surfaceRaised', colors.surface, colors.surfaceRaised, colors.messageSurface)
+  set('pane', colors.surface, colors.pane)
   set('text', colors.text, colors.sidebarForeground)
   set('textMuted', colors.textMuted, colors.mutedForeground)
   set('border', colors.border, colors.sidebarBorder, colors.toolbarBorder)
@@ -229,7 +229,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#0a0a0a', '--sidebar': '#000000', '--foreground': '#ffffff', '--card': '#121212', '--card-foreground': '#ffffff',
       '--popover': '#0e0e0e', '--popover-foreground': '#ffffff', '--primary': '#0173e4', '--primary-foreground': '#ffffff',
-      '--secondary': '#0a0a0a', '--secondary-foreground': '#fafafa', '--muted': '#242424', '--muted-foreground': '#9b9b9b',
+      '--secondary': '#242424', '--secondary-foreground': '#fafafa', '--muted': '#242424', '--muted-foreground': '#9b9b9b',
       '--accent': '#262626', '--accent-foreground': '#9a9a9a', '--destructive': '#ff6865', '--destructive-foreground': '#fafafa',
       '--border': '#1d1d1d', '--input': 'hsl(0deg 0% 100% / 15%)', '--ring': '#737373', '--pane': '#171717',
     },
@@ -237,7 +237,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': 'hsl(240, 5%, 96%)', '--sidebar': 'hsl(179, 0%, 93%)', '--foreground': '#262626', '--card': 'hsl(180, 100%, 100%)', '--card-foreground': '#262626',
       '--popover': '#ffffff', '--popover-foreground': '#262626', '--primary': '#007aff', '--primary-foreground': '#ffffff',
-      '--secondary': 'hsl(240, 5%, 96%)', '--secondary-foreground': '#262626', '--muted': 'hsl(0, 0%, 95%)', '--muted-foreground': '#717171',
+      '--secondary': 'hsl(0, 0%, 95%)', '--secondary-foreground': '#262626', '--muted': 'hsl(0, 0%, 95%)', '--muted-foreground': '#717171',
       '--accent': '#dcdcdc', '--accent-foreground': '#000000', '--destructive': '#ff383c', '--destructive-foreground': '#ffffff',
       '--border': 'hsl(0, 0%, 85%)', '--input': 'rgb(207, 206, 206)', '--ring': '#0067f4', '--pane': 'hsl(180, 100%, 100%)',
     },
@@ -248,7 +248,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#1e1c1a', '--sidebar': '#171614', '--foreground': '#e3e0dd', '--card': '#272523', '--card-foreground': '#e3e0dd',
       '--popover': '#262422', '--popover-foreground': '#e3e0dd', '--primary': '#cb6f4d', '--primary-foreground': '#ffffff',
-      '--secondary': '#1e1c1a', '--secondary-foreground': '#d5d1cd', '--muted': '#2d2b2a', '--muted-foreground': '#928c87',
+      '--secondary': '#2d2b2a', '--secondary-foreground': '#d5d1cd', '--muted': '#2d2b2a', '--muted-foreground': '#928c87',
       '--accent': '#363330', '--accent-foreground': '#cbc7c2', '--destructive': '#d74242', '--destructive-foreground': '#ffffff',
       '--border': '#2a2927', '--input': '#3a3836', '--ring': '#cb6f4d', '--pane': '#2a2725',
     },
@@ -256,7 +256,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f8f8f6', '--sidebar': '#ebebeb', '--foreground': '#231f1a', '--card': '#ffffff', '--card-foreground': '#231f1a',
       '--popover': '#ffffff', '--popover-foreground': '#231f1a', '--primary': '#c26847', '--primary-foreground': '#ffffff',
-      '--secondary': '#f8f8f6', '--secondary-foreground': '#464039', '--muted': '#ecebe9', '--muted-foreground': '#736e68',
+      '--secondary': '#ecebe9', '--secondary-foreground': '#464039', '--muted': '#ecebe9', '--muted-foreground': '#736e68',
       '--accent': '#e5e2e0', '--accent-foreground': '#38332e', '--destructive': '#dc2828', '--destructive-foreground': '#ffffff',
       '--border': '#e7e7e7', '--input': 'hsla(38, 10.88%, 73.63%)', '--ring': '#c26847', '--pane': '#ffffff',
     },
@@ -267,7 +267,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#181825', '--sidebar': '#11111b', '--foreground': '#cdd6f4', '--card': '#1f1f30', '--card-foreground': '#cdd6f4',
       '--popover': '#1e1e2e', '--popover-foreground': '#cdd6f4', '--primary': '#cba6f7', '--primary-foreground': '#11111b',
-      '--secondary': '#181825', '--secondary-foreground': '#cdd6f4', '--muted': '#47495c', '--muted-foreground': '#a6adc8',
+      '--secondary': '#47495c', '--secondary-foreground': '#cdd6f4', '--muted': '#47495c', '--muted-foreground': '#a6adc8',
       '--accent': '#585b70', '--accent-foreground': '#cdd6f4', '--destructive': '#f38ba8', '--destructive-foreground': '#11111b',
       '--border': '#2d2e38', '--input': '#5a5d72', '--ring': '#cba6f7', '--pane': '#313244',
     },
@@ -275,7 +275,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#eff1f5', '--sidebar': '#e6e9ef', '--foreground': '#4c4f69', '--card': '#f3f5f9', '--card-foreground': '#4c4f69',
       '--popover': '#f1f3f7', '--popover-foreground': '#4c4f69', '--primary': '#8839ef', '--primary-foreground': '#ffffff',
-      '--secondary': '#eff1f5', '--secondary-foreground': '#4c4f69', '--muted': '#ced2dc', '--muted-foreground': '#65687e',
+      '--secondary': '#ced2dc', '--secondary-foreground': '#4c4f69', '--muted': '#ced2dc', '--muted-foreground': '#65687e',
       '--accent': '#ccd0da', '--accent-foreground': '#4c4f69', '--destructive': '#d20f39', '--destructive-foreground': '#eff1f5',
       '--border': '#dce0e8', '--input': '#bcc0cc', '--ring': '#8839ef', '--pane': '#f5f7fb',
     },
@@ -286,7 +286,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#21222c', '--sidebar': '#191a21', '--foreground': '#f8f8f2', '--card': '#292b38', '--card-foreground': '#f8f8f2',
       '--popover': '#282a36', '--popover-foreground': '#f8f8f2', '--primary': '#bd93f9', '--primary-foreground': '#191a21',
-      '--secondary': '#21222c', '--secondary-foreground': '#f8f8f2', '--muted': '#444652', '--muted-foreground': '#7081b4',
+      '--secondary': '#444652', '--secondary-foreground': '#f8f8f2', '--muted': '#444652', '--muted-foreground': '#7081b4',
       '--accent': '#44475a', '--accent-foreground': '#f8f8f2', '--destructive': '#ff5555', '--destructive-foreground': '#191a21',
       '--border': '#424450', '--input': '#46495c', '--ring': '#815cd6', '--pane': '#343746',
     },
@@ -294,7 +294,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f7f8ff', '--sidebar': '#f5f6fb', '--foreground': '#191a21', '--card': '#ffffff', '--card-foreground': '#191a21',
       '--popover': '#fdffff', '--popover-foreground': '#191a21', '--primary': '#9268ca', '--primary-foreground': '#ffffff',
-      '--secondary': '#f7f8ff', '--secondary-foreground': '#191a21', '--muted': 'hsl(240, 25%, 97%)', '--muted-foreground': '#5c6375',
+      '--secondary': 'hsl(240, 25%, 97%)', '--secondary-foreground': '#191a21', '--muted': 'hsl(240, 25%, 97%)', '--muted-foreground': '#5c6375',
       '--accent': '#dbdde9', '--accent-foreground': '#191a21', '--destructive': '#da2e36', '--destructive-foreground': '#ffffff',
       '--border': '#e6e8ef', '--input': '#d9dbe7', '--ring': '#9268ca', '--pane': '#ffffff',
     },
@@ -305,7 +305,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#0d1117', '--sidebar': '#010409', '--foreground': '#f0f6fc', '--card': '#161c24', '--card-foreground': '#f0f6fc',
       '--popover': '#151b23', '--popover-foreground': '#f0f6fc', '--primary': '#4493f8', '--primary-foreground': '#ffffff',
-      '--secondary': '#0d1117', '--secondary-foreground': '#f0f6fc', '--muted': 'hsl(212, 16%, 17%)', '--muted-foreground': '#9198a1',
+      '--secondary': 'hsl(212, 16%, 17%)', '--secondary-foreground': '#f0f6fc', '--muted': 'hsl(212, 16%, 17%)', '--muted-foreground': '#9198a1',
       '--accent': '#404750', '--accent-foreground': '#f0f6fc', '--destructive': '#f85149', '--destructive-foreground': '#010409',
       '--border': '#26292d', '--input': '#424952', '--ring': '#4493f8', '--pane': '#181e26',
     },
@@ -313,7 +313,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f1f2f2', '--sidebar': '#e1e7ec', '--foreground': '#1f2328', '--card': '#ffffff', '--card-foreground': '#1f2328',
       '--popover': '#ffffff', '--popover-foreground': '#1f2328', '--primary': '#0969da', '--primary-foreground': '#ffffff',
-      '--secondary': '#f1f2f2', '--secondary-foreground': '#1f2328', '--muted': 'hsl(212, 38%, 96%)', '--muted-foreground': '#59636e',
+      '--secondary': 'hsl(212, 38%, 96%)', '--secondary-foreground': '#1f2328', '--muted': 'hsl(212, 38%, 96%)', '--muted-foreground': '#59636e',
       '--accent': '#d1d9e0', '--accent-foreground': '#1f2328', '--destructive': '#d1242f', '--destructive-foreground': '#ffffff',
       '--border': '#d5dde4', '--input': 'hsl(208, 40.22%, 85.78%)', '--ring': '#0969da', '--pane': '#ffffff',
     },
@@ -324,7 +324,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#191919', '--sidebar': '#181818', '--foreground': '#cccccc', '--card': '#202020', '--card-foreground': '#cccccc',
       '--popover': '#1f1f1f', '--popover-foreground': '#cccccc', '--primary': '#0078d4', '--primary-foreground': '#ffffff',
-      '--secondary': '#191919', '--secondary-foreground': '#cccccc', '--muted': '#313131', '--muted-foreground': '#9d9d9d',
+      '--secondary': '#313131', '--secondary-foreground': '#cccccc', '--muted': '#313131', '--muted-foreground': '#9d9d9d',
       '--accent': '#333333', '--accent-foreground': '#cccccc', '--destructive': '#f85149', '--destructive-foreground': '#ffffff',
       '--border': '#2b2b2b', '--input': '#3c3c3c', '--ring': '#0078d4', '--pane': '#222222',
     },
@@ -332,7 +332,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f1f4f9', '--sidebar': '#f2f2f2', '--foreground': '#3b3b3b', '--card': '#ffffff', '--card-foreground': '#3b3b3b',
       '--popover': '#fafafa', '--popover-foreground': '#3b3b3b', '--primary': '#005fb8', '--primary-foreground': '#ffffff',
-      '--secondary': '#f1f4f9', '--secondary-foreground': '#3b3b3b', '--muted': 'hsl(0, 0%, 94%)', '--muted-foreground': '#616161',
+      '--secondary': 'hsl(0, 0%, 94%)', '--secondary-foreground': '#3b3b3b', '--muted': 'hsl(0, 0%, 94%)', '--muted-foreground': '#616161',
       '--accent': '#d3d3d3', '--accent-foreground': '#000000', '--destructive': '#f75048', '--destructive-foreground': '#ffffff',
       '--border': '#e7e7e7', '--input': '#cecece', '--ring': '#005fb8', '--pane': '#ffffff',
     },
@@ -343,7 +343,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#1d1f23', '--sidebar': '#181a1f', '--foreground': '#abb2bf', '--card': '#22262c', '--card-foreground': '#abb2bf',
       '--popover': '#21252b', '--popover-foreground': '#abb2bf', '--primary': '#61afef', '--primary-foreground': '#181a1f',
-      '--secondary': '#1d1f23', '--secondary-foreground': '#abb2bf', '--muted': '#2d323d', '--muted-foreground': '#7f848e',
+      '--secondary': '#2d323d', '--secondary-foreground': '#abb2bf', '--muted': '#2d323d', '--muted-foreground': '#7f848e',
       '--accent': '#3b4048', '--accent-foreground': '#abb2bf', '--destructive': '#e06c75', '--destructive-foreground': '#181a1f',
       '--border': '#2c313a', '--input': '#3e4452', '--ring': '#61afef', '--pane': '#282c34',
     },
@@ -351,7 +351,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f7f8fb', '--sidebar': '#f5f6fa', '--foreground': '#181a1f', '--card': '#ffffff', '--card-foreground': '#181a1f',
       '--popover': '#fdffff', '--popover-foreground': '#181a1f', '--primary': '#3887c4', '--primary-foreground': '#ffffff',
-      '--secondary': '#f7f8fb', '--secondary-foreground': '#181a1f', '--muted': '#e3e6ed', '--muted-foreground': '#616368',
+      '--secondary': '#e3e6ed', '--secondary-foreground': '#181a1f', '--muted': '#e3e6ed', '--muted-foreground': '#616368',
       '--accent': '#dbdee3', '--accent-foreground': '#181a1f', '--destructive': '#c1505b', '--destructive-foreground': '#ffffff',
       '--border': '#e5e8ee', '--input': '#d8dce5', '--ring': '#3887c4', '--pane': '#ffffff',
     },
@@ -362,7 +362,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#13131a', '--sidebar': '#101014', '--foreground': '#a9b1d6', '--card': '#17171f', '--card-foreground': '#a9b1d6',
       '--popover': '#16161e', '--popover-foreground': '#a9b1d6', '--primary': '#7aa2f7', '--primary-foreground': '#101014',
-      '--secondary': '#13131a', '--secondary-foreground': '#a9b1d6', '--muted': '#202330', '--muted-foreground': '#787c99',
+      '--secondary': '#202330', '--secondary-foreground': '#a9b1d6', '--muted': '#202330', '--muted-foreground': '#787c99',
       '--accent': '#232433', '--accent-foreground': '#a9b1d6', '--destructive': '#f7768e', '--destructive-foreground': '#101014',
       '--border': '#1e202e', '--input': '#363b54', '--ring': '#7aa2f7', '--pane': '#1a1b26',
     },
@@ -370,7 +370,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#dadce3', '--sidebar': '#d6d8df', '--foreground': '#343b59', '--card': '#e1e2e8', '--card-foreground': '#343b59',
       '--popover': '#dcdee3', '--popover-foreground': '#343b59', '--primary': '#2959aa', '--primary-foreground': '#ffffff',
-      '--secondary': '#dadce3', '--secondary-foreground': '#363c4d', '--muted': 'hsl(225, 16%, 87%)', '--muted-foreground': '#5c5e6c',
+      '--secondary': 'hsl(225, 16%, 87%)', '--secondary-foreground': '#363c4d', '--muted': 'hsl(225, 16%, 87%)', '--muted-foreground': '#5c5e6c',
       '--accent': '#c2c3c8', '--accent-foreground': '#343b59', '--destructive': '#bd4040', '--destructive-foreground': '#ffffff',
       '--border': '#d0d4e3', '--input': '#bdc1cf', '--ring': '#2959aa', '--pane': '#e6e7ed',
     },
@@ -381,7 +381,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#3b4252', '--sidebar': '#2e3440', '--foreground': '#d8dee9', '--card': '#434c5e', '--card-foreground': '#d8dee9',
       '--popover': '#3d4454', '--popover-foreground': '#d8dee9', '--primary': '#88c0d0', '--primary-foreground': '#2e3440',
-      '--secondary': '#3b4252', '--secondary-foreground': '#e5e9f0', '--muted': '#4e586c', '--muted-foreground': '#959ca8',
+      '--secondary': '#4e586c', '--secondary-foreground': '#e5e9f0', '--muted': '#4e586c', '--muted-foreground': '#959ca8',
       '--accent': '#4f596d', '--accent-foreground': '#eceff4', '--destructive': '#de7c84', '--destructive-foreground': '#2e3440',
       '--border': '#4c566a', '--input': '#515b6f', '--ring': '#88c0d0', '--pane': '#454e60',
     },
@@ -389,7 +389,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': 'hsl(240, 16%, 99%)', '--sidebar': 'hsl(240, 32.77%, 96.28%)', '--foreground': '#2e3440', '--card': '#fcffff', '--card-foreground': '#2e3440',
       '--popover': '#fbffff', '--popover-foreground': '#2e3440', '--primary': '#548a9a', '--primary-foreground': '#ffffff',
-      '--secondary': 'hsl(240, 16%, 99%)', '--secondary-foreground': '#2e3440', '--muted': '#e0e6f2', '--muted-foreground': '#606369',
+      '--secondary': '#e0e6f2', '--secondary-foreground': '#2e3440', '--muted': '#e0e6f2', '--muted-foreground': '#606369',
       '--accent': '#d8deea', '--accent-foreground': '#2e3440', '--destructive': '#b65963', '--destructive-foreground': '#ffffff',
       '--border': '#c2c7db', '--input': '#d6dce8', '--ring': '#548a9a', '--pane': '#feffff',
     },
@@ -400,7 +400,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#282828', '--sidebar': '#1d2021', '--foreground': '#ebdbb2', '--card': '#3c3836', '--card-foreground': '#ebdbb2',
       '--popover': '#32302f', '--popover-foreground': '#ebdbb2', '--primary': '#8ec07c', '--primary-foreground': '#1d2021',
-      '--secondary': '#282828', '--secondary-foreground': '#ebdbb2', '--muted': '#524b47', '--muted-foreground': '#a89984',
+      '--secondary': '#524b47', '--secondary-foreground': '#ebdbb2', '--muted': '#524b47', '--muted-foreground': '#a89984',
       '--accent': '#665c54', '--accent-foreground': '#ebdbb2', '--destructive': '#fb4934', '--destructive-foreground': '#1d2021',
       '--border': '#383432', '--input': '#685e56', '--ring': '#8ec07c', '--pane': '#3e3a38',
     },
@@ -408,7 +408,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#f9f1cf', '--sidebar': '#f0e5c4', '--foreground': '#282828', '--card': '#faf6d8', '--card-foreground': '#282828',
       '--popover': '#fbf3d1', '--popover-foreground': '#282828', '--primary': '#427b58', '--primary-foreground': '#ffffff',
-      '--secondary': '#f9f1cf', '--secondary-foreground': '#3c3836', '--muted': 'hsl(47, 46%, 84%)', '--muted-foreground': '#665c54',
+      '--secondary': 'hsl(47, 46%, 84%)', '--secondary-foreground': '#3c3836', '--muted': 'hsl(47, 46%, 84%)', '--muted-foreground': '#665c54',
       '--accent': '#d3c4a5', '--accent-foreground': '#282828', '--destructive': '#9d0006', '--destructive-foreground': '#fbf1c7',
       '--border': '#e8dbbb', '--input': '#bdae93', '--ring': '#427b58', '--pane': '#fcf8da',
     },
@@ -419,7 +419,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#163038', '--sidebar': '#132226', '--foreground': '#839496', '--card': '#143843', '--card-foreground': '#839496',
       '--popover': '#133742', '--popover-foreground': '#839496', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
-      '--secondary': '#163038', '--secondary-foreground': '#93a1a1', '--muted': 'hsl(195, 30%, 27%)', '--muted-foreground': '#7a9199',
+      '--secondary': 'hsl(195, 30%, 27%)', '--secondary-foreground': '#93a1a1', '--muted': 'hsl(195, 30%, 27%)', '--muted-foreground': '#7a9199',
       '--accent': '#5b7179', '--accent-foreground': '#f6f0dd', '--destructive': '#e53c37', '--destructive-foreground': '#fdf6e3',
       '--border': '#2e4046', '--input': '#657b83', '--ring': '#268bd2', '--pane': '#163a45',
     },
@@ -427,7 +427,7 @@ const PALETTES: Record<string, { name: string; dark: Record<string, string>; lig
     {
       '--background': '#fdf6e3', '--sidebar': '#eee8d5', '--foreground': '#556b72', '--card': '#fffae7', '--card-foreground': '#556b72',
       '--popover': '#fff8e5', '--popover-foreground': '#556b72', '--primary': '#268bd2', '--primary-foreground': '#ffffff',
-      '--secondary': '#fdf6e3', '--secondary-foreground': '#586e75', '--muted': 'hsl(71, 16%, 84%)', '--muted-foreground': '#556b72',
+      '--secondary': 'hsl(71, 16%, 84%)', '--secondary-foreground': '#586e75', '--muted': 'hsl(71, 16%, 84%)', '--muted-foreground': '#556b72',
       '--accent': '#859698', '--accent-foreground': '#002b36', '--destructive': '#dc322f', '--destructive-foreground': '#fdf6e3',
       '--border': '#dddfdf', '--input': '#839496', '--ring': '#268bd2', '--pane': '#fffce9',
     },
@@ -588,9 +588,14 @@ export function resolveThemeVars(theme: ThemeDefinition): Record<string, string>
   for (const [key, value] of Object.entries(colors)) {
     for (const target of THEME_TOKENS[key] ?? []) vars[target] = value
   }
-  // A theme without its own pane color takes the card surface. Check the raw
-  // theme, not the merged colors, so a partial theme still gets the fallback.
-  if (!('pane' in converted)) vars['--pane'] = vars['--card']
+  // Pane and card resolve from the theme's surface unless the theme declares
+  // them itself. Check the raw theme, not the merged colors, so a partial theme
+  // still gets the fallback instead of the default palette's card.
+  if (!('pane' in converted)) vars['--pane'] = vars['--popover']
+  if (!('surfaceRaised' in converted) && 'surface' in converted) vars['--card'] = vars['--popover']
+  // --secondary normally comes from `chrome`, but themes often only set
+  // `secondary`; prefer that over the default palette's chrome.
+  if (!('chrome' in converted) && 'secondary' in converted) vars['--secondary'] = vars['--muted']
   // Sidebar falls back to the canvas so a theme that only sets the workspace
   // still paints a matching sidebar.
   if (!('sidebar' in converted)) vars['--sidebar'] = vars['--background']
@@ -851,7 +856,7 @@ const IMPORTED_FIELDS = [
   `${IMPORT_ROOT} [data-slot="inline-slider"]{background-color:var(--field)}`,
   `${IMPORT_ROOT} [data-slot="checkbox"]:not([data-checked]){background-color:var(--field);border-color:var(--border)}`,
   `${IMPORT_ROOT} [data-slot="checkbox"][data-checked]{background-color:var(--primary);border-color:var(--primary);color:var(--switch-thumb)}`,
-  `${IMPORT_ROOT} :is([data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="popover-content"],[data-slot="color-picker-content"],[data-slot="combobox-content"],[data-slot="context-menu-content"]){background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border)}`,
+  `${IMPORT_ROOT} :is([data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="dropdown-menu-sub-content"],[data-slot="popover-content"],[data-slot="color-picker-content"],[data-slot="combobox-content"],[data-slot="context-menu-content"]){background-color:var(--popover);color:var(--popover-foreground);border-color:var(--border)}`,
 ].join('')
 const IMPORTED_SWITCHES = [
   `${IMPORT_SWITCH_ROOT} [data-slot="switch"]{opacity:1 !important}`,
@@ -868,6 +873,9 @@ const CONTROL_FILLS = [
   `${THEME_ROOT} [data-pane-tile-id] [data-slot="button"].bg-muted{background-color:color-mix(in oklab, var(--muted) 84%, var(--foreground)) !important;color:var(--secondary-foreground) !important}`,
   `${THEME_ROOT} [data-pane-tile-id] [data-slot="tabs-trigger"][data-active]{background-color:var(--muted) !important;color:var(--foreground) !important}`,
 ].join('')
+
+/** Variant chevrons sit on a pane row; the row carries the hover paint, not the chevron. */
+const PANE_MENU_CHEVRON = '[data-pane-menu-chevron],[data-pane-menu-chevron][data-highlighted],[data-pane-menu-chevron][data-popup-open]{background:transparent !important;box-shadow:none !important}'
 
 /** Illustrated T3 themes paint a scene on the conversation area or `body`. Zem pane tiles are opaque covers those themes never target. */
 const SCENE_COVERS = [
@@ -887,8 +895,8 @@ function aliasThemeCss(css: string): string {
     .replace(/\[data-slot='dialog-popup'\]/g, DIALOG_SLOT)
     .replace(/\[data-slot="menu-trigger"\]/g, ':is([data-slot="menu-trigger"],[data-slot="dropdown-menu-trigger"],[data-slot="select-trigger"],[data-slot="color-picker-format-select-trigger"])')
     .replace(/\[data-slot='menu-trigger'\]/g, ':is([data-slot="menu-trigger"],[data-slot="dropdown-menu-trigger"],[data-slot="select-trigger"],[data-slot="color-picker-format-select-trigger"])')
-    .replace(/\[data-slot="menu-popup"\]/g, ':is([data-slot="menu-popup"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="context-menu-content"])')
-    .replace(/\[data-slot='menu-popup'\]/g, ':is([data-slot="menu-popup"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="context-menu-content"])')
+    .replace(/\[data-slot="menu-popup"\]/g, ':is([data-slot="menu-popup"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="dropdown-menu-sub-content"],[data-slot="context-menu-content"])')
+    .replace(/\[data-slot='menu-popup'\]/g, ':is([data-slot="menu-popup"],[data-slot="select-content"],[data-slot="dropdown-menu-content"],[data-slot="dropdown-menu-sub-content"],[data-slot="context-menu-content"])')
     .replace(/\[data-slot="popover-popup"\]/g, ':is([data-slot="popover-popup"],[data-slot="popover-content"],[data-slot="color-picker-content"])')
     .replace(/\[data-slot='popover-popup'\]/g, ':is([data-slot="popover-popup"],[data-slot="popover-content"],[data-slot="color-picker-content"])')
     .replace(/\[data-slot="select-popup"\]/g, ':is([data-slot="select-popup"],[data-slot="select-content"])')
@@ -897,6 +905,12 @@ function aliasThemeCss(css: string): string {
     .replace(/\[data-slot='combobox-popup'\]/g, ':is([data-slot="combobox-popup"],[data-slot="combobox-content"])')
     .replace(/\[data-slot="menu-item"\]/g, ':is([data-slot="menu-item"],[data-slot="dropdown-menu-item"],[data-slot="select-item"])')
     .replace(/\[data-slot='menu-item'\]/g, ':is([data-slot="menu-item"],[data-slot="dropdown-menu-item"],[data-slot="select-item"])')
+    .replace(/\[data-slot="menu-sub-trigger"\]/g, ':is([data-slot="menu-sub-trigger"],[data-slot="dropdown-menu-sub-trigger"])')
+    .replace(/\[data-slot='menu-sub-trigger'\]/g, ':is([data-slot="menu-sub-trigger"],[data-slot="dropdown-menu-sub-trigger"])')
+    .replace(/\[data-slot="menu-checkbox-item"\]/g, ':is([data-slot="menu-checkbox-item"],[data-slot="dropdown-menu-checkbox-item"])')
+    .replace(/\[data-slot='menu-checkbox-item'\]/g, ':is([data-slot="menu-checkbox-item"],[data-slot="dropdown-menu-checkbox-item"])')
+    .replace(/\[data-slot="menu-radio-item"\]/g, ':is([data-slot="menu-radio-item"],[data-slot="dropdown-menu-radio-item"])')
+    .replace(/\[data-slot='menu-radio-item'\]/g, ':is([data-slot="menu-radio-item"],[data-slot="dropdown-menu-radio-item"])')
     .replace(/\[data-slot\$="backdrop"\]/g, ':is([data-slot$="backdrop"],[data-slot="dialog-overlay"])')
     .replace(/\[data-slot\$='backdrop'\]/g, ':is([data-slot$="backdrop"],[data-slot="dialog-overlay"])')
     .replace(/\[class\*="bg-card\/"\]/g, '[class*="bg-card"]')
@@ -921,7 +935,7 @@ export function applyThemeCss(css?: string): void {
   }
   const themeCss = css ? aliasThemeCss(css) : ''
   const extras = css
-    ? `${FOOTER_TRANSPARENT}${SIDEBAR_FOOTER_ICONS}${NERD_FONT_GLYPHS}${CONTROL_FILLS}${SCENE_COVERS}`
+    ? `${FOOTER_TRANSPARENT}${SIDEBAR_FOOTER_ICONS}${NERD_FONT_GLYPHS}${CONTROL_FILLS}${PANE_MENU_CHEVRON}${SCENE_COVERS}`
     : ''
   el.textContent = `${imported ? IMPORTED_FIELDS : ''}\n${themeCss}\n${extras}${imported ? IMPORTED_SWITCHES : ''}`
 }

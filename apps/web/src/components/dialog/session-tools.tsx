@@ -5,6 +5,7 @@ import { tasksApi, envApi, type TaskMeta, type EnvVar } from '@/lib/api'
 import { MoreHorizontalIcon, PlayIcon, PlusIcon } from '@hugeicons/core-free-icons'
 import { timeAgo } from '@/lib/api'
 import { DialogSection } from './shared'
+import { taskSummary } from './session-settings/tasks'
 import { Button, Dialog, DialogContent, DialogFooter, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Icon, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tabs, TabsContent, TabsList, TabsTrigger } from '@zem-sh/ui'
 
 interface SessionToolsDialogProps {
@@ -101,7 +102,7 @@ function TasksTab() {
       {tasks.length === 0 ? (
         <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
           <p className="text-sm font-medium">No tasks defined</p>
-          <p className="text-xs text-muted-foreground">Tasks let you run Bash scripts in this session.</p>
+          <p className="text-xs text-muted-foreground">Tasks let you run Bash scripts or add-on operations in this session.</p>
         </div>
       ) : (
         <div className="space-y-1">
@@ -112,7 +113,7 @@ function TasksTab() {
             >
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium">{task.name}</div>
-                <div className="text-xs text-muted-foreground truncate">{task.script.split('\n')[0]}</div>
+                <div className="text-xs text-muted-foreground truncate">{taskSummary(task)}</div>
                 {task.description && (
                   <div className="text-xs text-muted-foreground">{task.description}</div>
                 )}

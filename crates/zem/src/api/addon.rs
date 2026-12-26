@@ -185,6 +185,19 @@ pub async fn get_addon_manifest(
                 "scope": operation.scope,
                 "title": operation.title,
                 "icon": operation.icon,
+                "params": operation.params.into_iter().map(|param| serde_json::json!({
+                    "name": param.name,
+                    "type": param.param_type,
+                    "title": param.title,
+                    "description": param.description,
+                    "required": param.required,
+                    "default": param.default,
+                    "placeholder": param.placeholder,
+                    "choices": param.choices.into_iter().map(|choice| serde_json::json!({
+                        "value": choice.value,
+                        "label": choice.label,
+                    })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
             });
             if operation.scope == "pane" {
                 item["pane"] = serde_json::json!(operation.pane);
@@ -1420,6 +1433,7 @@ mod operation_target_tests {
             requires_instance,
             title: String::new(),
             icon: String::new(),
+            params: Vec::new(),
         }
     }
 

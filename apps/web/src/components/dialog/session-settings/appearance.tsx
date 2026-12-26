@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react'
-import { updateSession } from '@/lib/queries'
+import { useRef, type ReactNode } from 'react'
+import { RefreshIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { DialogSection, DialogRow } from '../shared'
 import {
   Button,
+  Icon,
   ColorPicker,
   ColorPickerTrigger,
   ColorPickerContent,
@@ -27,9 +28,11 @@ const TRANSPARENT = 'transparent'
 type SessionColor = string | null
 
 interface AppearanceTabProps {
-  sessionId: number
-  currentColor: string | null
-  onColorChange?: (color: string | null) => void
+  /** Selected session color, owned by the General tab's shared Save action. */
+  value: SessionColor
+  onChange: (color: SessionColor) => void
+  /** Shared General tab actions (Save) shown in this first section header. */
+  actions?: ReactNode
 }
 
 function colorLabel(value: SessionColor): string {
@@ -96,59 +99,33 @@ function SessionColorPicker({
   )
 }
 
-export function AppearanceTab({ sessionId, currentColor, onColorChange }: AppearanceTabProps) {
-  const [color, setColor] = useState<SessionColor>(currentColor)
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    setColor(currentColor)
-  }, [currentColor])
-
-  const hasChanges = color !== currentColor
-
-  const handleSave = async () => {
-    setSaving(true)
-    try {
-      // An empty string clears the color server-side, which selects the
-      // default surface. `"transparent"` is stored as-is and renders no
-      // background at all.
-      await updateSession(sessionId, undefined, undefined, undefined, undefined, undefined, color ?? '')
-      onColorChange?.(color)
-    } finally {
-      setSaving(false)
-    }
-  }
-
+export function AppearanceTab({ value, onChange, actions }: AppearanceTabProps) {
   return (
     <DialogSection
       title="APPEARANCE"
       firstSection
       description="The session color is used as the background of this session in the sidebar."
-      actions={
-        <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving}>
-          {saving ? 'Saving...' : 'Save'}
-        </Button>
-      }
+      actions={actions}
     >
       <DialogRow
         label="Color"
         itemId="session-general-color"
-        description="Pick a background color, keep the default surface, or make it transparent"
+        description="Pick a background color or keep the default surface"
       >
         <div className="flex items-center gap-2">
-          <SessionColorPicker value={color} onChange={setColor} />
-          <Button
-            variant={color === null ? 'secondary' : 'ghost'}
-            onClick={() => setColor(null)}
-          >
-            Default
-          </Button>
-          <Button
-            variant={color === TRANSPARENT ? 'secondary' : 'ghost'}
-            onClick={() => setColor(TRANSPARENT)}
-          >
-            Transparent
-          </Button>
+          {value !== null && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onChange(null)}
+              aria-label="Reset color to default"
+              title="Reset to default color"
+            >
+              <Icon icon={RefreshIcon} size="md" />
+            </Button>
+          )}
+          <SessionColorPicker value={value} onChange={onChange} />
         </div>
       </DialogRow>
     </DialogSection>

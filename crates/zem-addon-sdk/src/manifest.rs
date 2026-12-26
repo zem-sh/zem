@@ -273,6 +273,39 @@ mod tests {
     }
 
     #[test]
+    fn backend_operation_params_render_as_nested_tables() {
+        use crate::builders::{BackendOperation, OperationParam, OperationScope};
+        let toml = generate_manifest(
+            &Addon::new().id("com.example.repo").name("repo").operation(
+                BackendOperation::mutation(
+                    "create_worktree",
+                    OperationScope::Server,
+                    |_req, _ctx| async { Ok(serde_json::json!({})) },
+                )
+                .title("Create worktree")
+                .description("Create a session for a worktree")
+                .params(vec![
+                    OperationParam::string("path")
+                        .title("Worktree path")
+                        .required(),
+                    OperationParam::boolean("reuse").default_value("false"),
+                    OperationParam::select("mode", &[("worktree", "Worktree"), ("clone", "Clone")]),
+                ]),
+            ),
+        );
+        assert!(toml.contains("[[mutation]]\nname = \"create_worktree\"\nscope = \"server\"\ntitle = \"Create worktree\"\ndescription = \"Create a session for a worktree\""));
+        assert!(toml.contains("[[mutation.params]]\nname = \"path\"\ntype = \"string\"\ntitle = \"Worktree path\"\nrequired = true"));
+        assert!(toml.contains(
+            "[[mutation.params]]\nname = \"reuse\"\ntype = \"boolean\"\ndefault = \"false\""
+        ));
+        assert!(toml.contains("[[mutation.params]]\nname = \"mode\"\ntype = \"select\""));
+        assert!(
+            toml.contains("[[mutation.params.choice]]\nvalue = \"worktree\"\nlabel = \"Worktree\"")
+        );
+        assert!(toml.contains("[[mutation.params.choice]]\nvalue = \"clone\"\nlabel = \"Clone\""));
+    }
+
+    #[test]
     fn a_layout_engine_is_written_and_asks_for_the_protocol_that_knows_it() {
         let toml = generate_manifest(
             &Addon::new()
@@ -315,16 +348,68 @@ fn serialize_operations(
 
 fn serialize_backend_operations(
     operations: &[crate::builders::BackendOperation],
-    prefix: &str,
+    table: &str,
     toml: &mut String,
 ) {
     for operation in operations {
         toml.push_str(&format!(
-            "\n{}\nname = \"{}\"\nscope = \"{}\"\n",
-            prefix,
+            "\n[[{}]]\nname = \"{}\"\nscope = \"{}\"\n",
+            table,
             toml_string(&operation.name),
             operation.scope.as_str()
         ));
+        if !operation.title.is_empty() {
+            toml.push_str(&format!("title = \"{}\"\n", toml_string(&operation.title)));
+        }
+        if !operation.description.is_empty() {
+            toml.push_str(&format!(
+                "description = \"{}\"\n",
+                toml_string(&operation.description)
+            ));
+        }
+        if !operation.icon.is_empty() {
+            toml.push_str(&format!("icon = \"{}\"\n", toml_string(&operation.icon)));
+        }
+        for param in &operation.params {
+            toml.push_str(&format!(
+                "\n[[{}.params]]\nname = \"{}\"\ntype = \"{}\"\n",
+                table,
+                toml_string(&param.name),
+                param.param_type.as_str()
+            ));
+            if !param.title.is_empty() {
+                toml.push_str(&format!("title = \"{}\"\n", toml_string(&param.title)));
+            }
+            if !param.description.is_empty() {
+                toml.push_str(&format!(
+                    "description = \"{}\"\n",
+                    toml_string(&param.description)
+                ));
+            }
+            if param.required {
+                toml.push_str("required = true\n");
+            }
+            if !param.default_value.is_empty() {
+                toml.push_str(&format!(
+                    "default = \"{}\"\n",
+                    toml_string(&param.default_value)
+                ));
+            }
+            if !param.placeholder.is_empty() {
+                toml.push_str(&format!(
+                    "placeholder = \"{}\"\n",
+                    toml_string(&param.placeholder)
+                ));
+            }
+            for choice in &param.choices {
+                toml.push_str(&format!(
+                    "\n[[{}.params.choice]]\nvalue = \"{}\"\nlabel = \"{}\"\n",
+                    table,
+                    toml_string(&choice.value),
+                    toml_string(&choice.label)
+                ));
+            }
+        }
     }
 }
 
@@ -375,8 +460,8 @@ pub fn generate_manifest(addon: &Addon) -> String {
         toml.push_str(&format!("required_zem_capabilities = [{}]\n", capabilities));
     }
 
-    serialize_backend_operations(&addon.backend_queries, "[[query]]", &mut toml);
-    serialize_backend_operations(&addon.backend_mutations, "[[mutation]]", &mut toml);
+    serialize_backend_operations(&addon.backend_queries, "query", &mut toml);
+    serialize_backend_operations(&addon.backend_mutations, "mutation", &mut toml);
 
     for pane in &addon.panes {
         toml.push_str(&format!(

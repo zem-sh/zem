@@ -31,6 +31,7 @@ export interface PaletteAddonAction {
 
 export interface AddonCatalog {
   operations: AddonOperationDef[]
+  commands: AddonOperationDef[]
   actions: PaletteAddonAction[]
   serverPresets: string[]
 }
@@ -43,6 +44,7 @@ const GC_TIME = 30 * 60_000
 export const paletteCatalogKeys = {
   all: ['palette-catalog'] as const,
   operations: (paneKindsKey: string) => [...paletteCatalogKeys.all, 'operations', paneKindsKey] as const,
+  commands: () => [...paletteCatalogKeys.all, 'commands'] as const,
   actions: () => [...paletteCatalogKeys.all, 'actions'] as const,
   serverPresets: () => [...paletteCatalogKeys.all, 'server-presets'] as const,
 }
@@ -71,9 +73,32 @@ function operationsOptions(paneKindsKey: string) {
           loaded
             .flat()
             .map((operation) => [
-              `${operation.addonId}:${operation.name}:${operation.pane}`,
+              `${operation.addonId}:${operation.scope}:${operation.pane ?? ''}:${operation.name}`,
               operation,
             ]),
+        ).values(),
+      )
+    },
+    staleTime: STALE_TIME,
+    gcTime: GC_TIME,
+  }
+}
+
+function commandOperationsOptions() {
+  return {
+    queryKey: paletteCatalogKeys.commands(),
+    queryFn: async (): Promise<AddonOperationDef[]> => {
+      await addonCache.loadAll()
+      const [server, session] = await Promise.all([
+        addonCache.getServerOperations(),
+        addonCache.getSessionOperations(),
+      ])
+      return Array.from(
+        new Map(
+          [...server, ...session].map((operation) => [
+            `${operation.addonId}:${operation.scope}:${operation.name}`,
+            operation,
+          ]),
         ).values(),
       )
     },
@@ -134,6 +159,11 @@ export function useAddonCatalog(paneKindsKey: string, enabled: boolean): AddonCa
     enabled,
     placeholderData: keepPreviousData,
   })
+  const commands = useQuery({
+    ...commandOperationsOptions(),
+    enabled,
+    placeholderData: keepPreviousData,
+  })
   const actions = useQuery({ ...actionsOptions(), enabled, placeholderData: keepPreviousData })
   const serverPresets = useQuery({
     ...serverPresetsOptions(),
@@ -142,16 +172,18 @@ export function useAddonCatalog(paneKindsKey: string, enabled: boolean): AddonCa
   })
 
   const operationsData = operations.data
+  const commandsData = commands.data
   const actionsData = actions.data
   const serverPresetsData = serverPresets.data
 
   return useMemo(
     () => ({
       operations: operationsData ?? [],
+      commands: commandsData ?? [],
       actions: actionsData ?? [],
       serverPresets: serverPresetsData ?? [],
     }),
-    [operationsData, actionsData, serverPresetsData],
+    [operationsData, commandsData, actionsData, serverPresetsData],
   )
 }
 
@@ -187,6 +219,7 @@ export function useAddonCatalogPrefetch(paneKindsKey: string, enabled: boolean):
     const warm = () => {
       // prefetchQuery respects staleTime, so this is a no-op while fresh.
       void queryClient.prefetchQuery(operationsOptions(paneKindsKey))
+      void queryClient.prefetchQuery(commandOperationsOptions())
       void queryClient.prefetchQuery(actionsOptions())
       void queryClient.prefetchQuery(serverPresetsOptions())
     }

@@ -221,6 +221,131 @@ impl OperationScope {
     }
 }
 
+/// Input control a client should render for an operation parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperationParamType {
+    String,
+    Textarea,
+    Number,
+    Integer,
+    Boolean,
+    Select,
+}
+
+impl OperationParamType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            OperationParamType::String => "string",
+            OperationParamType::Textarea => "textarea",
+            OperationParamType::Number => "number",
+            OperationParamType::Integer => "integer",
+            OperationParamType::Boolean => "boolean",
+            OperationParamType::Select => "select",
+        }
+    }
+}
+
+/// One selectable option of a `select` operation parameter.
+#[derive(Debug, Clone)]
+pub struct OperationParamChoice {
+    pub value: String,
+    pub label: String,
+}
+
+/// Declarative input description for an operation parameter. The host forwards
+/// it to clients, which may render a form instead of a raw JSON editor; the
+/// addon handler still receives the payload as JSON.
+#[derive(Debug, Clone)]
+pub struct OperationParam {
+    pub name: String,
+    pub param_type: OperationParamType,
+    pub title: String,
+    pub description: String,
+    pub required: bool,
+    /// Default value encoded as a string (`"true"`/`"false"` for booleans).
+    pub default_value: String,
+    pub placeholder: String,
+    pub choices: Vec<OperationParamChoice>,
+}
+
+impl OperationParam {
+    fn new(name: &str, param_type: OperationParamType) -> Self {
+        Self {
+            name: name.to_string(),
+            param_type,
+            title: String::new(),
+            description: String::new(),
+            required: false,
+            default_value: String::new(),
+            placeholder: String::new(),
+            choices: Vec::new(),
+        }
+    }
+
+    pub fn string(name: &str) -> Self {
+        Self::new(name, OperationParamType::String)
+    }
+
+    pub fn textarea(name: &str) -> Self {
+        Self::new(name, OperationParamType::Textarea)
+    }
+
+    pub fn number(name: &str) -> Self {
+        Self::new(name, OperationParamType::Number)
+    }
+
+    pub fn integer(name: &str) -> Self {
+        Self::new(name, OperationParamType::Integer)
+    }
+
+    pub fn boolean(name: &str) -> Self {
+        Self::new(name, OperationParamType::Boolean)
+    }
+
+    /// A select parameter. Choices are `(value, label)` pairs.
+    pub fn select(name: &str, choices: &[(&str, &str)]) -> Self {
+        let mut param = Self::new(name, OperationParamType::Select);
+        param.choices = choices
+            .iter()
+            .map(|(value, label)| OperationParamChoice {
+                value: value.to_string(),
+                label: if label.is_empty() {
+                    value.to_string()
+                } else {
+                    label.to_string()
+                },
+            })
+            .collect();
+        param
+    }
+
+    pub fn title(mut self, title: &str) -> Self {
+        self.title = title.to_string();
+        self
+    }
+
+    pub fn description(mut self, description: &str) -> Self {
+        self.description = description.to_string();
+        self
+    }
+
+    pub fn placeholder(mut self, placeholder: &str) -> Self {
+        self.placeholder = placeholder.to_string();
+        self
+    }
+
+    pub fn default_value(mut self, value: &str) -> Self {
+        self.default_value = value.to_string();
+        self
+    }
+
+    /// Mark this parameter as required. Optional by default.
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Pane operation
 // ---------------------------------------------------------------------------
@@ -293,6 +418,10 @@ pub struct BackendOperation {
     pub name: String,
     pub kind: OperationKind,
     pub scope: OperationScope,
+    pub title: String,
+    pub description: String,
+    pub icon: String,
+    pub params: Vec<OperationParam>,
     pub(crate) handler: BackendOperationHandler,
 }
 
@@ -306,8 +435,51 @@ impl BackendOperation {
             name: name.to_string(),
             kind,
             scope,
+            title: String::new(),
+            description: String::new(),
+            icon: String::new(),
+            params: Vec::new(),
             handler: Arc::new(move |req, ctx| Box::pin(f(req, ctx))),
         }
+    }
+
+    /// Start a pane-independent read-only query declaration with metadata.
+    pub fn query<F, Fut>(name: &str, scope: OperationScope, f: F) -> Self
+    where
+        F: Fn(&BackendRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        Self::new(name, OperationKind::Query, scope, f)
+    }
+
+    /// Start a pane-independent mutation declaration with metadata.
+    pub fn mutation<F, Fut>(name: &str, scope: OperationScope, f: F) -> Self
+    where
+        F: Fn(&BackendRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<serde_json::Value, AddonError>> + Send + 'static,
+    {
+        Self::new(name, OperationKind::Mutation, scope, f)
+    }
+
+    pub fn title(mut self, title: &str) -> Self {
+        self.title = title.to_string();
+        self
+    }
+
+    pub fn description(mut self, description: &str) -> Self {
+        self.description = description.to_string();
+        self
+    }
+
+    pub fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.to_string();
+        self
+    }
+
+    /// Declare the payload parameters clients should render as form inputs.
+    pub fn params(mut self, params: Vec<OperationParam>) -> Self {
+        self.params = params;
+        self
     }
 }
 
@@ -994,6 +1166,17 @@ impl Addon {
             scope,
             f,
         ));
+        self
+    }
+
+    /// Declare a pane-independent query or mutation with full metadata and
+    /// parameter schema. `Addon::query` and `Addon::mutation` remain the
+    /// shorthand for operations without declared inputs.
+    pub fn operation(mut self, operation: BackendOperation) -> Self {
+        match operation.kind {
+            OperationKind::Query => self.backend_queries.push(operation),
+            OperationKind::Mutation => self.backend_mutations.push(operation),
+        }
         self
     }
 

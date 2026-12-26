@@ -1,12 +1,11 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { forwardRef, useState, useRef, useEffect, useCallback, useImperativeHandle } from 'react'
 import { createPortal } from 'react-dom'
-import { addonQuery } from '@/lib/api-client'
-import { sessionApi } from '@/lib/api'
+import { addonQuery, sessionApi } from '@/lib/api'
 import { updateSession } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
-import { Icon, Input, Button } from '@zem-sh/ui'
+import { Icon, Input } from '@zem-sh/ui'
 import { LoadingIndicator } from '@/components/loading-indicator'
 
 interface DirHit {
@@ -14,23 +13,42 @@ interface DirHit {
   path: string
 }
 
+export interface DirectoryTabHandle {
+  save: () => Promise<void>
+}
+
+interface DirectoryState {
+  hasChanges: boolean
+  saving: boolean
+}
+
 interface DirectoryTabProps {
   sessionId: number
   currentCwd: string | null
   resolvedCwd: string | null
   onResolvedCwdChange?: (resolvedCwd: string | null) => void
+  /** Reports dirty/saving state so the General tab's shared Save button can react. */
+  onStateChange?: (state: DirectoryState) => void
 }
 
-export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwdChange }: DirectoryTabProps) {
+/** An empty stored cwd means "no override" (the session uses its auto directory). */
+function normalizeCwd(value: string | null | undefined): string | null {
+  return value && value.trim() ? value : null
+}
+
+export const DirectoryTab = forwardRef<DirectoryTabHandle, DirectoryTabProps>(function DirectoryTab(
+  { sessionId, currentCwd, resolvedCwd, onResolvedCwdChange, onStateChange },
+  ref,
+) {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<DirHit[]>([])
   const [isSearching, setIsSearching] = useState(false)
-  const [selectedPath, setSelectedPath] = useState<string | null>(currentCwd)
+  const [selectedPath, setSelectedPath] = useState<string | null>(normalizeCwd(currentCwd))
   const [showDropdown, setShowDropdown] = useState(false)
   const [saving, setSaving] = useState(false)
   // The authoritative current directory. Tracks the prop (set when the dialog
   // opens) and is refreshed live whenever `session_cwd_changed` fires.
-  const [liveCwd, setLiveCwd] = useState<string | null>(currentCwd)
+  const [liveCwd, setLiveCwd] = useState<string | null>(normalizeCwd(currentCwd))
   const dirDropdownRef = useRef<HTMLDivElement>(null)
   const inputContainerRef = useRef<HTMLDivElement>(null)
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({})
@@ -38,17 +56,19 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
   const dirAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    setLiveCwd(currentCwd)
-    setSelectedPath(currentCwd)
+    const next = normalizeCwd(currentCwd)
+    setLiveCwd(next)
+    setSelectedPath(next)
   }, [currentCwd])
 
   // Refetch the session and re-sync the displayed directory, search box, and
   // resolved-cwd callback. Shared by the live `session_cwd_changed` listener
-  // and by `handleClear` so the two paths can't drift.
+  // and by Save so the two paths can't drift.
   const syncFromServer = async () => {
     const p = await sessionApi.get(sessionId)
-    setLiveCwd(p.cwd ?? null)
-    setSelectedPath(p.cwd ?? null)
+    const nextCwd = normalizeCwd(p.cwd)
+    setLiveCwd(nextCwd)
+    setSelectedPath(nextCwd)
     onResolvedCwdChange?.(p.resolved_cwd ?? null)
     setSearchQuery('')
     setSearchResults([])
@@ -144,33 +164,26 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
   // the dropdown sets `selectedPath`), so Save must fall back to it.
   const pendingPath = selectedPath ?? (searchQuery.trim() || null)
 
-  const hasChanges = pendingPath !== liveCwd
+  const hasChanges = pendingPath !== normalizeCwd(liveCwd)
 
   const handleSave = async () => {
+    if (!hasChanges || saving) return
     setSaving(true)
     try {
-      await updateSession(sessionId, undefined, pendingPath || undefined)
+      // An empty string clears the working directory; `undefined` would be
+      // dropped from the request and leave the current directory unchanged.
+      await updateSession(sessionId, undefined, pendingPath ?? '')
       await syncFromServer()
     } finally {
       setSaving(false)
     }
   }
 
-  // Clear the working directory immediately: send an empty cwd so the server
-  // persists the cleared state (a `undefined` cwd is dropped from the request
-  // and would leave the current directory unchanged). Re-sync from the server
-  // so the auto directory (temp cwd / base) is shown, mirroring the live
-  // `session_cwd_changed` handler.
-  const handleClear = async () => {
-    setSaving(true)
-    try {
-      await updateSession(sessionId, undefined, '')
-      await syncFromServer()
-      setShowDropdown(false)
-    } finally {
-      setSaving(false)
-    }
-  }
+  useImperativeHandle(ref, () => ({ save: handleSave }))
+
+  useEffect(() => {
+    onStateChange?.({ hasChanges, saving })
+  }, [hasChanges, saving, onStateChange])
 
   // Dismiss the search box / selected path locally without touching the server.
   const handleClearSelection = () => {
@@ -185,16 +198,6 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
       title="DIRECTORY"
       itemId="session-directory"
       description="New panes start here; otherwise Zem uses the last terminal directory."
-      actions={
-        <>
-          <Button onClick={handleClear} variant="ghost" disabled={(!pendingPath && !liveCwd) || saving}>
-            {saving ? 'Clearing...' : 'Clear'}
-          </Button>
-          <Button onClick={handleSave} variant="outline" disabled={!hasChanges || saving} >
-            {saving ? 'Saving...' : 'Save'}
-          </Button>
-        </>
-      }
     >
       <DialogRow
         label="Current"
@@ -273,4 +276,4 @@ export function DirectoryTab({ sessionId, currentCwd, resolvedCwd, onResolvedCwd
       )}
     </DialogSection>
   )
-}
+})

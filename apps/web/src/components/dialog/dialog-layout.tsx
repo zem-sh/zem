@@ -324,7 +324,7 @@ export function DialogLayout({
         // focused on open. Focus the popup itself so the sidebar stays quiet.
         initialFocus={() => contentRef.current?.parentElement ?? false}
         className={cn(
-          'w-full h-[calc(var(--app-vh)_-_1rem)] overflow-hidden flex p-0 gap-0 bg-secondary',
+          'w-full h-[calc(var(--app-vh)_-_1rem)] overflow-hidden flex p-0 gap-0 bg-background',
           // Direction is set from the app breakpoint rather than a `sm:` variant:
           // the popup base already sets `flex-col`, and a media-query override of
           // the same property depends on utility emit order to win.
