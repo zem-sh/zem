@@ -106,17 +106,20 @@ impl Database {
     }
 
     /// Record the pane a tab has focused. Focus is stored on the tab so
-    /// switching tabs restores the pane the user left it on. Focus is part of
-    /// the layout snapshot, so this bumps the tab's layout revision too.
-    pub async fn set_focused_pane(&self, tab_id: i32, pane_id: Option<i32>) -> Result<()> {
-        sqlx::query(
-            "UPDATE tabs SET focused_pane_id = ?1, layout_revision = layout_revision + 1 WHERE id = ?2",
+    /// switching tabs restores the pane the user left it on. Returns the new
+    /// layout revision when focus changed, or `None` for an idempotent write.
+    pub async fn set_focused_pane(&self, tab_id: i32, pane_id: Option<i32>) -> Result<Option<i64>> {
+        let revision = sqlx::query_scalar(
+            "UPDATE tabs
+             SET focused_pane_id = ?1, layout_revision = layout_revision + 1
+             WHERE id = ?2 AND focused_pane_id IS NOT ?1
+             RETURNING layout_revision",
         )
         .bind(pane_id)
         .bind(tab_id)
-        .execute(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-        Ok(())
+        Ok(revision)
     }
 
     pub async fn delete_tab(&self, id: i32) -> Result<()> {

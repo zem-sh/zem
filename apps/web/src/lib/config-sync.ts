@@ -3,9 +3,12 @@ import { useSettingsStore, DEFAULT_SEQUENCE_TIMEOUT_MS } from '@/store/settings-
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { loadCustomThemes, useThemeStore } from '@/store/theme-store'
-import { getConfig, registerStoreSync, registerConfigFallback, type ZemConfig } from './config'
+import { getConfig, registerStoreSync, type ZemConfig } from './config'
+import {
+  clampLayoutAnimationDampingRatio,
+  clampLayoutAnimationStiffness,
+} from './layout-motion'
 import { applyZoom, clampZoom, updatePaneConfig } from './zoom'
-import { defaultTheme, resolveThemeVars, themeForMode } from './theme'
 import { setPaneConfigHelpers } from './pane-runtime'
 import { parseSpec } from '@zem-sh/keybinding'
 import { getKeymapPreset, keymapsEqual } from './keymap-presets'
@@ -14,28 +17,12 @@ import { getKeymapPreset, keymapsEqual } from './keymap-presets'
 const NO_OVERRIDES: Record<string, string> = {}
 
 /**
- * Resolve the effective theme mode from a ZemConfig.
- */
-function resolveThemeMode(config: ZemConfig): 'dark' | 'light' {
-  if (config.general.theme === 'light') return 'light'
-  if (config.general.theme === 'system') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  return 'dark'
-}
-
-/**
- * Wire up config helpers and register theme-derived fallbacks + store sync.
+ * Wire up config helpers and register store sync.
  * Call once at app boot, after `initConfig()`.
  */
 export function setupConfigSync(): void {
   // Forwarded to pane modules (notably the terminal pane) when they load.
   setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown>; browser: Record<string, unknown> })
-
-  // ── Theme-derived config fallbacks ──────────────────────────────────────────
-  registerConfigFallback('appearance.pane_background_color', (config: ZemConfig) =>
-    resolveThemeVars(themeForMode(config.general.theme_id, resolveThemeMode(config), config.general.custom_themes))['--pane'] ?? '',
-  )
 
   // ── Store sync ──────────────────────────────────────────────────────────────
   registerStoreSync((config: ZemConfig) => {
@@ -56,9 +43,28 @@ export function setupConfigSync(): void {
     // what it reads, so only guard against a non-array.
     updates.widthPresets = Array.isArray(config.layout.width_presets)
       ? config.layout.width_presets.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+      : [0.33, 0.5, 0.66, 0.8]
+    updates.heightPresets = Array.isArray(config.layout.height_presets)
+      ? config.layout.height_presets.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
       : [0.33, 0.5, 0.66]
+    updates.gaps = Math.max(0, Math.min(64, Number(config.layout.gaps) || 0))
+    const outerGap = (value: unknown) => {
+      const n = Number(value)
+      return Number.isFinite(n) ? Math.max(0, Math.min(64, n)) : updates.gaps as number
+    }
+    updates.outerTopGap = outerGap(config.layout.outer_top_gap)
+    updates.outerRightGap = outerGap(config.layout.outer_right_gap)
+    updates.outerBottomGap = outerGap(config.layout.outer_bottom_gap)
+    updates.outerLeftGap = outerGap(config.layout.outer_left_gap)
     updates.singlePaneFullWidth = config.layout.single_pane_full_width === true
-    updates.layoutAnimations = config.layout.layout_animations
+    updates.centerFocusedColumn = config.layout.center_focused_column === 'always' || config.layout.center_focused_column === 'on-overflow'
+      ? config.layout.center_focused_column
+      : 'never'
+    updates.alwaysCenterSingleColumn = config.layout.always_center_single_column === true
+    updates.defaultColumnDisplay = config.layout.default_column_display === 'tabbed' ? 'tabbed' : 'normal'
+    updates.layoutAnimations = config.layout.layout_animations !== false
+    updates.layoutAnimationStiffness = clampLayoutAnimationStiffness(config.layout.layout_animation_stiffness)
+    updates.layoutAnimationDampingRatio = clampLayoutAnimationDampingRatio(config.layout.layout_animation_damping_ratio)
     updates.floatingDefaultWidth = Math.max(0.1, Math.min(1, Number(config.layout.floating_default_width) || 0.46))
     updates.floatingDefaultHeight = Math.max(0.1, Math.min(1, Number(config.layout.floating_default_height) || 0.52))
     updates.tabBarMode = config.layout.tab_bar_mode === 'floating' ? 'floating' : 'normal'
@@ -69,9 +75,7 @@ export function setupConfigSync(): void {
     // here as the default, which would render as an invalid border color.
     const pickedColor = (value: string) => (value.includes('var(') ? '' : value)
     updates.activeBorderColor = pickedColor(a.active_border_color)
-    updates.inactiveBorderColor = pickedColor(a.inactive_border_color)
     updates.backgroundColor = a.sidebar_background_color
-    updates.paneBackgroundColor = a.pane_background_color
     updates.layoutBackground = a.background
     updates.transparentBackground = a.transparent_background === true
     const alpha = Number(a.transparent_background_alpha)

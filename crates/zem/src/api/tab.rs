@@ -107,7 +107,8 @@ pub async fn set_focused_pane(
     if pane.tab_id != id {
         return Err(bad_request("pane does not belong to tab"));
     }
-    ctx.db.set_focused_pane(id, Some(body.pane_id)).await?;
+    let _guard = ctx.layout_locks.lock(id).await;
+    let _ = ctx.db.set_focused_pane(id, Some(body.pane_id)).await?;
     super::notification::clear_status_notification_on_focus(&ctx.db, &ctx.event_tx, body.pane_id)
         .await?;
     Ok(StatusCode::OK)

@@ -15,11 +15,13 @@ export function PaneHeader({
   isFocused,
   onFocus,
   viewer = false,
+  tilingEngine,
 }: {
   pane: Pane
   isFocused: boolean
   onFocus: (paneId: number) => void
   viewer?: boolean
+  tilingEngine: boolean
 }) {
   // The displayed name comes fully resolved from the server (resolved_name);
   // the pane kind is the only fallback.
@@ -27,17 +29,7 @@ export function PaneHeader({
   const allPanes = useRegisteredPanes()
   const variantsByPane = usePaneVariants()
   const setPaneState = useLayoutStore(s => s.setPaneState)
-  // Look the tab up by id instead of scanning every pane in every session; this
-  // selector runs on every layout store write, once per pane header.
-  const tabLayoutType = useLayoutStore(s => {
-    for (const session of s.sessions) {
-      const tab = session.tabs.find(t => t.id === pane.tabId)
-      if (tab) return tab.layoutType ?? 'tiling'
-    }
-    return 'tiling'
-  })
   const floating = !!pane.layoutState?.float
-  const tilingEngine = tabLayoutType === 'tiling'
   // The grip starts a tiling reorder drag, including docking a floated pane
   // back into a column or row. The floating desktop engine has no grid, so
   // those windows move by the title bar and have no handle.

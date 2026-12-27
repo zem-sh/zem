@@ -1,6 +1,7 @@
 import { useLayoutStore } from '@/store/layout-store'
 import { paneRegistry } from '@zem-sh/pane'
-import { paneApi } from '@/lib/api'
+import { layoutApi, paneApi } from '@/lib/api'
+import { applyLayoutSnapshot } from '@/store/layout-store'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { deletePane, clonePane, savePreset, togglePanePinned, movePaneToTab } from '@/lib/queries'
 import { useDialogStore } from '@/store/dialog-store'
@@ -123,6 +124,39 @@ export function showPaneContextMenu(
               { type: 'item' as const, label: 'Move Right', binding: 'layout:move-pane-right', onClick: () => s.movePaneRight(wsIdx, pane.id) },
             ],
           },
+          ...(() => {
+            const columnId = focusedTab.panes.find(p => p.id === pane.id)?.columnId
+            const col = focusedTab.columns.find(c => c.id === columnId)
+            if (!col || !focusedTab.id) return []
+            return [
+              {
+                type: 'item' as const,
+                label: col.display === 'tabbed' ? 'Stack Column' : 'Tab Column',
+                binding: 'layout:toggle-column-tabs',
+                onClick: () => { void layoutApi.command(focusedTab.id, 'toggle_column_display', { column_id: col.id }).then(applyLayoutSnapshot) },
+              },
+              {
+                type: 'item' as const,
+                label: col.pin === 'left' ? 'Unpin Column' : 'Pin Column Left',
+                binding: 'layout:pin-column-left',
+                onClick: () => { void layoutApi.command(focusedTab.id, 'pin_column', { column_id: col.id, edge: col.pin === 'left' ? null : 'left' }).then(applyLayoutSnapshot) },
+              },
+              {
+                type: 'item' as const,
+                label: col.pin === 'right' ? 'Unpin Column' : 'Pin Column Right',
+                binding: 'layout:pin-column-right',
+                onClick: () => { void layoutApi.command(focusedTab.id, 'pin_column', { column_id: col.id, edge: col.pin === 'right' ? null : 'right' }).then(applyLayoutSnapshot) },
+              },
+              ...(col.pin
+                ? []
+                : [{
+                    type: 'item' as const,
+                    label: col.maximized ? 'Restore Column Width' : 'Maximize Column',
+                    binding: 'layout:toggle-full-width',
+                    onClick: () => { void layoutApi.command(focusedTab.id, 'maximize_column', { column_id: col.id }).then(applyLayoutSnapshot) },
+                  }]),
+            ]
+          })(),
         ]
       : []),
     ...(otherTabs.length > 0

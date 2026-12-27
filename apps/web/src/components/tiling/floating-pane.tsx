@@ -145,7 +145,8 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
         // preview store once, on release.
         const dx = (latest.x - drag.start.x) * drag.width
         const dy = (latest.y - drag.start.y) * drag.height
-        wrapper.style.transform = `translate3d(${dx}px, ${dy}px, 0)`
+        wrapper.style.setProperty('--tile-drag-x', `${dx}px`)
+        wrapper.style.setProperty('--tile-drag-y', `${dy}px`)
       } else {
         preview.setFloatRect({ paneId, rect: latest })
       }
@@ -175,11 +176,11 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
       detach()
       const final = latest
       if (drag.mode === 'move') {
-        // Hand the transform position back to the tile's own rectangle without
-        // a transition: the transform clears and the preview store takes the
-        // final rectangle in this same commit, then `dragging` clears on the
-        // next frame so easing returns without animating from the start rect.
-        wrapper.style.transform = ''
+        // Hand the drag offset back to the tile's own rectangle without a
+        // spring: the preview store takes the final rectangle in this same
+        // commit, then `dragging` clears after the next frame.
+        wrapper.style.removeProperty('--tile-drag-x')
+        wrapper.style.removeProperty('--tile-drag-y')
         preview.setFloatRect({ paneId, rect: final })
         requestAnimationFrame(() => setDragging(false))
       } else {
@@ -196,7 +197,8 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
-      wrapper.style.transform = ''
+      wrapper.style.removeProperty('--tile-drag-x')
+      wrapper.style.removeProperty('--tile-drag-y')
       useTilingPreviewStore.getState().clearFloatRect(paneId)
     }
     window.addEventListener('pointermove', onMove)
@@ -204,9 +206,6 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
     window.addEventListener('pointercancel', onUp)
     cleanupRef.current = cleanup
 
-    // Turn the layout transition off before the first preview frame lands so
-    // the tile tracks the pointer immediately.
-    wrapper.style.transition = 'none'
     setDragging(true)
     useLayoutStore.getState().focusPaneById(paneId)
     useLayoutStore.getState().raisePane(paneId)

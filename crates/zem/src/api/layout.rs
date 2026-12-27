@@ -35,6 +35,15 @@ pub struct LayoutSnapshot {
     pub focused_pane_id: Option<i32>,
 }
 
+/// Authoritative focus-only update. Clients merge this into their layout state
+/// without paying for a full document, presentation, or collection rebuild.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct LayoutFocusUpdate {
+    pub tab_id: i32,
+    pub pane_id: i32,
+    pub revision: i64,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct LayoutEngineInfo {
     pub id: String,
@@ -165,6 +174,24 @@ fn broadcast_layout(ctx: &AppContext, snapshot: &LayoutSnapshot) {
         "layout_changed",
         &serde_json::to_value(snapshot).unwrap_or(json!({})),
     );
+}
+
+fn broadcast_focus(
+    ctx: &AppContext,
+    tab_id: i32,
+    pane_id: i32,
+    revision: i64,
+    client_id: Option<&str>,
+) {
+    let mut payload = json!({
+        "tab_id": tab_id,
+        "pane_id": pane_id,
+        "revision": revision,
+    });
+    if let Some(client_id) = client_id {
+        payload["client_id"] = json!(client_id);
+    }
+    ctx.broadcast_event("pane_focused", &payload);
 }
 
 async fn persist_loaded(
@@ -316,8 +343,9 @@ async fn close_panes_engine(
                 .find(|id| !pane_ids.contains(id))
         });
         if let Some(next_id) = next_id {
-            let _ = ctx.db.set_focused_pane(tab_id, Some(next_id)).await;
-            ctx.broadcast_event("pane_focused", &json!({ "pane_id": next_id }));
+            if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(next_id)).await {
+                broadcast_focus(ctx, tab_id, next_id, revision, None);
+            }
         }
     }
 
@@ -565,8 +593,9 @@ pub async fn create_pane(
     .await
     .map_err(|e| bad_request(e.0))?;
 
-    let _ = ctx.db.set_focused_pane(tab_id, Some(created.id)).await;
-    ctx.broadcast_event("pane_focused", &json!({ "pane_id": created.id }));
+    if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(created.id)).await {
+        broadcast_focus(&ctx, tab_id, created.id, revision, None);
+    }
     let snapshot = persist_loaded(&ctx, &mut loaded, document).await?;
     ctx.addon_manager
         .fire_app_event(
@@ -858,47 +887,50 @@ pub async fn move_pane_to_tab(
     }))
 }
 
-async fn persist_focus(ctx: &AppContext, tab_id: i32, pane_id: i32) -> Result<()> {
-    ctx.db
-        .set_focused_pane(tab_id, Some(pane_id))
-        .await
-        .map_err(internal_error)?;
-    if ctx.db.clear_pane_done_status(pane_id).await? {
-        ctx.broadcast_event(
-            "pane_updated",
-            &json!({ "pane_id": pane_id, "tab_id": tab_id }),
-        );
-    }
-    super::notification::clear_status_notification_on_focus(&ctx.db, &ctx.event_tx, pane_id)
-        .await?;
-    ctx.broadcast_event("pane_focused", &json!({ "pane_id": pane_id }));
-    Ok(())
-}
-
 #[utoipa::path(post, path = "/api/layout/{tab_id}/focus", tag = "layout",
     request_body = LayoutFocusBody,
-    responses((status = 200, body = ApiResponse<LayoutSnapshot>), (status = 404))
+    responses((status = 200, body = ApiResponse<LayoutFocusUpdate>), (status = 404))
 )]
 pub async fn focus_pane(
     Extension(ctx): Extension<Arc<AppContext>>,
     Path(tab_id): Path<i32>,
     auth: AuthUser,
     Json(body): Json<LayoutFocusBody>,
-) -> Result<Json<ApiResponse<LayoutSnapshot>>> {
+) -> Result<Json<ApiResponse<LayoutFocusUpdate>>> {
     check_access(&auth, &Permission::Write)?;
     let _guard = ctx.layout_locks.lock(tab_id).await;
-    let loaded = host::load(&ctx.db, tab_id, Some(&ctx.addon_manager))
+    let Some(update) = ctx
+        .db
+        .focus_pane(tab_id, body.pane_id)
         .await
-        .map_err(internal_error)?;
-    require_engine(&ctx, &loaded.tab.layout_type).await?;
-    if loaded.panes.iter().all(|p| p.id != body.pane_id) {
+        .map_err(internal_error)?
+    else {
         return Err(not_found("pane not found in tab"));
+    };
+
+    if update.cleared_done {
+        ctx.broadcast_event(
+            "pane_updated",
+            &json!({ "pane_id": body.pane_id, "tab_id": tab_id }),
+        );
     }
-    persist_focus(&ctx, tab_id, body.pane_id).await?;
-    let loaded = host::load(&ctx.db, tab_id, Some(&ctx.addon_manager))
-        .await
-        .map_err(internal_error)?;
-    let snapshot = snapshot_from_loaded(&ctx, &loaded).await?;
-    broadcast_layout(&ctx, &snapshot);
-    Ok(Json(ApiResponse { data: snapshot }))
+    super::notification::broadcast_notifications_removed(
+        &ctx.event_tx,
+        &update.removed_notifications,
+    );
+    if update.changed {
+        let client_id = body
+            .client_id
+            .as_deref()
+            .filter(|id| !id.is_empty() && id.len() <= 128);
+        broadcast_focus(&ctx, tab_id, body.pane_id, update.revision, client_id);
+    }
+
+    Ok(Json(ApiResponse {
+        data: LayoutFocusUpdate {
+            tab_id,
+            pane_id: body.pane_id,
+            revision: update.revision,
+        },
+    }))
 }

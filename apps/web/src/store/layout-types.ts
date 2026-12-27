@@ -9,9 +9,17 @@ import type { PaneLayoutState } from '@/lib/api/types'
 
 export type PaneKind = string
 
+export type ColumnDisplay = 'normal' | 'tabbed'
+export type PinEdge = 'left' | 'right'
+
 export interface Column {
   id: number
   width: number
+  display?: ColumnDisplay
+  pin?: PinEdge | null
+  maximized?: boolean
+  restoreWidth?: number | null
+  activePaneId?: number | null
 }
 
 export interface Pane {

@@ -11,6 +11,7 @@ pub(crate) mod auth;
 pub(crate) mod collections;
 pub(crate) mod column;
 pub(crate) mod environment;
+pub(crate) mod focus;
 pub(crate) mod layout;
 pub(crate) mod notification;
 pub(crate) mod pane;

@@ -254,7 +254,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
     <div
       onContextMenu={showBarContextMenu}
       className={cn(
-        'flex select-none items-center pr-2.5 pt-2.5',
+        'flex select-none items-center px-2.5 pt-2.5',
         // Mobile bar controls sit in one even row: every gap comes from one
         // gap step, no per-control margins.
         isMobile ? 'gap-2' : 'gap-1',
@@ -309,122 +309,122 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-          /* Desktop tabs scroll horizontally instead of forcing the bar wider
-             than the viewport; the strip is the drag region. */
-          <div
-            ref={stripRef}
-            className='min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none'
-          >
-            <Sortable
-              value={tabs}
-              getItemValue={(t) => t.id}
-              orientation="horizontal"
-              sensors={sensors}
-              onValueChange={(newTabs) => {
-                if (!canEdit) return
-                useLayoutStore.setState(s => ({
-                  sessions: s.sessions.map(session =>
-                    session.id === sessionId
-                      ? { ...session, tabs: newTabs }
-                      : session
-                  ),
-                }))
-                Promise.all(
-                  newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
-                ).then(() => {
-                  qc.invalidateQueries({ queryKey: ['tabs', sessionId] })
-                })
-              }}
+            /* Desktop tabs scroll horizontally instead of forcing the bar wider
+               than the viewport; the strip is the drag region. */
+            <div
+              ref={stripRef}
+              className='min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none'
             >
-              <SortableContent className="flex w-max items-center gap-2">
-                {tabs.map(tab => (
-                  <SortableItem
-                    key={tab.id}
-                    value={tab.id}
-                    asHandle
-                    data-focused-tab={tab.id === focusedTabId ? '' : undefined}
-                    className="relative group/tab data-dragging:z-50 data-dragging:opacity-100"
-                  >
-                    {renamingId === tab.id ? (
-                      <div
-                        data-tab-item=""
-                        className={cn(
-                          'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
-                          isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
-                        )}
-                      >
-                        <input
-                          ref={inputRef}
-                          value={renameValue}
-                          aria-label={`Rename ${tab.name}`}
-                          onChange={e => setRenameValue(e.target.value)}
-                          onBlur={commitRename}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') commitRename()
-                            if (e.key === 'Escape') setRenamingId(null)
-                          }}
-                          className="w-full bg-transparent outline-none"
-                        />
-                      </div>
-                    ) : (
+              <Sortable
+                value={tabs}
+                getItemValue={(t) => t.id}
+                orientation="horizontal"
+                sensors={sensors}
+                onValueChange={(newTabs) => {
+                  if (!canEdit) return
+                  useLayoutStore.setState(s => ({
+                    sessions: s.sessions.map(session =>
+                      session.id === sessionId
+                        ? { ...session, tabs: newTabs }
+                        : session
+                    ),
+                  }))
+                  Promise.all(
+                    newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
+                  ).then(() => {
+                    qc.invalidateQueries({ queryKey: ['tabs', sessionId] })
+                  })
+                }}
+              >
+                <SortableContent className="flex w-max items-center gap-2">
+                  {tabs.map(tab => (
+                    <SortableItem
+                      key={tab.id}
+                      value={tab.id}
+                      asHandle
+                      data-focused-tab={tab.id === focusedTabId ? '' : undefined}
+                      className="relative group/tab data-dragging:z-50 data-dragging:opacity-100"
+                    >
+                      {renamingId === tab.id ? (
+                        <div
+                          data-tab-item=""
+                          className={cn(
+                            'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
+                            isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
+                          )}
+                        >
+                          <input
+                            ref={inputRef}
+                            value={renameValue}
+                            aria-label={`Rename ${tab.name}`}
+                            onChange={e => setRenameValue(e.target.value)}
+                            onBlur={commitRename}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') commitRename()
+                              if (e.key === 'Escape') setRenamingId(null)
+                            }}
+                            className="w-full bg-transparent outline-none"
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
+                          onContextMenu={(e) => showTabContextMenu(e, tab)}
+                          data-flash
+                          data-flash-action="click"
+                          data-flash-label={tab.name}
+                          data-tab-item=""
+                          className={cn(
+                            'h-9 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
+                            isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
+                            tab.id === focusedTabId
+                              ? `text-foreground`
+                              : 'text-muted-foreground hover:text-foreground opacity-75',
+                          )}
+                        >
+                          <span
+                            className="block truncate"
+                            onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
+                          >
+                            {tab.name}
+                          </span>
+                        </button>
+                      )}
                       <button
-                        onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
-                        onContextMenu={(e) => showTabContextMenu(e, tab)}
+                        onClick={async (e) => {
+                          e.stopPropagation()
+                          if (!canEdit) return
+                          const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
+                          if (session && session.tabs.length === 1) {
+                            const confirmed = await showConfirm({
+                              title: 'Delete Session',
+                              message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+                              confirmLabel: 'Delete',
+                              dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
+                            })
+                            if (confirmed) deleteTab.mutate(tab.id)
+                          } else {
+                            deleteTab.mutate(tab.id)
+                          }
+                        }}
                         data-flash
                         data-flash-action="click"
-                        data-flash-label={tab.name}
-                        data-tab-item=""
+                        data-flash-label={`Close ${tab.name}`}
+                        aria-label={`Close ${tab.name}`}
                         className={cn(
-                          'h-9 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
-                          isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
-                          tab.id === focusedTabId
-                            ? `text-foreground`
-                            : 'text-muted-foreground hover:text-foreground opacity-75',
+                          'absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
+                          isMobile
+                            ? 'opacity-100'
+                            : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
                         )}
                       >
-                        <span
-                          className="block truncate"
-                          onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
-                        >
-                          {tab.name}
-                        </span>
+                        <Icon icon={Cancel01Icon} size="md" />
                       </button>
-                    )}
-                    <button
-                      onClick={async (e) => {
-                        e.stopPropagation()
-                        if (!canEdit) return
-                        const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
-                        if (session && session.tabs.length === 1) {
-                          const confirmed = await showConfirm({
-                            title: 'Delete Session',
-                            message: `This will delete the session "${session.name}" and all its contents. Continue?`,
-                            confirmLabel: 'Delete',
-                            dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
-                          })
-                          if (confirmed) deleteTab.mutate(tab.id)
-                        } else {
-                          deleteTab.mutate(tab.id)
-                        }
-                      }}
-                      data-flash
-                      data-flash-action="click"
-                      data-flash-label={`Close ${tab.name}`}
-                      aria-label={`Close ${tab.name}`}
-                      className={cn(
-                        'absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
-                        isMobile
-                          ? 'opacity-100'
-                          : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
-                      )}
-                    >
-                      <Icon icon={Cancel01Icon} size="md" />
-                    </button>
-                  </SortableItem>
-                ))}
-              </SortableContent>
-            </Sortable>
-          </div>
+                    </SortableItem>
+                  ))}
+                </SortableContent>
+              </Sortable>
+            </div>
           )}
           {/* Mobile has no room for the sidebar's create menu, so the tab
               bar's plus becomes it and the plain new-tab action moves into

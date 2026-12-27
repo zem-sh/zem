@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useSessionsTree, type TreeSession, type TreeTab, type TreePane, type TreeTile } from '@/lib/queries'
+import { parseTilingDocument, sameColumn } from '@/lib/layout-document'
 import { useLayoutStore, type Session, type Column, type Tab, getActiveTab, getActivePanes, getActiveColumns } from '@/store/layout-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { isMinimized } from '@/types/tiling'
@@ -80,6 +81,17 @@ function treeToStore(
     const prevWs = prevSessions.find(w => w.id === session.id)
     const tabs: Tab[]= session.tabs.map((treeTab: TreeTab) => {
       const prevTab = prevWs?.tabs.find(t => t.id === treeTab.id)
+      // A layout mutation applies its snapshot immediately; the tree can still
+      // hold the previous query result for a beat. Drop that stale rebuild so
+      // tab/pin/maximize state is not rolled back.
+      if (
+        prevTab
+        && typeof treeTab.revision === 'number'
+        && prevTab.revision != null
+        && treeTab.revision < prevTab.revision
+      ) {
+        return prevTab
+      }
       const prevPanes = prevTab?.panes ?? []
       const prevColumns = prevTab?.columns ?? []
 
@@ -114,18 +126,29 @@ function treeToStore(
       const usedColumnIds = [...new Set(
         panes.filter(p => !p.layoutState?.float && !p.layoutState?.minimized).map(p => p.columnId),
       )]
+      const layoutType = treeTab.layoutType ?? prevTab?.layoutType ?? 'tiling'
+      const document = treeTab.document ?? prevTab?.document
+      const tilingDoc = layoutType === 'tiling' || !layoutType.includes(':')
+        ? parseTilingDocument(document)
+        : null
+      const docById = new Map((tilingDoc?.columns ?? []).map(col => [col.id, col]))
       const columns: Column[] = usedColumnIds.map(colId => {
         const existing = prevColumns.find(c => c.id === colId)
         const treeTile = treeTab.tiles.find((t: TreeTile) => t.id === colId)
         const treeIdx = treeTile ? treeTab.tiles.indexOf(treeTile) : -1
-        return {
+        const docCol = docById.get(colId)
+        const next: Column = {
           id: colId,
           width: treeIdx >= 0 ? (treeTab.tileWidths[treeIdx] ?? existing?.width ?? 0.5) : (existing?.width ?? 0.5),
+          display: docCol?.display ?? existing?.display ?? 'normal',
+          pin: docCol ? docCol.pin : (existing?.pin ?? null),
+          maximized: docCol?.maximized ?? existing?.maximized ?? false,
+          restoreWidth: docCol ? docCol.restore_width : (existing?.restoreWidth ?? null),
+          activePaneId: docCol ? docCol.active_pane_id : (existing?.activePaneId ?? null),
         }
+        return existing && sameColumn(existing, next) ? existing : next
       })
 
-      const layoutType = treeTab.layoutType ?? prevTab?.layoutType ?? 'tiling'
-      const document = treeTab.document ?? prevTab?.document
       const revision = treeTab.revision ?? prevTab?.revision
       const focusedPaneId = prevTab?.focusedPaneId ?? treeTab.focusedPaneId ?? null
       if (
@@ -137,7 +160,7 @@ function treeToStore(
         && prevTab.panes.length === panes.length
         && prevTab.panes.every((pane, i) => pane === panes[i])
         && prevTab.columns.length === columns.length
-        && prevTab.columns.every((col, i) => col.id === columns[i]?.id && col.width === columns[i]?.width)
+        && prevTab.columns.every((col, i) => columns[i] != null && sameColumn(col, columns[i]!))
         && JSON.stringify(prevTab.document ?? null) === JSON.stringify(document ?? null)
       ) {
         return prevTab

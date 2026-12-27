@@ -1,5 +1,11 @@
 import { create } from 'zustand'
 import { updateConfig } from '@/lib/config'
+import {
+  clampLayoutAnimationDampingRatio,
+  clampLayoutAnimationStiffness,
+  DEFAULT_LAYOUT_ANIMATION_DAMPING_RATIO,
+  DEFAULT_LAYOUT_ANIMATION_STIFFNESS,
+} from '@/lib/layout-motion'
 
 export type LeaderHintMode = 'disabled' | 'compact' | 'full'
 
@@ -17,21 +23,17 @@ interface SettingsState {
   setSequenceTimeoutMs: (ms: number) => void
 
   backgroundColor: string
-  paneBackgroundColor: string
   activePaneOpacity: number
   inactivePaneOpacity: number
   activeBorderColor: string
-  inactiveBorderColor: string
   layoutBackground: string
   transparentBackground: boolean
   transparentBackgroundAlpha: number
 
   setBackgroundColor: (v: string) => void
-  setPaneBackgroundColor: (v: string) => void
   setActivePaneOpacity: (v: number) => void
   setInactivePaneOpacity: (v: number) => void
   setActiveBorderColor: (v: string) => void
-  setInactiveBorderColor: (v: string) => void
   setLayoutBackground: (v: string) => void
   setTransparentBackground: (v: boolean) => void
   setTransparentBackgroundAlpha: (v: number) => void
@@ -41,8 +43,19 @@ interface SettingsState {
   defaultPaneWidth: number
   minPaneWidth: number
   widthPresets: number[]
+  heightPresets: number[]
+  gaps: number
+  outerTopGap: number
+  outerRightGap: number
+  outerBottomGap: number
+  outerLeftGap: number
   singlePaneFullWidth: boolean
+  centerFocusedColumn: 'never' | 'always' | 'on-overflow'
+  alwaysCenterSingleColumn: boolean
+  defaultColumnDisplay: 'normal' | 'tabbed'
   layoutAnimations: boolean
+  layoutAnimationStiffness: number
+  layoutAnimationDampingRatio: number
   floatingDefaultWidth: number
   floatingDefaultHeight: number
   tabBarMode: 'normal' | 'floating'
@@ -53,8 +66,19 @@ interface SettingsState {
   setDefaultPaneWidth: (v: number) => void
   setMinPaneWidth: (v: number) => void
   setWidthPresets: (v: number[]) => void
+  setHeightPresets: (v: number[]) => void
+  setGaps: (v: number) => void
+  setOuterTopGap: (v: number) => void
+  setOuterRightGap: (v: number) => void
+  setOuterBottomGap: (v: number) => void
+  setOuterLeftGap: (v: number) => void
   setSinglePaneFullWidth: (v: boolean) => void
+  setCenterFocusedColumn: (v: 'never' | 'always' | 'on-overflow') => void
+  setAlwaysCenterSingleColumn: (v: boolean) => void
+  setDefaultColumnDisplay: (v: 'normal' | 'tabbed') => void
   setLayoutAnimations: (v: boolean) => void
+  setLayoutAnimationStiffness: (v: number) => void
+  setLayoutAnimationDampingRatio: (v: number) => void
   setFloatingDefaultWidth: (v: number) => void
   setFloatingDefaultHeight: (v: number) => void
   setTabBarMode: (mode: 'normal' | 'floating') => void
@@ -82,21 +106,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   backgroundColor: '',
-  paneBackgroundColor: '',
   activePaneOpacity: 100,
   inactivePaneOpacity: 60,
   activeBorderColor: '',
-  inactiveBorderColor: '',
   layoutBackground: '',
   transparentBackground: false,
   transparentBackgroundAlpha: 0.5,
 
   setBackgroundColor: (v) => { updateConfig('appearance', 'sidebar_background_color', v); set({ backgroundColor: v }) },
-  setPaneBackgroundColor: (v) => { updateConfig('appearance', 'pane_background_color', v); set({ paneBackgroundColor: v }) },
   setActivePaneOpacity: (v) => { updateConfig('appearance', 'active_pane_opacity', v); set({ activePaneOpacity: v }) },
   setInactivePaneOpacity: (v) => { updateConfig('appearance', 'inactive_pane_opacity', v); set({ inactivePaneOpacity: v }) },
   setActiveBorderColor: (v) => { updateConfig('appearance', 'active_border_color', v); set({ activeBorderColor: v }) },
-  setInactiveBorderColor: (v) => { updateConfig('appearance', 'inactive_border_color', v); set({ inactiveBorderColor: v }) },
   setLayoutBackground: (v) => { updateConfig('appearance', 'background', v); set({ layoutBackground: v }) },
   setTransparentBackground: (v) => { updateConfig('appearance', 'transparent_background', v); set({ transparentBackground: v }) },
   setTransparentBackgroundAlpha: (v) => {
@@ -109,9 +129,20 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   showPaneHeaders: true,
   defaultPaneWidth: 0.5,
   minPaneWidth: 0.2,
-  widthPresets: [0.33, 0.5, 0.66],
+  widthPresets: [0.33, 0.5, 0.66, 0.8],
+  heightPresets: [0.33, 0.5, 0.66],
+  gaps: 10,
+  outerTopGap: 10,
+  outerRightGap: 10,
+  outerBottomGap: 10,
+  outerLeftGap: 10,
   singlePaneFullWidth: false,
+  centerFocusedColumn: 'never',
+  alwaysCenterSingleColumn: false,
+  defaultColumnDisplay: 'normal',
   layoutAnimations: true,
+  layoutAnimationStiffness: DEFAULT_LAYOUT_ANIMATION_STIFFNESS,
+  layoutAnimationDampingRatio: DEFAULT_LAYOUT_ANIMATION_DAMPING_RATIO,
   floatingDefaultWidth: 0.46,
   floatingDefaultHeight: 0.52,
   tabBarMode: 'normal',
@@ -122,8 +153,47 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setDefaultPaneWidth: (v) => { updateConfig('layout', 'default_pane_width', v); set({ defaultPaneWidth: v }) },
   setMinPaneWidth: (v) => { updateConfig('layout', 'min_pane_width', v); set({ minPaneWidth: v }) },
   setWidthPresets: (v) => { updateConfig('layout', 'width_presets', v); set({ widthPresets: v }) },
+  setHeightPresets: (v) => { updateConfig('layout', 'height_presets', v); set({ heightPresets: v }) },
+  setGaps: (v) => {
+    const value = Math.max(0, Math.min(64, Math.round(v)))
+    updateConfig('layout', 'gaps', value)
+    set({ gaps: value })
+  },
+  setOuterTopGap: (v) => {
+    const value = Math.max(0, Math.min(64, Math.round(v)))
+    updateConfig('layout', 'outer_top_gap', value)
+    set({ outerTopGap: value })
+  },
+  setOuterRightGap: (v) => {
+    const value = Math.max(0, Math.min(64, Math.round(v)))
+    updateConfig('layout', 'outer_right_gap', value)
+    set({ outerRightGap: value })
+  },
+  setOuterBottomGap: (v) => {
+    const value = Math.max(0, Math.min(64, Math.round(v)))
+    updateConfig('layout', 'outer_bottom_gap', value)
+    set({ outerBottomGap: value })
+  },
+  setOuterLeftGap: (v) => {
+    const value = Math.max(0, Math.min(64, Math.round(v)))
+    updateConfig('layout', 'outer_left_gap', value)
+    set({ outerLeftGap: value })
+  },
   setSinglePaneFullWidth: (v) => { updateConfig('layout', 'single_pane_full_width', v); set({ singlePaneFullWidth: v }) },
+  setCenterFocusedColumn: (v) => { updateConfig('layout', 'center_focused_column', v); set({ centerFocusedColumn: v }) },
+  setAlwaysCenterSingleColumn: (v) => { updateConfig('layout', 'always_center_single_column', v); set({ alwaysCenterSingleColumn: v }) },
+  setDefaultColumnDisplay: (v) => { updateConfig('layout', 'default_column_display', v); set({ defaultColumnDisplay: v }) },
   setLayoutAnimations: (v) => { updateConfig('layout', 'layout_animations', v); set({ layoutAnimations: v }) },
+  setLayoutAnimationStiffness: (v) => {
+    const value = clampLayoutAnimationStiffness(v)
+    updateConfig('layout', 'layout_animation_stiffness', value)
+    set({ layoutAnimationStiffness: value })
+  },
+  setLayoutAnimationDampingRatio: (v) => {
+    const value = clampLayoutAnimationDampingRatio(v)
+    updateConfig('layout', 'layout_animation_damping_ratio', value)
+    set({ layoutAnimationDampingRatio: value })
+  },
   setFloatingDefaultWidth: (v) => {
     const value = Math.max(0.1, Math.min(1, v))
     updateConfig('layout', 'floating_default_width', value)

@@ -33,7 +33,7 @@ export function Index() {
         // The docked sidebar owns the left edge and inset on desktop. On
         // mobile the sidebar is an overlay drawer, so content goes edge to edge.
         isMobile ? 'border-l-0' :
-          sidebarSide === 'left' ? 'border-l pl-2.5' : 'border-r pl-2.5'
+          sidebarSide === 'left' ? 'border-l' : 'border-r'
       )}
     >
       {hasSession && !zen && (
@@ -46,7 +46,7 @@ export function Index() {
           onHoverChange={setHoveredTabBar}
         />
       )}
-      <div data-chat-canvas className="flex-1 min-h-0 pt-2.5 h-full">
+      <div data-chat-canvas className="flex-1 min-h-0 h-full">
         <LayoutHost />
       </div>
       {hasSession && !zen && (

@@ -73,13 +73,15 @@ export function useSettingsSource(): PaletteItem[] {
       {
         id: 'setting-toggle-layout-animations',
         title: 'Layout Animations',
-        description: 'Animate pane resize, split, and move transitions',
+        description: 'Spring-animate pane moves, resizes, splits, and focused-column scrolling',
         keywords: [
           'layout animations',
           'animations',
           'disable animations',
           'toggle animations',
           'transition',
+          'spring',
+          'motion',
         ],
         icon: glyph(LayoutGridIcon),
         badge: settings.layoutAnimations ? 'On' : 'Off',
@@ -147,7 +149,7 @@ export function useSettingsSource(): PaletteItem[] {
       {
         id: 'setting-border-none',
         title: 'Border Size: None',
-        description: 'No pane borders',
+        description: 'No focus ring',
         keywords: ['border', 'border size', 'border none', 'no border'],
         icon: glyph(SquareSplitHorizontalIcon, 'opacity-50'),
         badge: settings.borderSize === 0 ? 'Active' : undefined,

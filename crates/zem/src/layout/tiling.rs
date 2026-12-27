@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::types::Column;
+use crate::types::{Column, ColumnDisplay, PinEdge};
 
 use super::{EngineCommand, HostPaneFlags, LayoutError, LayoutResult, Presentation};
 
@@ -319,14 +319,8 @@ pub fn new_pane(
     };
 
     let col_id = layout.new_id();
-    let col = Column {
-        id: col_id,
-        tab_id: layout.tab_id,
-        position,
-        width,
-        created_at: String::new(),
-        updated_at: String::new(),
-    };
+    let mut col = Column::tiled(col_id, layout.tab_id, position, width);
+    col.active_pane_id = None;
     layout.columns.push(col.clone());
 
     let pane_id = layout.new_id();
@@ -335,6 +329,9 @@ pub fn new_pane(
     pane.row_idx = 0;
     pane.width = Some(width);
     pane.height = Some(1.0);
+    if let Some(column) = layout.column_mut(col_id) {
+        column.active_pane_id = Some(pane_id);
+    }
     layout.panes.push(pane.clone());
     let _ = (kind, name, extra);
 
@@ -368,6 +365,10 @@ pub fn split(
 
     let mut diff = LayoutDiff::default();
     diff.panes_to_insert.push(pane);
+    if let Some(column) = layout.column_mut(col_id) {
+        column.active_pane_id = Some(new_pane_id);
+        diff.mark_column_updated(col_id);
+    }
     Ok((diff, new_pane_id))
 }
 
@@ -379,6 +380,9 @@ pub fn close(layout: &mut TabLayout, pane_id: i32) -> LayoutResult<LayoutDiff> {
 
     let mut diff = LayoutDiff::default();
     diff.pane_ids_to_delete.push(pane_id);
+    if let Some(id) = col_id {
+        reindex_column(layout, id, &mut diff);
+    }
     remove_empty_column(layout, col_id, &mut diff);
     Ok(diff)
 }
@@ -707,14 +711,29 @@ pub fn resize_pane(layout: &mut TabLayout, pane_id: i32, height: f64) -> LayoutR
 
 /// Set a column's width, clamped to the allowed range, and keep every pane in
 /// the column's `width` in sync (the legacy client reads pane width).
+/// Resizing a maximized column ends the maximized state.
 pub fn resize_column(
     layout: &mut TabLayout,
     column_id: i32,
     width: f64,
 ) -> LayoutResult<LayoutDiff> {
-    let width = width.clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+    let both_pinned = layout.columns.iter().any(|c| c.pin == Some(PinEdge::Left))
+        && layout.columns.iter().any(|c| c.pin == Some(PinEdge::Right));
+    let pinned = layout
+        .column(column_id)
+        .ok_or_else(missing_column)?
+        .pin
+        .is_some();
+    let max_width = if pinned {
+        if both_pinned { 1.0 / 3.0 } else { 0.5 }
+    } else {
+        MAX_COLUMN_WIDTH
+    };
+    let width = width.clamp(MIN_COLUMN_WIDTH, max_width);
     let col = layout.column_mut(column_id).ok_or_else(missing_column)?;
     col.width = width;
+    col.maximized = false;
+    col.restore_width = None;
 
     let mut diff = LayoutDiff::default();
     diff.mark_column_updated(column_id);
@@ -750,8 +769,10 @@ pub fn equalize(layout: &mut TabLayout) -> LayoutResult<LayoutDiff> {
             .map(|p| p.id)
             .collect();
         if let Some(col) = layout.column_mut(column_id) {
-            if col.width != width {
+            if col.width != width || col.maximized {
                 col.width = width;
+                col.maximized = false;
+                col.restore_width = None;
                 diff.mark_column_updated(column_id);
             }
         }
@@ -930,14 +951,7 @@ fn insert_column_at(layout: &mut TabLayout, pos: u32, width: f64, diff: &mut Lay
         }
     }
     let id = layout.new_id();
-    let col = Column {
-        id,
-        tab_id: layout.tab_id,
-        position: pos,
-        width,
-        created_at: String::new(),
-        updated_at: String::new(),
-    };
+    let col = Column::tiled(id, layout.tab_id, pos, width);
     layout.columns.push(col.clone());
     diff.columns_to_insert.push(col);
     id
@@ -980,6 +994,155 @@ fn reindex_column(layout: &mut TabLayout, column_id: i32, diff: &mut LayoutDiff)
             }
         }
     }
+    sync_active_pane(layout, column_id, diff);
+}
+
+/// Keep `active_pane_id` pointing at a pane that still lives in the column.
+fn sync_active_pane(layout: &mut TabLayout, column_id: i32, diff: &mut LayoutDiff) {
+    let ids: Vec<i32> = layout
+        .panes_in_column(column_id)
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    let Some(column) = layout.column_mut(column_id) else {
+        return;
+    };
+    let next = match column.active_pane_id {
+        Some(id) if ids.contains(&id) => Some(id),
+        _ => ids.first().copied(),
+    };
+    if column.active_pane_id != next {
+        column.active_pane_id = next;
+        diff.mark_column_updated(column_id);
+    }
+}
+
+/// Show a column's panes stacked, or as tabs.
+pub fn set_column_display(
+    layout: &mut TabLayout,
+    column_id: i32,
+    display: ColumnDisplay,
+) -> LayoutResult<LayoutDiff> {
+    let mut diff = LayoutDiff::default();
+    let first = layout.panes_in_column(column_id).first().map(|p| p.id);
+    let col = layout.column_mut(column_id).ok_or_else(missing_column)?;
+    if col.display == display {
+        return Ok(diff);
+    }
+    col.display = display;
+    if display == ColumnDisplay::Tabbed && col.active_pane_id.is_none() {
+        col.active_pane_id = first;
+    }
+    diff.mark_column_updated(column_id);
+    Ok(diff)
+}
+
+pub fn toggle_column_display(layout: &mut TabLayout, column_id: i32) -> LayoutResult<LayoutDiff> {
+    let display = layout
+        .column(column_id)
+        .ok_or_else(missing_column)?
+        .display;
+    let next = match display {
+        ColumnDisplay::Normal => ColumnDisplay::Tabbed,
+        ColumnDisplay::Tabbed => ColumnDisplay::Normal,
+    };
+    set_column_display(layout, column_id, next)
+}
+
+/// Make `pane_id` the visible tab of its column.
+pub fn set_active_pane(layout: &mut TabLayout, pane_id: i32) -> LayoutResult<LayoutDiff> {
+    let src = layout.pane(pane_id).cloned().ok_or_else(missing_pane)?;
+    let col_id = src.column_id.ok_or_else(pane_not_in_column)?;
+    let mut diff = LayoutDiff::default();
+    let col = layout.column_mut(col_id).ok_or_else(missing_column)?;
+    if col.active_pane_id == Some(pane_id) {
+        return Ok(diff);
+    }
+    col.active_pane_id = Some(pane_id);
+    diff.mark_column_updated(col_id);
+    Ok(diff)
+}
+
+/// Pin a column to a viewport edge, unpin it, or swap with the column already
+/// on that edge. A pinned column cannot stay maximized.
+pub fn pin_column(
+    layout: &mut TabLayout,
+    column_id: i32,
+    edge: Option<PinEdge>,
+) -> LayoutResult<LayoutDiff> {
+    let mut diff = LayoutDiff::default();
+    let current = layout
+        .column(column_id)
+        .ok_or_else(missing_column)?
+        .pin;
+    if current == edge {
+        return Ok(diff);
+    }
+
+    if let Some(target) = edge {
+        let occupant = layout
+            .columns
+            .iter()
+            .find(|c| c.pin == Some(target) && c.id != column_id)
+            .map(|c| c.id);
+        if let Some(other_id) = occupant {
+            if let Some(other) = layout.column_mut(other_id) {
+                other.pin = current;
+                diff.mark_column_updated(other_id);
+            }
+        }
+    }
+
+    if let Some(col) = layout.column_mut(column_id) {
+        col.pin = edge;
+        if edge.is_some() && col.maximized {
+            col.width = col.restore_width.unwrap_or(col.width).clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH);
+            col.maximized = false;
+            col.restore_width = None;
+        }
+        diff.mark_column_updated(column_id);
+    }
+    Ok(diff)
+}
+
+/// Stretch a column to the full tab width, or restore the width it had.
+/// Pinned columns cannot maximize.
+pub fn maximize_column(layout: &mut TabLayout, column_id: i32) -> LayoutResult<LayoutDiff> {
+    let mut diff = LayoutDiff::default();
+    let snapshot = layout.column(column_id).cloned().ok_or_else(missing_column)?;
+    if snapshot.pin.is_some() {
+        return Ok(diff);
+    }
+    let (width, maximized, restore) = if snapshot.maximized {
+        (
+            snapshot
+                .restore_width
+                .unwrap_or(DEFAULT_COLUMN_WIDTH)
+                .clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH),
+            false,
+            None,
+        )
+    } else {
+        (MAX_COLUMN_WIDTH, true, Some(snapshot.width))
+    };
+    if let Some(col) = layout.column_mut(column_id) {
+        col.width = width;
+        col.maximized = maximized;
+        col.restore_width = restore;
+        diff.mark_column_updated(column_id);
+    }
+    let pane_ids: Vec<i32> = layout
+        .panes_in_column(column_id)
+        .iter()
+        .map(|p| p.id)
+        .collect();
+    for id in pane_ids {
+        if let Some(pane) = layout.pane_mut(id) {
+            pane.width = Some(width);
+            diff.mark_pane_updated(id);
+        }
+    }
+    Ok(diff)
 }
 
 /// Remove a column if it has no panes left.
@@ -1061,6 +1224,10 @@ fn insert_into_column(
     }
     diff.mark_pane_updated(pane_id);
     reindex_column(layout, column_id, diff);
+    if let Some(column) = layout.column_mut(column_id) {
+        column.active_pane_id = Some(pane_id);
+        diff.mark_column_updated(column_id);
+    }
 }
 
 /// Take a pane out of the grid, remembering the slot it leaves so it can be put
@@ -1217,6 +1384,16 @@ struct TilingColumn {
     id: i32,
     width: f64,
     panes: Vec<TilingSlot>,
+    #[serde(default)]
+    display: ColumnDisplay,
+    #[serde(default)]
+    pin: Option<PinEdge>,
+    #[serde(default)]
+    maximized: bool,
+    #[serde(default)]
+    restore_width: Option<f64>,
+    #[serde(default)]
+    active_pane_id: Option<i32>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -1264,14 +1441,13 @@ fn document_to_layout(document: &Value, flags: &[(i32, HostPaneFlags)]) -> TabLa
     let mut max_col = 0;
     for (position, col) in doc.columns.iter().enumerate() {
         max_col = max_col.max(col.id);
-        layout.columns.push(Column {
-            id: col.id,
-            tab_id: 0,
-            position: position as u32,
-            width: col.width,
-            created_at: String::new(),
-            updated_at: String::new(),
-        });
+        let mut column = Column::tiled(col.id, 0, position as u32, col.width);
+        column.display = col.display;
+        column.pin = col.pin;
+        column.maximized = col.maximized;
+        column.restore_width = col.restore_width;
+        column.active_pane_id = col.active_pane_id.or_else(|| col.panes.first().map(|p| p.id));
+        layout.columns.push(column);
         for (row, slot) in col.panes.iter().enumerate() {
             let mut pane = LayoutPane::new(slot.id);
             pane.column_id = Some(col.id);
@@ -1380,6 +1556,11 @@ fn layout_to_document(layout: &TabLayout) -> Value {
             id: col.id,
             width: col.width,
             panes,
+            display: col.display,
+            pin: col.pin,
+            maximized: col.maximized,
+            restore_width: col.restore_width,
+            active_pane_id: col.active_pane_id,
         });
     }
     for pane in &layout.panes {
@@ -1464,14 +1645,8 @@ pub fn place_pane(
         let next = layout.columns.iter().map(|c| c.id).max().unwrap_or(0) + 1;
         next
     };
-    let col = Column {
-        id: col_id,
-        tab_id: layout.tab_id,
-        position,
-        width,
-        created_at: String::new(),
-        updated_at: String::new(),
-    };
+    let mut col = Column::tiled(col_id, layout.tab_id, position, width);
+    col.active_pane_id = Some(pane_id);
     layout.columns.push(col.clone());
     let mut pane = LayoutPane::new(pane_id);
     pane.column_id = Some(col_id);
@@ -1498,7 +1673,12 @@ pub fn split_pane(
     pane.width = Some(col.width);
     pane.height = Some(1.0);
     layout.panes.push(pane);
-    Ok(LayoutDiff::default())
+    let mut diff = LayoutDiff::default();
+    if let Some(column) = layout.column_mut(col_id) {
+        column.active_pane_id = Some(new_pane_id);
+        diff.mark_column_updated(col_id);
+    }
+    Ok(diff)
 }
 
 pub fn init(pane_ids: &[i32]) -> LayoutResult<Value> {
@@ -1539,6 +1719,15 @@ pub fn place(document: &Value, pane_id: i32, hint: &Value) -> LayoutResult<Value
         .and_then(|v| v.as_i64())
         .map(|v| v as i32);
     place_pane(&mut layout, pane_id, width, after)?;
+    if let Some(display) = hint
+        .get("display")
+        .and_then(|v| v.as_str())
+        .and_then(ColumnDisplay::parse)
+    {
+        if let Some(col_id) = layout.pane(pane_id).and_then(|p| p.column_id) {
+            let _ = set_column_display(&mut layout, col_id, display);
+        }
+    }
     Ok(layout_to_document(&layout))
 }
 
@@ -1644,6 +1833,39 @@ pub fn apply(
         }
         "equalize" => {
             equalize(&mut layout)?;
+        }
+        "set_column_display" => {
+            let column_id = json_i32(payload, "column_id")?;
+            let display = payload
+                .get("display")
+                .and_then(|v| v.as_str())
+                .and_then(ColumnDisplay::parse)
+                .ok_or_else(|| LayoutError("invalid display".into()))?;
+            set_column_display(&mut layout, column_id, display)?;
+        }
+        "toggle_column_display" => {
+            let column_id = json_i32(payload, "column_id")?;
+            toggle_column_display(&mut layout, column_id)?;
+        }
+        "set_active_pane" => {
+            let pane_id = json_i32(payload, "pane_id")?;
+            set_active_pane(&mut layout, pane_id)?;
+        }
+        "pin_column" => {
+            let column_id = json_i32(payload, "column_id")?;
+            let edge = match payload.get("edge") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(
+                    v.as_str()
+                        .and_then(PinEdge::parse)
+                        .ok_or_else(|| LayoutError("invalid pin edge".into()))?,
+                ),
+            };
+            pin_column(&mut layout, column_id, edge)?;
+        }
+        "maximize_column" => {
+            let column_id = json_i32(payload, "column_id")?;
+            maximize_column(&mut layout, column_id)?;
         }
         other => return Err(LayoutError(format!("unknown tiling command '{other}'"))),
     }
@@ -2533,5 +2755,70 @@ mod tests {
 
         assert!(diff.pane_ids_to_delete.contains(&10));
         assert_eq!(layout.panes.len(), 1);
+    }
+
+    #[test]
+    fn tabbed_display_keeps_an_active_pane() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        set_column_display(&mut layout, 1, ColumnDisplay::Tabbed).unwrap();
+        assert_eq!(layout.column(1).unwrap().display, ColumnDisplay::Tabbed);
+        set_active_pane(&mut layout, 11).unwrap();
+        assert_eq!(layout.column(1).unwrap().active_pane_id, Some(11));
+        close(&mut layout, 11).unwrap();
+        assert_eq!(layout.column(1).unwrap().active_pane_id, Some(10));
+    }
+
+    #[test]
+    fn pinning_an_occupied_edge_swaps_the_columns() {
+        let mut layout = build(
+            vec![(1, 0, 0.4), (2, 1, 0.4)],
+            vec![(10, 1, 0, 1.0), (20, 2, 0, 1.0)],
+        );
+        pin_column(&mut layout, 1, Some(PinEdge::Left)).unwrap();
+        pin_column(&mut layout, 2, Some(PinEdge::Left)).unwrap();
+        assert_eq!(layout.column(2).unwrap().pin, Some(PinEdge::Left));
+        assert_eq!(layout.column(1).unwrap().pin, None);
+    }
+
+    #[test]
+    fn maximize_column_restores_the_previous_width() {
+        let mut layout = build(vec![(1, 0, 0.4)], vec![(10, 1, 0, 1.0)]);
+        maximize_column(&mut layout, 1).unwrap();
+        assert_eq!(layout.column(1).unwrap().width, 1.0);
+        assert!(layout.column(1).unwrap().maximized);
+        maximize_column(&mut layout, 1).unwrap();
+        assert_eq!(layout.column(1).unwrap().width, 0.4);
+        assert!(!layout.column(1).unwrap().maximized);
+    }
+
+    #[test]
+    fn pinned_column_does_not_maximize() {
+        let mut layout = build(vec![(1, 0, 0.4)], vec![(10, 1, 0, 1.0)]);
+        pin_column(&mut layout, 1, Some(PinEdge::Right)).unwrap();
+        maximize_column(&mut layout, 1).unwrap();
+        assert_eq!(layout.column(1).unwrap().width, 0.4);
+        assert!(!layout.column(1).unwrap().maximized);
+    }
+
+    #[test]
+    fn pinned_column_width_stops_at_half() {
+        let mut layout = build(vec![(1, 0, 0.4)], vec![(10, 1, 0, 1.0)]);
+        pin_column(&mut layout, 1, Some(PinEdge::Left)).unwrap();
+        resize_column(&mut layout, 1, 0.9).unwrap();
+        assert_eq!(layout.column(1).unwrap().width, 0.5);
+    }
+
+    #[test]
+    fn document_round_trip_keeps_column_chrome() {
+        let mut layout = build(vec![(1, 0, 0.5)], vec![(10, 1, 0, 1.0), (11, 1, 1, 1.0)]);
+        set_column_display(&mut layout, 1, ColumnDisplay::Tabbed).unwrap();
+        pin_column(&mut layout, 1, Some(PinEdge::Left)).unwrap();
+        set_active_pane(&mut layout, 11).unwrap();
+        let document = layout_to_document(&layout);
+        let restored = document_to_layout(&document, &[]);
+        let col = restored.column(1).unwrap();
+        assert_eq!(col.display, ColumnDisplay::Tabbed);
+        assert_eq!(col.pin, Some(PinEdge::Left));
+        assert_eq!(col.active_pane_id, Some(11));
     }
 }

@@ -144,6 +144,13 @@ export interface LayoutSnapshot {
   focused_pane_id: number | null
 }
 
+/** The compact authoritative result of a focus-only layout update. */
+export interface LayoutFocusUpdate {
+  tab_id: number
+  pane_id: number
+  revision: number
+}
+
 
 export type TaskSchedule =
   | { type: 'manual' }

@@ -77,7 +77,11 @@ POST /api/layout/{tab_id}/command
 ```
 
 Tiling ops include `split`, `move`, `drop`, `resize_column`, `resize_pane`, `equalize`, `float`, `dock`,
-and `set_float_rect`. A float stays fixed in the tab viewport while the column grid scrolls.
+`set_float_rect`, `set_column_display`, `toggle_column_display`, `set_active_pane`, `pin_column`,
+and `maximize_column`. A float stays fixed in the tab viewport while the column grid scrolls.
+A column can show its panes stacked or as tabs, pin to the left or right edge of the tab, and
+maximize to the full tab width. Pinned columns stay on screen while the rest of the strip scrolls.
+The client can center the focused column, cycle width and height presets, draw each pane's own border, ring the focused pane outside that border, and set the gap between tiles and the space on each edge of the tab.
 Floating desktop ops include `set_rect`, `raise`, `cascade`, and `tile`.
 
 Create a pane, optionally hinting placement:

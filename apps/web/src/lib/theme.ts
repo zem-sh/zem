@@ -616,9 +616,7 @@ export function resolveThemeVars(theme: ThemeDefinition): Record<string, string>
 export function themeVariables(theme: ThemeDefinition, overrides: Record<string, string> = {}): Record<string, string> {
   const vars = resolveThemeVars(theme)
   for (const [key, value] of Object.entries(overrides)) {
-    // `--border` styles every border in the app; pane borders are configured
-    // per pane (see the tiling theme), so it is never an override here.
-    if (key.startsWith('--') && key !== '--border' && value) vars[key] = value
+    if (key.startsWith('--') && value) vars[key] = value
   }
   // Imported palettes often park `input` on top of the dialog surface.
   // Fields keep a readable theme fill, off switches use that same fill, and

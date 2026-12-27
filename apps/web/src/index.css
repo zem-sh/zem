@@ -26,6 +26,39 @@
   initial-value: 0px;
 }
 
+/* Per-tile FLIP spring offsets. `inherits: false` keeps a motion frame from
+   invalidating styles inside terminals and editors. */
+@property --tile-anim-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tile-anim-y {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tile-anim-sx {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@property --tile-anim-sy {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@property --tile-drag-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tile-drag-y {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 @font-face {
   font-family: 'Inter';
   src: url('/fonts/Inter-Regular.woff2') format('woff2');
@@ -179,7 +212,7 @@ body {
   }
 
   /* Floating windows overlap. A small shadow, a little stronger on the focused
-     window. The pane's own border setting draws the outline. */
+     window. The pane keeps its own border; focus adds a ring outside it. */
   .float-window {
     box-shadow: 0 2px 6px rgb(0 0 0 / 0.10);
   }
@@ -193,13 +226,10 @@ body {
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.32);
   }
 
-  /* A docked tile follows the grid's horizontal scroll through a transform
-     (`--grid-scroll-x`), which the layout transition does not touch; the
-     transition variable is still switched off while the grid scrolls so other
-     layout changes during a scroll do not ease. A dock reveal is exempt: it is
-     pinned to where the grid is heading and animates on its own. */
-  [data-tiling-float-layer][data-grid-scrolling] [data-pane-tile-id]:not([data-docking]) {
-    --tile-transition: none;
+  /* A tile only carries its own compositor layer while the spring manager is
+     moving it. Retargeting keeps the property warm until the spring settles. */
+  [data-pane-tile-id][data-layout-animating] {
+    will-change: transform;
   }
 
   /* Themed native scrollbars for the few scroll areas that show one. The

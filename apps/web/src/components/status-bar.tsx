@@ -146,7 +146,7 @@ function StatusBarContent({ className }: {
       data-chat-composer-form=""
       onContextMenu={showBarContextMenu}
       className={cn(
-        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground",
+        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground pl-2.5",
         isMobile ? "touch-pan-y" : "touch-pan-x",
         isMobile && "mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex-col-reverse items-stretch gap-1",
         className,

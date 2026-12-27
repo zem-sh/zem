@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragState, Pane, PaneDragTarget, Tab } from '@/store/layout-store'
 import { useTilingPreviewStore } from '@/store/tiling-preview-store'
-import { computePaneLayout, getColumnPanes, paneDropState, isFloating, isMinimized, type PaneTheme } from '@/types/tiling'
+import { useSettingsStore } from '@/store/settings-store'
+import { animateScrollLeft } from '@/lib/layout-motion'
+import { computePaneLayout, getColumnPanes, paneDropState, isFloating, isMinimized, visibleTabPaneId, paneSpacingInsets, type PaneTheme, type TilingSpacing } from '@/types/tiling'
 import type { PaneAppTheme } from '@zem-sh/pane'
 import { useFocusedPaneSync } from '@zem-sh/keybinding'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
@@ -27,6 +29,7 @@ export function MobileTilingLayout({
   dragState,
   dragTarget,
   isResizing,
+  spacing,
   onContextMenu,
   onPaneResizeStart,
   onFocus,
@@ -41,6 +44,7 @@ export function MobileTilingLayout({
   dragState: DragState | null
   dragTarget: PaneDragTarget | null
   isResizing: boolean
+  spacing: TilingSpacing
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
   onPaneResizeStart: (e: React.PointerEvent, paneId: number, columnId: number) => void
   onFocus: (paneId: number) => void
@@ -67,7 +71,10 @@ export function MobileTilingLayout({
       return p
     })
   }, [panes, previewPaneHeights])
-  const layout = useMemo(() => computePaneLayout(columns, layoutPanes), [columns, layoutPanes])
+  const layout = useMemo(
+    () => computePaneLayout(columns.map(c => ({ ...c, pin: null })), layoutPanes, false, focusedPaneId),
+    [columns, layoutPanes, focusedPaneId],
+  )
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
@@ -95,7 +102,12 @@ export function MobileTilingLayout({
   const scrollToColumn = (index: number) => {
     const scroller = scrollerRef.current
     if (!scroller) return
-    scroller.scrollTo({ left: index * scroller.clientWidth, behavior: 'smooth' })
+    const motion = useSettingsStore.getState()
+    animateScrollLeft(scroller, index * scroller.clientWidth, {
+      enabled: motion.layoutAnimations,
+      stiffness: motion.layoutAnimationStiffness,
+      dampingRatio: motion.layoutAnimationDampingRatio,
+    })
     const targetPane = getColumnPanes(panes, columns[index]?.id ?? -1)[0]
     if (targetPane) onFocus(targetPane.id)
   }
@@ -110,17 +122,40 @@ export function MobileTilingLayout({
           const index = Math.round(el.scrollLeft / el.clientWidth)
           setActiveIndex(Math.min(columns.length - 1, Math.max(0, index)))
         }}
-        className="absolute inset-0 flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-none"
+        className="absolute flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain scrollbar-none"
+        style={{
+          top: spacing.outerTop,
+          right: spacing.outerRight,
+          bottom: spacing.outerBottom,
+          left: spacing.outerLeft,
+        }}
       >
         {columns.map(column => {
           const columnPanes = getColumnPanes(panes, column.id)
+          const tabbed = column.display === 'tabbed' && columnPanes.length > 1
+          const visibleId = tabbed ? visibleTabPaneId(column, columnPanes, focusedPaneId) : undefined
+          const shown = tabbed ? columnPanes.filter(p => p.id === visibleId) : columnPanes
           return (
             <div
               key={column.id}
               data-mobile-column={column.id}
-              className="flex h-full w-full shrink-0 snap-start snap-always flex-col overflow-y-auto overscroll-contain"
+              className="relative flex h-full w-full shrink-0 snap-start snap-always flex-col overflow-y-auto overscroll-contain"
             >
-              {columnPanes.map((pane, index) => {
+              {tabbed && visibleId != null && (
+                <div className="flex shrink-0 gap-1 overflow-x-auto px-2 py-1">
+                  {columnPanes.map(pane => (
+                    <button
+                      key={pane.id}
+                      type="button"
+                      onClick={() => onFocus(pane.id)}
+                      className={`rounded-md px-2 py-1 text-xs ${pane.id === visibleId ? 'bg-background text-foreground' : 'text-muted-foreground'}`}
+                    >
+                      {pane.title || pane.kind}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {shown.map((pane, index) => {
                 const pos = layout.get(pane.id)
                 if (!pos) return null
                 const drop = paneDropState(pane, dragState, dragTarget)
@@ -131,7 +166,6 @@ export function MobileTilingLayout({
                       pos={pos}
                       wsId={wsId}
                       isActive={isActive}
-                      isFocused={pane.id === focusedPaneId}
                       theme={theme}
                       appTheme={appTheme}
                       showDropIndicators={drop.showIndicators}
@@ -141,12 +175,13 @@ export function MobileTilingLayout({
                       // adding panes, so the full header is never optional here.
                       showHeader
                       stacked
+                      insets={paneSpacingInsets([{ ...column, pin: null }], pane, pos, spacing)}
                       onContextMenu={onContextMenu}
                       onPaneResizeStart={onPaneResizeStart}
                       onFocus={onFocus}
                       viewer={viewer}
                     />
-                    {index < columnPanes.length - 1 && (
+                    {!tabbed && index < shown.length - 1 && (
                       <PaneResizeHandle
                         variant="bar"
                         paneId={pane.id}

@@ -1,7 +1,7 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { QueryClient, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invalidatePaneVariables } from '@zem-sh/pane'
-import { useLayoutStore, applyLayoutSnapshot } from '@/store/layout-store'
+import { useLayoutStore, applyLayoutSnapshot, applyServerFocus } from '@/store/layout-store'
 import {
   sessionApi,
   paneApi,
@@ -26,6 +26,7 @@ import { refreshPaneVariants, registerPanes } from './pane-setup'
 import { viewFromSnapshot } from './layout-document'
 import { useConnectionStore } from '@/store/connection-store'
 import { usePresenceStore } from '@/store/presence-store'
+import { useSettingsStore } from '@/store/settings-store'
 
 // ─── Module-level QueryClient (set by main.tsx at boot) ───────────────────────
 
@@ -140,7 +141,17 @@ export function useEventsWatcher(serverId?: string) {
                   } else if (eventType === 'tab_focused' && payload.tab_id != null) {
                     s.selectTab(payload.tab_id)
                   } else if (eventType === 'pane_focused' && payload.pane_id != null) {
-                    s.focusPaneById(payload.pane_id, false)
+                    if (
+                      typeof payload.tab_id === 'number'
+                      && typeof payload.revision === 'number'
+                      && applyServerFocus(payload.tab_id, payload.pane_id, payload.revision, payload.client_id)
+                    ) {
+                      qc.setQueryData(queryKeys.layout(payload.tab_id), (prev: LayoutSnapshot | undefined) => {
+                        if (!prev || payload.revision < prev.revision) return prev
+                        if (prev.focused_pane_id === payload.pane_id && prev.revision === payload.revision) return prev
+                        return { ...prev, focused_pane_id: payload.pane_id, revision: payload.revision }
+                      })
+                    }
                   }
                 } catch { /* ignore malformed focus events */ }
                 return
@@ -432,7 +443,10 @@ export async function createPane(args: CreatePaneArgs) {
     width: args.width,
     extra: args.extra,
     afterPaneId: args.afterPaneId,
-    hint: args.hint,
+    hint: {
+      display: useSettingsStore.getState().defaultColumnDisplay,
+      ...args.hint,
+    },
   })
   applyLayoutSnapshot(snapshot)
   return { id: snapshotCreatedPaneId(snapshot) }

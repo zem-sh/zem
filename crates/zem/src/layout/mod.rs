@@ -127,7 +127,7 @@ fn collect_ids(value: &Value, ids: &mut Vec<i32>, in_pane_slot: bool) {
             for (key, child) in map {
                 if matches!(
                     key.as_str(),
-                    "pane_id" | "paneId" | "focused" | "focused_pane_id"
+                    "pane_id" | "paneId" | "focused" | "focused_pane_id" | "active_pane_id"
                 ) {
                     collect_ids(child, ids, true);
                 } else if key == "panes" || key == "windows" || key == "order" || key == "hidden" {
@@ -238,7 +238,7 @@ fn remap_ids(
                     next.insert(key.clone(), remap_ids(child, map, true));
                 } else if matches!(
                     key.as_str(),
-                    "pane_id" | "paneId" | "focused" | "focused_pane_id"
+                    "pane_id" | "paneId" | "focused" | "focused_pane_id" | "active_pane_id"
                 ) {
                     next.insert(key.clone(), remap_ids(child, map, true));
                 } else if key == "panes" || key == "windows" || key == "order" || key == "hidden" {

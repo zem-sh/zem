@@ -437,7 +437,50 @@ function parseColorString(value: string): ColorValue | null {
     return hsvToRgb({ h, s, v, a });
   }
 
-  return null;
+  return parseCssColor(trimmed);
+}
+
+/** Sentinel fill so a canvas parse failure is distinguishable from a real color. */
+const UNPARSEABLE_COLOR = "#010203";
+
+/**
+ * Rasterize any CSS color the browser understands (`oklch()`, `lab()`,
+ * `color-mix()`, named colors, modern `rgb()` / `hsl()`). The picker's own
+ * parsers cover hex/rgb/hsl/hsb; imported themes often supply the rest.
+ */
+function parseCssColor(value: string): ColorValue | null {
+  if (typeof document === "undefined" || !document.body || !value) return null;
+  if (typeof CSS !== "undefined" && typeof CSS.supports === "function" && !CSS.supports("color", value)) {
+    return null;
+  }
+
+  const probe = document.createElement("div");
+  probe.style.color = value;
+  if (!probe.style.color) return null;
+  document.body.appendChild(probe);
+  const computed = getComputedStyle(probe).color;
+  probe.remove();
+  if (!computed) return null;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillStyle = UNPARSEABLE_COLOR;
+  ctx.fillStyle = computed;
+  if (ctx.fillStyle === UNPARSEABLE_COLOR && computed !== "rgb(1, 2, 3)" && computed !== UNPARSEABLE_COLOR) {
+    return null;
+  }
+  ctx.fillRect(0, 0, 1, 1);
+  const pixel = ctx.getImageData(0, 0, 1, 1).data;
+  return {
+    r: pixel[0] ?? 0,
+    g: pixel[1] ?? 0,
+    b: pixel[2] ?? 0,
+    a: (pixel[3] ?? 0) / 255,
+  };
 }
 
 type Direction = "ltr" | "rtl";

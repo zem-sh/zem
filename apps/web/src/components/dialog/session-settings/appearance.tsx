@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
 import { RefreshIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
-import { DialogSection, DialogRow } from '../shared'
+import { cssColorToHex, DialogSection, DialogRow } from '../shared'
 import {
   Button,
   Icon,
@@ -38,7 +38,7 @@ interface AppearanceTabProps {
 function colorLabel(value: SessionColor): string {
   if (value === null) return 'Default'
   if (value === TRANSPARENT) return 'Transparent'
-  return value
+  return cssColorToHex(value) || value
 }
 
 function SessionColorPicker({
@@ -56,15 +56,15 @@ function SessionColorPicker({
   if (isColor) lastColorRef.current = value
   return (
     <ColorPicker
-      value={lastColorRef.current}
+      value={cssColorToHex(lastColorRef.current) || lastColorRef.current}
       onValueChange={onChange}
       defaultFormat="hex"
     >
-      <ColorPickerTrigger className="w-45 justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
-        <span className="flex items-center gap-2">
+      <ColorPickerTrigger className="w-45 min-w-0 overflow-hidden justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
+        <span className="flex min-w-0 items-center gap-2">
           <span
             className={cn(
-              'size-4 rounded border border-border',
+              'size-4 shrink-0 rounded border border-border',
               value === null && 'bg-foreground/5',
             )}
             style={
@@ -78,7 +78,7 @@ function SessionColorPicker({
                   : undefined
             }
           />
-          {colorLabel(value)}
+          <span className="truncate">{colorLabel(value)}</span>
         </span>
       </ColorPickerTrigger>
       <ColorPickerContent>

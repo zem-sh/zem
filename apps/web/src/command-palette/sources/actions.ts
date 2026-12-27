@@ -7,7 +7,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { useRegisteredPanes } from '@zem-sh/pane'
 import { useSidebar } from '@/components/sidebar'
 import { useDialogStore } from '@/store/dialog-store'
-import { useLayoutStore, getActivePanes, getActiveTab } from '@/store/layout-store'
+import { useLayoutStore, getActivePanes, getActiveTab, applyLayoutSnapshot } from '@/store/layout-store'
+import { layoutApi } from '@/lib/api'
+import { centerVisibleColumns, revealFocusedColumn } from '@/lib/tiling-scroll'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { resolvePaneTitle } from '@/lib/pane-title'
 import { openPaneVariant, usePaneVariants } from '@/lib/pane-variants'
@@ -379,6 +381,104 @@ export function useActionsSource(deps: PaletteDeps): PaletteItem[] {
             const session = state.sessions[state.focusedWs]
             const tabId = session?.focusedTabId ?? session?.tabs[0]?.id
             if (tabId) void runLayoutOp(tabId, 'equalize')
+          },
+        },
+        {
+          id: 'maximize-column',
+          title: 'Maximize column',
+          description: 'Stretch the focused column to the full tab width, or restore its previous width',
+          keywords: ['maximize', 'full width', 'restore column'],
+          icon: glyph(LayoutGridIcon),
+          shortcut: deps.shortcut('layout:toggle-full-width'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const pane = session ? getActivePanes(session).find(p => p.id === state.focusedPaneId) : undefined
+            const tab = session ? getActiveTab(session) : undefined
+            const col = tab?.columns.find(c => c.id === pane?.columnId)
+            if (tab && col && !col.pin) {
+              void layoutApi.command(tab.id, 'maximize_column', { column_id: col.id }).then(applyLayoutSnapshot)
+            }
+          },
+        },
+        {
+          id: 'toggle-column-tabs',
+          title: 'Toggle tabbed column',
+          description: 'Show the focused column as tabs, or stack its panes again',
+          keywords: ['tabs', 'tabbed column', 'stack column'],
+          icon: glyph(LayoutGridIcon),
+          shortcut: deps.shortcut('layout:toggle-column-tabs'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const pane = session ? getActivePanes(session).find(p => p.id === state.focusedPaneId) : undefined
+            const tabId = session?.focusedTabId ?? session?.tabs[0]?.id
+            if (tabId && pane) void layoutApi.command(tabId, 'toggle_column_display', { column_id: pane.columnId }).then(applyLayoutSnapshot)
+          },
+        },
+        {
+          id: 'pin-column-left',
+          title: 'Pin column left',
+          description: 'Keep the focused column on the left edge while the strip scrolls',
+          keywords: ['pin column', 'pin left', 'pinned column'],
+          icon: glyph(LayoutGridIcon),
+          shortcut: deps.shortcut('layout:pin-column-left'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const pane = session ? getActivePanes(session).find(p => p.id === state.focusedPaneId) : undefined
+            const tab = session ? getActiveTab(session) : undefined
+            const col = tab?.columns.find(c => c.id === pane?.columnId)
+            if (tab && col) void layoutApi.command(tab.id, 'pin_column', { column_id: col.id, edge: col.pin === 'left' ? null : 'left' }).then(applyLayoutSnapshot)
+          },
+        },
+        {
+          id: 'pin-column-right',
+          title: 'Pin column right',
+          description: 'Keep the focused column on the right edge while the strip scrolls',
+          keywords: ['pin column', 'pin right', 'pinned column'],
+          icon: glyph(LayoutGridIcon),
+          shortcut: deps.shortcut('layout:pin-column-right'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const pane = session ? getActivePanes(session).find(p => p.id === state.focusedPaneId) : undefined
+            const tab = session ? getActiveTab(session) : undefined
+            const col = tab?.columns.find(c => c.id === pane?.columnId)
+            if (tab && col) void layoutApi.command(tab.id, 'pin_column', { column_id: col.id, edge: col.pin === 'right' ? null : 'right' }).then(applyLayoutSnapshot)
+          },
+        },
+        {
+          id: 'center-column',
+          title: 'Center column',
+          description: 'Center the focused column in the tiling strip',
+          keywords: ['center column', 'center focused column'],
+          icon: glyph(LayoutGridIcon),
+          shortcut: deps.shortcut('layout:center-column'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const paneId = state.focusedPaneId
+            if (!paneId) return
+            const el = document.querySelector<HTMLElement>(`[data-pane-tile-id="${paneId}"]`)
+            if (el) revealFocusedColumn(el, true, { forceCenter: true })
+          },
+        },
+        {
+          id: 'center-visible-columns',
+          title: 'Center visible columns',
+          description: 'Center the columns currently fully in view',
+          keywords: ['center visible', 'center columns'],
+          icon: glyph(LayoutGridIcon),
+          shortcut: deps.shortcut('layout:center-visible-columns'),
+          run: () => {
+            const state = useLayoutStore.getState()
+            const session = state.sessions[state.focusedWs]
+            const tabId = session?.focusedTabId ?? session?.tabs[0]?.id
+            if (!tabId) return
+            const scroller = document.querySelector<HTMLElement>(
+              `[data-tab-id="${tabId}"] [data-tiling-scroll-container]`,
+            )
+            if (scroller) centerVisibleColumns(scroller, true)
           },
         },
         {

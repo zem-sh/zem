@@ -154,28 +154,64 @@ export function DialogSeparator() {
   return <Separator className="my-1" />
 }
 
+const UNPARSEABLE_COLOR = '#010203'
+
+function toHexByte(n: number): string {
+  return n.toString(16).padStart(2, '0')
+}
+
+function expandShortHex(hex: string): string {
+  const raw = hex.slice(1)
+  if (raw.length === 3 || raw.length === 4) {
+    return `#${[...raw].map(ch => ch + ch).join('')}`
+  }
+  return hex
+}
+
+/** Convert any CSS color the browser can paint into `#rrggbb` or `#rrggbbaa`. */
 export function cssColorToHex(cssColor: string): string {
-  const ctx = document.createElement('canvas').getContext('2d')!
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = cssColor
-  const computed = ctx.fillStyle
-  if (computed.startsWith('#')) return computed
-  const m = computed.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/)
-  if (!m) return ''
-  const toHex = (n: number) => n.toString(16).padStart(2, '0')
-  return `#${toHex(+m[1])}${toHex(+m[2])}${toHex(+m[3])}`
+  const trimmed = cssColor.trim()
+  if (!trimmed) return ''
+  if (/^#([a-f\d]{3}|[a-f\d]{4}|[a-f\d]{6}|[a-f\d]{8})$/i.test(trimmed)) {
+    return expandShortHex(trimmed).toLowerCase()
+  }
+  if (typeof document === 'undefined' || !document.body) return ''
+
+  const probe = document.createElement('div')
+  probe.style.color = trimmed
+  if (!probe.style.color) return ''
+  document.body.appendChild(probe)
+  const computed = getComputedStyle(probe).color
+  probe.remove()
+  if (!computed) return ''
+
+  const canvas = document.createElement('canvas')
+  canvas.width = 1
+  canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return ''
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = UNPARSEABLE_COLOR
+  ctx.fillStyle = computed
+  if (ctx.fillStyle === UNPARSEABLE_COLOR && computed !== 'rgb(1, 2, 3)' && computed !== UNPARSEABLE_COLOR) {
+    return ''
+  }
+  ctx.fillRect(0, 0, 1, 1)
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data
+  const hex = `#${toHexByte(r ?? 0)}${toHexByte(g ?? 0)}${toHexByte(b ?? 0)}`
+  return (a ?? 255) < 255 ? `${hex}${toHexByte(a ?? 0)}` : hex
 }
 
 function getThemeColor(varName: string): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue(varName).trim()
   if (!value) return ''
-  if (value.startsWith('#')) return value
-  return cssColorToHex(value)
+  return cssColorToHex(value) || value
 }
 
 function resolveColorValue(value: string | undefined, themeVar: string): string {
-  if (value && value.trim()) return value
-  return getThemeColor(themeVar)
+  const raw = value && value.trim() ? value.trim() : getThemeColor(themeVar)
+  if (!raw) return ''
+  return cssColorToHex(raw) || raw
 }
 
 export function ColorPickerField({
@@ -187,13 +223,15 @@ export function ColorPickerField({
   onChange: (hex: string) => void
   themeVar?: string
 }) {
+  const custom = Boolean(value && value.trim())
   const displayValue = resolveColorValue(value, themeVar)
+  const label = custom ? displayValue || value : 'default'
   return (
     <ColorPicker value={displayValue} onValueChange={onChange} defaultFormat="hex">
-      <ColorPickerTrigger className="w-45 justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
-        <span className="flex items-center gap-2">
-          <ColorPickerSwatch className="size-4" />
-          {value || 'default'}
+      <ColorPickerTrigger className="w-45 min-w-0 overflow-hidden justify-start rounded-lg bg-transparent px-2.5 py-0 dark:bg-input/30 dark:hover:bg-input/50">
+        <span className="flex min-w-0 items-center gap-2">
+          <ColorPickerSwatch className="size-4 shrink-0" />
+          <span className="truncate">{label}</span>
         </span>
       </ColorPickerTrigger>
       <ColorPickerContent>

@@ -1,6 +1,12 @@
-import { memo, useEffect } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef } from 'react'
 import { type Pane, useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
+import {
+  animateTileLayoutRect,
+  clearTileLayoutAnimation,
+  readLayoutRect,
+  syncTileLayoutRect,
+} from '@/lib/layout-motion'
 import { PaneViewRenderer } from '../pane-views'
 import { paneMetaRegistry, type PaneAppTheme } from '@zem-sh/pane'
 import { Icon } from '@zem-sh/ui'
@@ -12,14 +18,13 @@ import { PaneResizeHandle } from './pane-resize-handle'
 import { FLOAT_RESIZE_HANDLES, useFloatDrag } from './floating-pane'
 import type { DropZone } from '@/store/layout-store'
 import type { FloatRect } from '@/lib/api'
-import type { PaneRect, PaneTheme } from '@/types/tiling'
+import { insetTileBox, type PaneInsets, type PaneRect, type PaneTheme, type TilingSpacing } from '@/types/tiling'
 
 export const PaneItem = memo(function PaneItem({
   pane,
   pos,
   wsId,
   isActive,
-  isFocused,
   theme,
   appTheme,
   showDropIndicators,
@@ -33,19 +38,23 @@ export const PaneItem = memo(function PaneItem({
   stacked = false,
   float = null,
   flush = false,
+  tilingEngine = true,
+  hidden = false,
+  pinned = null,
+  insets = null,
+  spacing = null,
 }: {
   pane: Pane
   pos: PaneRect
   wsId: number
   isActive: boolean
-  isFocused: boolean
   theme: PaneTheme
   appTheme: PaneAppTheme
   /** Draw the top/bottom drop strips (the tile shares the drag target's column). */
   showDropIndicators: boolean
   /** The active drop zone on this tile, if it is the drop target. */
   dropZone: DropZone | null
-  /** A pane or column resize is in flight — suppress layout transitions. */
+  /** A pane or column resize is in flight — suppress layout springs. */
   isResizing: boolean
   showHeader: boolean
   onContextMenu: (e: React.MouseEvent, pane: Pane, extra?: { targetPath?: string }) => void
@@ -64,8 +73,21 @@ export const PaneItem = memo(function PaneItem({
   float?: FloatRect | null
   /** Drop the tiling gutter so a floating-desktop window fills its rectangle. */
   flush?: boolean
+  /** The tab uses the tiling engine, so its header exposes column actions. */
+  tilingEngine?: boolean
+  /** Tabbed column: keep the pane mounted but out of sight. */
+  hidden?: boolean
+  /** Pin the tile to a viewport edge so the strip can scroll beside it. */
+  pinned?: 'left' | 'right' | null
+  /** Inner gaps around this tile. Outer gaps are applied by `spacing`. */
+  insets?: PaneInsets | null
+  /** Tab outer gaps. Docked tiles sit inside this inset; floats ignore it. */
+  spacing?: TilingSpacing | null
 }) {
   const { rootRef, dragging, onPointerDown: onFloatPointerDown } = useFloatDrag(pane.id, float, viewer)
+  // Each tile subscribes to its own focus bit: a focus change rerenders only
+  // the pane losing focus and the pane gaining it, not the whole tab tree.
+  const isFocused = useLayoutStore(s => s.focusedPaneId === pane.id)
 
   useEffect(() => {
     if (pane.cwd) {
@@ -92,6 +114,79 @@ export const PaneItem = memo(function PaneItem({
   }, [pane.id, isFocused])
 
   const layoutAnimations = useSettingsStore(s => s.layoutAnimations)
+  const layoutAnimationStiffness = useSettingsStore(s => s.layoutAnimationStiffness)
+  const layoutAnimationDampingRatio = useSettingsStore(s => s.layoutAnimationDampingRatio)
+  const usesScrollBasis = !stacked && !float && !pinned
+  const scrollBasisRef = useRef(usesScrollBasis)
+
+  // Defi-style FLIP spring: the tile's box snaps to its new layout once and the
+  // visual difference is animated on the compositor. Disabled while the tab is
+  // hidden, during pointer resizes/drags, and whenever the setting is off.
+  useLayoutEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const rect = readLayoutRect(el)
+    const previousBasis = scrollBasisRef.current
+    let coordinateShiftX = 0
+    if (previousBasis !== usesScrollBasis) {
+      const scroller = el.closest<HTMLElement>('[data-tab-id]')
+        ?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
+      const scrollX = scroller?.scrollLeft ?? 0
+      // Docked tiles subtract grid scroll in their transform; floats and pins
+      // do not. Convert the previous visual rect into the new basis.
+      coordinateShiftX = previousBasis ? -scrollX : scrollX
+    }
+    scrollBasisRef.current = usesScrollBasis
+    const enabled = layoutAnimations && isActive && !dragging && !isResizing
+    if (enabled) {
+      animateTileLayoutRect(el, rect, {
+        enabled: true,
+        stiffness: layoutAnimationStiffness,
+        dampingRatio: layoutAnimationDampingRatio,
+      }, coordinateShiftX)
+    } else {
+      syncTileLayoutRect(el, rect)
+    }
+  }, [
+    pane.id,
+    isActive,
+    dragging,
+    isResizing,
+    layoutAnimations,
+    layoutAnimationStiffness,
+    layoutAnimationDampingRatio,
+    usesScrollBasis,
+    stacked,
+    flush,
+    pinned,
+    float?.x,
+    float?.y,
+    float?.w,
+    float?.h,
+    pos.left,
+    pos.top,
+    pos.width,
+    pos.height,
+    spacing?.gaps,
+    spacing?.outerTop,
+    spacing?.outerRight,
+    spacing?.outerBottom,
+    spacing?.outerLeft,
+  ])
+
+  useEffect(() => {
+    const el = rootRef.current
+    return () => {
+      if (el) clearTileLayoutAnimation(el)
+    }
+  }, [])
+
+  const tileMotionTransform = 'translate(var(--tile-anim-x, 0px), var(--tile-anim-y, 0px)) scale(var(--tile-anim-sx, 1), var(--tile-anim-sy, 1))'
+  const floatingTransform = `translate3d(var(--tile-drag-x, 0px), var(--tile-drag-y, 0px), 0) ${tileMotionTransform}`
+  const dockedTransform = pinned
+    ? tileMotionTransform
+    : 'translate(calc(var(--tile-anim-x, 0px) - var(--grid-scroll-x, 0px)), var(--tile-anim-y, 0px)) scale(var(--tile-anim-sx, 1), var(--tile-anim-sy, 1))'
+
   const activatePane = () => {
     if (viewer) return
     onFocus(pane.id)
@@ -105,33 +200,31 @@ export const PaneItem = memo(function PaneItem({
       data-pane-tile-id={pane.id}
       data-column-id={pane.columnId}
       data-float-pane-id={float ? pane.id : undefined}
+      data-pinned={pinned ?? undefined}
+      data-tab-hidden={hidden ? '' : undefined}
       // Focusable so pane switching can move DOM focus here; without this, an
       // editable in another pane (CodeMirror, terminal, an input) keeps
       // document focus after an app-level pane switch and swallows the keys.
       tabIndex={-1}
       className={cn(
-        'rounded-lg outline-none',
-        // A float's shadow has to paint outside the tile; docked tiles still
-        // clip to their rounded frame.
-        float ? 'overflow-visible' : 'overflow-hidden',
+        'rounded-lg outline-none overflow-visible',
         stacked ? 'relative flex w-full flex-col' : 'absolute',
         // Every tile is drawn in a layer that lets clicks through its gaps.
         'pointer-events-auto',
         float && dragging && 'select-none',
+        hidden && 'invisible pointer-events-none',
       )}
       style={float ? {
-        // A floating tile is placed by its own rectangle, above the grid. It
-        // eases into place with the docked tile's own transition, so floating
-        // and docking animate alike; a drag or resize in flight must not lag
-        // behind the pointer, so it turns the transition off.
-        // A float is portaled into a layer outside the scrolling grid, so
-        // these percentages already resolve against the tab viewport.
+        // A floating tile is placed by its own rectangle, above the grid.
+        // Movement uses the same FLIP spring as docked tiles, with drag deltas
+        // layered on top so pointer tracking never waits for React.
         left: `${float.x * 100}%`,
         top: `${float.y * 100}%`,
         width: `${float.w * 100}%`,
         height: `${float.h * 100}%`,
         zIndex: 40 + float.z,
-        transition: !layoutAnimations || dragging ? 'none' : 'left 0.2s cubic-bezier(0.25, 1, 0.5, 1), top 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1), height 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+        transform: floatingTransform,
+        transformOrigin: '0 0',
       } : stacked ? {
         // `pane.height` is a relative weight (panes default to 1 each), not a
         // fraction of the column. A lone pane left with a weight below 1 would
@@ -144,7 +237,8 @@ export const PaneItem = memo(function PaneItem({
         // A floor keeps dense columns scrollable instead of crushing panes,
         // while staying low enough that the resize handles have real range.
         minHeight: 'calc(20dvh / var(--app-zoom))',
-        transition: !layoutAnimations || isResizing ? 'none' : 'flex-grow 0.2s cubic-bezier(0.25, 1, 0.5, 1)',
+        transform: tileMotionTransform,
+        transformOrigin: '0 0',
       } : {
         // A docked tile sits in the same layer as the floats, so its grid
         // position has to subtract the grid's own scroll; the layer publishes
@@ -152,26 +246,30 @@ export const PaneItem = memo(function PaneItem({
         // of inside `left` keeps the scroll on the compositor: no layout of the
         // tile or its pane contents per scroll frame. A float does not subtract
         // it, which keeps floats still while the grid scrolls underneath.
-        left: `${pos.left}%`,
-        transform: 'translateX(calc(-1 * var(--grid-scroll-x, 0px)))',
-        top: `${pos.top}%`,
-        width: `${pos.width}%`,
-        height: `${pos.height}%`,
-        // `--tile-transition` is `none` while the grid scrolls, so following
-        // the scroll does not ease every tile behind it.
-        transition: !layoutAnimations || isResizing ? 'none' : 'var(--tile-transition, left 0.2s cubic-bezier(0.25, 1, 0.5, 1), top 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1), height 0.2s cubic-bezier(0.25, 1, 0.5, 1))',
+        ...(spacing ? insetTileBox(pos, spacing) : {
+          left: `${pos.left}%`,
+          top: `${pos.top}%`,
+          width: `${pos.width}%`,
+          height: `${pos.height}%`,
+        }),
+        transform: dockedTransform,
+        transformOrigin: '0 0',
+        zIndex: pinned ? 25 : undefined,
       }}
       onPointerDown={float ? onFloatPointerDown : undefined}
     >
       <div
         className={cn(
-          'relative',
-          // The ring and shadow a float paints sit outside the pane's own
-          // rounded frame, so this wrapper must not clip them — the frame
-          // below still clips the pane's content. Docked tiles keep the clip.
-          float ? 'overflow-visible' : 'overflow-hidden',
-          stacked ? 'w-full min-h-0 flex-1 px-2 pb-1' : flush ? 'w-full h-full' : 'w-full h-full pr-2.5 pb-2.5',
+          'relative overflow-visible',
+          stacked ? 'w-full min-h-0 flex-1' : flush ? 'w-full h-full' : 'w-full h-full',
         )}
+        style={flush || !insets ? undefined : {
+          paddingTop: insets.top,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+        }}
+        data-gap-right={flush || !insets ? undefined : insets.right}
         data-flash
         data-flash-action="click"
         data-flash-label={pane.title || pane.kind}
@@ -200,11 +298,16 @@ export const PaneItem = memo(function PaneItem({
             // Floating-desktop windows stay fully opaque when unfocused; the
             // tiling grid still dims inactive panes.
             opacity: flush || isFocused ? theme.activePaneOpacity / 100 : theme.inactivePaneOpacity / 100,
-            borderWidth: theme.borderSize > 0 ? `${theme.borderSize}px` : '0px',
+            // Every pane keeps its own 1px border. Border Size only changes
+            // the focus ring, so None removes the ring and leaves the pane
+            // frame alone.
+            borderWidth: '1px',
             borderStyle: 'solid',
-            // Pane borders are their own setting; unset falls back to the
-            // theme's shared border color.
-            borderColor: (isFocused ? theme.activeBorderColor : theme.inactiveBorderColor) || 'var(--border)',
+            borderColor: 'var(--border)',
+            outline: isFocused && theme.borderSize > 0
+              ? `${theme.borderSize}px solid ${theme.activeBorderColor || 'var(--ring)'}`
+              : 'none',
+            outlineOffset: 1,
           }}
         >
           {showHeader && (
@@ -213,6 +316,7 @@ export const PaneItem = memo(function PaneItem({
               isFocused={isFocused}
               onFocus={onFocus}
               viewer={viewer}
+              tilingEngine={tilingEngine}
             />
           )}
           {/* Without a header there is no grip to reorder/dock the tile, so
@@ -329,7 +433,6 @@ export const PaneItem = memo(function PaneItem({
   a.pos.isLastInColumn === b.pos.isLastInColumn &&
   a.wsId === b.wsId &&
   a.isActive === b.isActive &&
-  a.isFocused === b.isFocused &&
   a.theme === b.theme &&
   a.appTheme === b.appTheme &&
   a.showDropIndicators === b.showDropIndicators &&
@@ -340,6 +443,18 @@ export const PaneItem = memo(function PaneItem({
   a.stacked === b.stacked &&
   a.float === b.float &&
   a.flush === b.flush &&
+  a.tilingEngine === b.tilingEngine &&
+  a.hidden === b.hidden &&
+  a.pinned === b.pinned &&
+  a.insets?.top === b.insets?.top &&
+  a.insets?.right === b.insets?.right &&
+  a.insets?.bottom === b.insets?.bottom &&
+  a.insets?.left === b.insets?.left &&
+  a.spacing?.gaps === b.spacing?.gaps &&
+  a.spacing?.outerTop === b.spacing?.outerTop &&
+  a.spacing?.outerRight === b.spacing?.outerRight &&
+  a.spacing?.outerBottom === b.spacing?.outerBottom &&
+  a.spacing?.outerLeft === b.spacing?.outerLeft &&
   a.onContextMenu === b.onContextMenu &&
   a.onPaneResizeStart === b.onPaneResizeStart &&
   a.onFocus === b.onFocus)

@@ -151,6 +151,17 @@
         ],
         "summary": "Reconcile the running addons with the addons directory: restart every\naddon from disk so rebuilt binaries and edited manifests take effect, load\ndirectories added by hand, and unload addons whose directory is gone. No\nserver restart is involved.",
         "operationId": "reload_addons",
+        "parameters": [
+          {
+            "name": "force",
+            "in": "query",
+            "description": "Restart addons even when unchanged",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -1250,7 +1261,7 @@
           "auth"
         ],
         "summary": "Redeem a pairing code for a durable token.",
-        "description": "This is a public route: the code is the credential. The middleware still\nclassifies the transport and enforces the host and origin rules, and that\nclassification is what decides whether pairing is permitted \u2014 redeeming a\ncode over a link zem cannot vouch for would send the resulting bearer token\nin the clear.",
+        "description": "This is a public route: the code is the credential. The middleware still\nclassifies the transport and enforces the host and origin rules, and that\nclassification is what decides whether pairing is permitted — redeeming a\ncode over a link zem cannot vouch for would send the resulting bearer token\nin the clear.",
         "operationId": "pair",
         "requestBody": {
           "content": {
@@ -1281,7 +1292,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "`GET /api/auth/whoami` \u2014 the identity the server assigned to this caller.",
+        "summary": "`GET /api/auth/whoami` — the identity the server assigned to this caller.",
         "description": "This is what replaces asking the user to type a UUID: the client connects and\nreads back who it is.",
         "operationId": "whoami",
         "responses": {
@@ -1671,7 +1682,7 @@
         "tags": [
           "info"
         ],
-        "summary": "`GET /api/info` \u2014 what a client can learn before it has any credential.",
+        "summary": "`GET /api/info` — what a client can learn before it has any credential.",
         "description": "Deliberately narrow: enough for the UI to say \"this is a zem server, here is\nhow to get onto it\", and nothing about the workspace contents or who is in\nit. Reachable without a credential, so it must never include user data.",
         "operationId": "server_info",
         "responses": {
@@ -1688,12 +1699,31 @@
         }
       }
     },
+    "/api/layout/engines": {
+      "get": {
+        "tags": [
+          "layout"
+        ],
+        "operationId": "list_engines",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_LayoutEngineInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/layout/pane/{pane_id}/move-to-tab/{tab_id}": {
       "post": {
         "tags": [
           "layout"
         ],
-        "summary": "Move a pane to another tab in the same session. The pane leaves the source\ntab's layout (column compacted/collapsed) and lands in the target tab's\nrightmost column. Both tabs broadcast a new `layout_changed` snapshot.",
         "operationId": "move_pane_to_tab",
         "parameters": [
           {
@@ -1737,7 +1767,6 @@
         "tags": [
           "layout"
         ],
-        "summary": "Get a tab's current layout snapshot.",
         "operationId": "get_layout",
         "parameters": [
           {
@@ -1767,67 +1796,12 @@
         }
       }
     },
-    "/api/layout/{tab_id}/column/{column_id}": {
-      "put": {
-        "tags": [
-          "layout"
-        ],
-        "summary": "Resize a column (width).",
-        "operationId": "resize_column",
-        "parameters": [
-          {
-            "name": "tab_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "column_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LayoutResizeColumnBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/layout/{tab_id}/drop": {
+    "/api/layout/{tab_id}/command": {
       "post": {
         "tags": [
           "layout"
         ],
-        "summary": "Drag-and-drop a pane onto a row edge of a column.",
-        "operationId": "drop_pane",
+        "operationId": "run_command",
         "parameters": [
           {
             "name": "tab_id",
@@ -1843,7 +1817,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LayoutDropBody"
+                "$ref": "#/components/schemas/LayoutCommandBody"
               }
             }
           },
@@ -1871,7 +1845,6 @@
         "tags": [
           "layout"
         ],
-        "summary": "Focus a pane and notify remote clients so they follow.",
         "operationId": "focus_pane",
         "parameters": [
           {
@@ -1900,7 +1873,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                  "$ref": "#/components/schemas/ApiResponse_LayoutFocusUpdate"
                 }
               }
             }
@@ -1916,7 +1889,6 @@
         "tags": [
           "layout"
         ],
-        "summary": "Create a new pane in a fresh column. With `after_pane_id` the column is\ninserted to the right of that pane's column; otherwise it is appended at\nthe right of the tab.",
         "operationId": "create_pane",
         "parameters": [
           {
@@ -1957,63 +1929,10 @@
       }
     },
     "/api/layout/{tab_id}/pane/{pane_id}": {
-      "put": {
-        "tags": [
-          "layout"
-        ],
-        "summary": "Resize a pane (height), shifting the delta onto its neighbor.",
-        "operationId": "resize_pane",
-        "parameters": [
-          {
-            "name": "tab_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "pane_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LayoutResizePaneBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      },
       "delete": {
         "tags": [
           "layout"
         ],
-        "summary": "Close a pane, collapsing its column when empty.",
         "operationId": "close_pane",
         "parameters": [
           {
@@ -2052,65 +1971,12 @@
         }
       }
     },
-    "/api/layout/{tab_id}/pane/{pane_id}/move/{direction}": {
-      "post": {
+    "/api/layout/{tab_id}/pane/{pane_id}/minimized": {
+      "put": {
         "tags": [
           "layout"
         ],
-        "summary": "Move a pane one step in a direction.",
-        "operationId": "move_pane",
-        "parameters": [
-          {
-            "name": "tab_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "pane_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "direction",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/layout/{tab_id}/pane/{pane_id}/split": {
-      "post": {
-        "tags": [
-          "layout"
-        ],
-        "summary": "Split the given pane's column: append a new pane below its panes.",
-        "operationId": "split_pane",
+        "operationId": "set_minimized",
         "parameters": [
           {
             "name": "tab_id",
@@ -2135,7 +2001,95 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LayoutSplitPaneBody"
+                "$ref": "#/components/schemas/LayoutMinimizedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/layout/{tab_id}/panes/close": {
+      "post": {
+        "tags": [
+          "layout"
+        ],
+        "operationId": "close_panes",
+        "parameters": [
+          {
+            "name": "tab_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutClosePanesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_LayoutSnapshot"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/layout/{tab_id}/panes/minimized": {
+      "put": {
+        "tags": [
+          "layout"
+        ],
+        "operationId": "set_minimized_panes",
+        "parameters": [
+          {
+            "name": "tab_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LayoutMinimizedPanesBody"
               }
             }
           },
@@ -2582,6 +2536,70 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/pane/{id}/serve-origin": {
+      "post": {
+        "tags": [
+          "panes"
+        ],
+        "summary": "Open a server-owned HTTP origin for the exact addon that owns `id`.",
+        "operationId": "serve_origin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_OriginInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "panes"
+        ],
+        "summary": "Close the server-owned origins for a pane.",
+        "operationId": "close_serve_origin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "404": {
             "description": ""
@@ -3378,6 +3396,45 @@
         }
       }
     },
+    "/api/task/cancel": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "operationId": "cancel_task",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/task/run": {
       "post": {
         "tags": [
@@ -3871,6 +3928,16 @@
               "null"
             ]
           },
+          "executor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskExecutor"
+              }
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -3902,6 +3969,62 @@
             "type": "string"
           }
         }
+      },
+      "AddonActionTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "scope"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "server"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "session_id",
+              "scope"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "session_id": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "pane_id",
+              "scope"
+            ],
+            "properties": {
+              "pane_id": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "pane"
+                ]
+              }
+            }
+          }
+        ]
       },
       "AddonErrorBody": {
         "type": "object",
@@ -3947,6 +4070,68 @@
             "type": "string"
           }
         }
+      },
+      "AddonOperationTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "scope"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "server"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "session_id",
+              "scope"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "session_id": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "pane",
+              "scope"
+            ],
+            "properties": {
+              "pane": {
+                "type": "string"
+              },
+              "pane_id": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "pane"
+                ]
+              }
+            }
+          }
+        ]
       },
       "ApiResponse_Environment": {
         "type": "object",
@@ -4019,6 +4204,37 @@
           }
         }
       },
+      "ApiResponse_LayoutFocusUpdate": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "Authoritative focus-only update. Clients merge this into their layout state\nwithout paying for a full document, presentation, or collection rebuild.",
+            "required": [
+              "tab_id",
+              "pane_id",
+              "revision"
+            ],
+            "properties": {
+              "pane_id": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "tab_id": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        }
+      },
       "ApiResponse_LayoutSnapshot": {
         "type": "object",
         "required": [
@@ -4027,20 +4243,17 @@
         "properties": {
           "data": {
             "type": "object",
-            "description": "A tab's complete layout state as seen by clients. Mutations return this so\nthe caller can apply the new state without a refetch; it is also broadcast\nto other clients via the `layout_changed` event.",
+            "description": "A tab's complete layout state as seen by clients.",
             "required": [
               "tab_id",
               "layout_type",
-              "columns",
+              "revision",
+              "document",
+              "presentation",
               "panes"
             ],
             "properties": {
-              "columns": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Column"
-                }
-              },
+              "document": {},
               "focused_pane_id": {
                 "type": [
                   "integer",
@@ -4056,6 +4269,13 @@
                 "items": {
                   "$ref": "#/components/schemas/PaneMeta"
                 }
+              },
+              "presentation": {
+                "$ref": "#/components/schemas/Presentation"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int64"
               },
               "tab_id": {
                 "type": "integer",
@@ -4288,8 +4508,6 @@
                     "kind",
                     "name",
                     "status",
-                    "position",
-                    "row_idx",
                     "extra",
                     "pinned",
                     "created_at",
@@ -4309,14 +4527,6 @@
                       },
                       "description": "Computed collection membership (addon default + rule matches)."
                     },
-                    "column_id": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ],
-                      "format": "int32",
-                      "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout)."
-                    },
                     "created_at": {
                       "type": "string"
                     },
@@ -4333,13 +4543,6 @@
                       ]
                     },
                     "extra": {},
-                    "height": {
-                      "type": [
-                        "number",
-                        "null"
-                      ],
-                      "format": "double"
-                    },
                     "icon": {
                       "type": [
                         "string",
@@ -4353,35 +4556,28 @@
                     "kind": {
                       "type": "string"
                     },
+                    "layout_state": {
+                      "description": "Host-owned layout flags for this pane (`{ \"minimized\": true }`).\nEngine placement lives on the tab's layout document."
+                    },
                     "name": {
                       "type": "string"
                     },
                     "pinned": {
                       "type": "boolean"
                     },
-                    "position": {
-                      "type": "integer",
-                      "format": "int32",
-                      "minimum": 0
-                    },
                     "resolved_icon": {
                       "type": [
                         "string",
                         "null"
                       ],
-                      "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted."
+                      "description": "The effective display icon, resolved server-side (manual `icon` →\n`temp_icon`). Computed for API responses; not persisted."
                     },
                     "resolved_name": {
                       "type": [
                         "string",
                         "null"
                       ],
-                      "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted."
-                    },
-                    "row_idx": {
-                      "type": "integer",
-                      "format": "int32",
-                      "minimum": 0
+                      "description": "The effective display name, resolved server-side (manual `name` →\n`temp_name`). Computed for API responses; not persisted."
                     },
                     "status": {
                       "$ref": "#/components/schemas/PaneStatus"
@@ -4392,13 +4588,6 @@
                     },
                     "updated_at": {
                       "type": "string"
-                    },
-                    "width": {
-                      "type": [
-                        "number",
-                        "null"
-                      ],
-                      "format": "double"
                     }
                   }
                 }
@@ -4495,7 +4684,7 @@
                         "string",
                         "null"
                       ],
-                      "description": "The effective working directory, resolved server-side (manual `cwd` \u2192\n`temp_cwd` \u2192 `base_directory`). Computed for API\nresponses; not persisted."
+                      "description": "The effective working directory, resolved server-side (manual `cwd` →\n`temp_cwd` → `base_directory`). Computed for API\nresponses; not persisted."
                     },
                     "updated_at": {
                       "type": "string"
@@ -4530,6 +4719,7 @@
                     "position",
                     "pinned",
                     "layout_type",
+                    "layout_revision",
                     "created_at",
                     "updated_at"
                   ],
@@ -4554,6 +4744,14 @@
                     "id": {
                       "type": "integer",
                       "format": "int32"
+                    },
+                    "layout_document": {
+                      "description": "Engine-owned layout document. Opaque to the host."
+                    },
+                    "layout_revision": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Bumped by every write to this tab's layout. A snapshot carrying a lower\nrevision than the client already applied is stale and must be dropped."
                     },
                     "layout_type": {
                       "type": "string",
@@ -4687,6 +4885,9 @@
                     },
                     "description": {
                       "type": "string"
+                    },
+                    "executor": {
+                      "$ref": "#/components/schemas/TaskExecutor"
                     },
                     "last_exit_code": {
                       "type": [
@@ -5049,6 +5250,32 @@
           }
         }
       },
+      "ApiResponse_OriginInfo": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "The URL and port returned to a client opening a pane origin.",
+            "required": [
+              "baseUrl",
+              "port"
+            ],
+            "properties": {
+              "baseUrl": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
       "ApiResponse_PairResponse": {
         "type": "object",
         "required": [
@@ -5099,8 +5326,6 @@
               "kind",
               "name",
               "status",
-              "position",
-              "row_idx",
               "extra",
               "pinned",
               "created_at",
@@ -5120,14 +5345,6 @@
                 },
                 "description": "Computed collection membership (addon default + rule matches)."
               },
-              "column_id": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "format": "int32",
-                "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout)."
-              },
               "created_at": {
                 "type": "string"
               },
@@ -5144,13 +5361,6 @@
                 ]
               },
               "extra": {},
-              "height": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "format": "double"
-              },
               "icon": {
                 "type": [
                   "string",
@@ -5164,35 +5374,28 @@
               "kind": {
                 "type": "string"
               },
+              "layout_state": {
+                "description": "Host-owned layout flags for this pane (`{ \"minimized\": true }`).\nEngine placement lives on the tab's layout document."
+              },
               "name": {
                 "type": "string"
               },
               "pinned": {
                 "type": "boolean"
               },
-              "position": {
-                "type": "integer",
-                "format": "int32",
-                "minimum": 0
-              },
               "resolved_icon": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted."
+                "description": "The effective display icon, resolved server-side (manual `icon` →\n`temp_icon`). Computed for API responses; not persisted."
               },
               "resolved_name": {
                 "type": [
                   "string",
                   "null"
                 ],
-                "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted."
-              },
-              "row_idx": {
-                "type": "integer",
-                "format": "int32",
-                "minimum": 0
+                "description": "The effective display name, resolved server-side (manual `name` →\n`temp_name`). Computed for API responses; not persisted."
               },
               "status": {
                 "$ref": "#/components/schemas/PaneStatus"
@@ -5203,13 +5406,6 @@
               },
               "updated_at": {
                 "type": "string"
-              },
-              "width": {
-                "type": [
-                  "number",
-                  "null"
-                ],
-                "format": "double"
               }
             }
           }
@@ -5365,7 +5561,7 @@
                   "string",
                   "null"
                 ],
-                "description": "The effective working directory, resolved server-side (manual `cwd` \u2192\n`temp_cwd` \u2192 `base_directory`). Computed for API\nresponses; not persisted."
+                "description": "The effective working directory, resolved server-side (manual `cwd` →\n`temp_cwd` → `base_directory`). Computed for API\nresponses; not persisted."
               },
               "updated_at": {
                 "type": "string"
@@ -5400,6 +5596,7 @@
               "position",
               "pinned",
               "layout_type",
+              "layout_revision",
               "created_at",
               "updated_at"
             ],
@@ -5424,6 +5621,14 @@
               "id": {
                 "type": "integer",
                 "format": "int32"
+              },
+              "layout_document": {
+                "description": "Engine-owned layout document. Opaque to the host."
+              },
+              "layout_revision": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Bumped by every write to this tab's layout. A snapshot carrying a lower\nrevision than the client already applied is stale and must be dropped."
               },
               "layout_type": {
                 "type": "string",
@@ -5485,6 +5690,9 @@
               },
               "description": {
                 "type": "string"
+              },
+              "executor": {
+                "$ref": "#/components/schemas/TaskExecutor"
               },
               "last_exit_code": {
                 "type": [
@@ -5715,6 +5923,36 @@
           }
         }
       },
+      "ApiResponse_Vec_LayoutEngineInfo": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "builtin"
+              ],
+              "properties": {
+                "builtin": {
+                  "type": "boolean"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "ApiResponse_Vec_String": {
         "type": "object",
         "required": [
@@ -5810,43 +6048,6 @@
           },
           "match_value": {
             "type": "string"
-          }
-        }
-      },
-      "Column": {
-        "type": "object",
-        "description": "A tiling column within a tab. Columns belong to the tab's layout engine\n(`tabs.layout_type`) and own the panes they contain via `panes.column_id`.\n`position` orders columns within the tab; `width` is the column's share of\nthe tab width.",
-        "required": [
-          "id",
-          "tab_id",
-          "position",
-          "width",
-          "created_at",
-          "updated_at"
-        ],
-        "properties": {
-          "created_at": {
-            "type": "string"
-          },
-          "id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "position": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "tab_id": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "width": {
-            "type": "number",
-            "format": "double"
           }
         }
       },
@@ -6080,43 +6281,35 @@
       },
       "ExecuteAddonActionBody": {
         "type": "object",
+        "required": [
+          "target"
+        ],
         "properties": {
-          "pane_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
           "params": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/AddonActionTarget"
           }
         }
       },
       "ExecuteAddonOperationBody": {
         "type": "object",
+        "required": [
+          "target"
+        ],
         "properties": {
-          "pane": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "pane_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32"
-          },
           "params": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/AddonOperationTarget"
           }
         }
       },
@@ -6157,6 +6350,33 @@
           }
         }
       },
+      "LayoutClosePanesBody": {
+        "type": "object",
+        "required": [
+          "pane_ids"
+        ],
+        "properties": {
+          "pane_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "LayoutCommandBody": {
+        "type": "object",
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "type": "string"
+          },
+          "payload": {}
+        }
+      },
       "LayoutCreatePaneBody": {
         "type": "object",
         "required": [
@@ -6177,6 +6397,9 @@
               "null"
             ]
           },
+          "hint": {
+            "description": "Opaque placement hint forwarded to the tab's engine."
+          },
           "kind": {
             "type": "string"
           },
@@ -6185,6 +6408,14 @@
               "string",
               "null"
             ]
+          },
+          "split_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "When set, the tiling engine splits this pane's column and places the\nnew pane below it. Other engines ignore the hint and place normally."
           },
           "width": {
             "type": [
@@ -6196,29 +6427,21 @@
           }
         }
       },
-      "LayoutDropBody": {
+      "LayoutEngineInfo": {
         "type": "object",
         "required": [
-          "pane_id",
-          "column_id",
-          "row",
-          "zone"
+          "id",
+          "name",
+          "builtin"
         ],
         "properties": {
-          "column_id": {
-            "type": "integer",
-            "format": "int32"
+          "builtin": {
+            "type": "boolean"
           },
-          "pane_id": {
-            "type": "integer",
-            "format": "int32"
+          "id": {
+            "type": "string"
           },
-          "row": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
-          "zone": {
+          "name": {
             "type": "string"
           }
         }
@@ -6229,52 +6452,85 @@
           "pane_id"
         ],
         "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Client-generated id echoed on the focus broadcast so the originating\nclient can distinguish its own delayed echoes from remote focus."
+          },
           "pane_id": {
             "type": "integer",
             "format": "int32"
           }
         }
       },
-      "LayoutResizeColumnBody": {
+      "LayoutFocusUpdate": {
         "type": "object",
+        "description": "Authoritative focus-only update. Clients merge this into their layout state\nwithout paying for a full document, presentation, or collection rebuild.",
         "required": [
-          "width"
+          "tab_id",
+          "pane_id",
+          "revision"
         ],
         "properties": {
-          "width": {
-            "type": "number",
-            "format": "double"
+          "pane_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tab_id": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
-      "LayoutResizePaneBody": {
+      "LayoutMinimizedBody": {
         "type": "object",
         "required": [
-          "height"
+          "minimized"
         ],
         "properties": {
-          "height": {
-            "type": "number",
-            "format": "double"
+          "minimized": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LayoutMinimizedPanesBody": {
+        "type": "object",
+        "required": [
+          "pane_ids",
+          "minimized"
+        ],
+        "properties": {
+          "minimized": {
+            "type": "boolean"
+          },
+          "pane_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
       "LayoutSnapshot": {
         "type": "object",
-        "description": "A tab's complete layout state as seen by clients. Mutations return this so\nthe caller can apply the new state without a refetch; it is also broadcast\nto other clients via the `layout_changed` event.",
+        "description": "A tab's complete layout state as seen by clients.",
         "required": [
           "tab_id",
           "layout_type",
-          "columns",
+          "revision",
+          "document",
+          "presentation",
           "panes"
         ],
         "properties": {
-          "columns": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Column"
-            }
-          },
+          "document": {},
           "focused_pane_id": {
             "type": [
               "integer",
@@ -6291,32 +6547,16 @@
               "$ref": "#/components/schemas/PaneMeta"
             }
           },
+          "presentation": {
+            "$ref": "#/components/schemas/Presentation"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
           "tab_id": {
             "type": "integer",
             "format": "int32"
-          }
-        }
-      },
-      "LayoutSplitPaneBody": {
-        "type": "object",
-        "required": [
-          "kind"
-        ],
-        "properties": {
-          "extra": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "kind": {
-            "type": "string"
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         }
       },
@@ -6405,6 +6645,24 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "OriginInfo": {
+        "type": "object",
+        "description": "The URL and port returned to a client opening a pane origin.",
+        "required": [
+          "baseUrl",
+          "port"
+        ],
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -6512,8 +6770,6 @@
           "kind",
           "name",
           "status",
-          "position",
-          "row_idx",
           "extra",
           "pinned",
           "created_at",
@@ -6533,14 +6789,6 @@
             },
             "description": "Computed collection membership (addon default + rule matches)."
           },
-          "column_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout)."
-          },
           "created_at": {
             "type": "string"
           },
@@ -6557,13 +6805,6 @@
             ]
           },
           "extra": {},
-          "height": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
           "icon": {
             "type": [
               "string",
@@ -6577,35 +6818,28 @@
           "kind": {
             "type": "string"
           },
+          "layout_state": {
+            "description": "Host-owned layout flags for this pane (`{ \"minimized\": true }`).\nEngine placement lives on the tab's layout document."
+          },
           "name": {
             "type": "string"
           },
           "pinned": {
             "type": "boolean"
           },
-          "position": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
           "resolved_icon": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted."
+            "description": "The effective display icon, resolved server-side (manual `icon` →\n`temp_icon`). Computed for API responses; not persisted."
           },
           "resolved_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted."
-          },
-          "row_idx": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
+            "description": "The effective display name, resolved server-side (manual `name` →\n`temp_name`). Computed for API responses; not persisted."
           },
           "status": {
             "$ref": "#/components/schemas/PaneStatus"
@@ -6616,13 +6850,6 @@
           },
           "updated_at": {
             "type": "string"
-          },
-          "width": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
           }
         }
       },
@@ -6635,8 +6862,6 @@
           "kind",
           "name",
           "status",
-          "position",
-          "row_idx",
           "extra",
           "pinned",
           "created_at",
@@ -6656,14 +6881,6 @@
             },
             "description": "Computed collection membership (addon default + rule matches)."
           },
-          "column_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The pane's owning column (`None` for engines that don't tile into\ncolumns, e.g. a future floating layout)."
-          },
           "created_at": {
             "type": "string"
           },
@@ -6680,13 +6897,6 @@
             ]
           },
           "extra": {},
-          "height": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
-          },
           "icon": {
             "type": [
               "string",
@@ -6700,35 +6910,28 @@
           "kind": {
             "type": "string"
           },
+          "layout_state": {
+            "description": "Host-owned layout flags for this pane (`{ \"minimized\": true }`).\nEngine placement lives on the tab's layout document."
+          },
           "name": {
             "type": "string"
           },
           "pinned": {
             "type": "boolean"
           },
-          "position": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
-          },
           "resolved_icon": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The effective display icon, resolved server-side (manual `icon` \u2192\n`temp_icon`). Computed for API responses; not persisted."
+            "description": "The effective display icon, resolved server-side (manual `icon` →\n`temp_icon`). Computed for API responses; not persisted."
           },
           "resolved_name": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The effective display name, resolved server-side (manual `name` \u2192\n`temp_name`). Computed for API responses; not persisted."
-          },
-          "row_idx": {
-            "type": "integer",
-            "format": "int32",
-            "minimum": 0
+            "description": "The effective display name, resolved server-side (manual `name` →\n`temp_name`). Computed for API responses; not persisted."
           },
           "status": {
             "$ref": "#/components/schemas/PaneStatus"
@@ -6739,13 +6942,6 @@
           },
           "updated_at": {
             "type": "string"
-          },
-          "width": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double"
           }
         }
       },
@@ -6760,6 +6956,32 @@
           "error",
           "success"
         ]
+      },
+      "Presentation": {
+        "type": "object",
+        "description": "Host-readable placement so a client that does not know the engine can\nstill list panes, park minimized ones, and pick a focus successor.",
+        "required": [
+          "order",
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Panes the host has minimized, or the engine has otherwise hidden."
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Visible panes in engine order."
+          }
+        }
       },
       "PushNotificationBody": {
         "type": "object",
@@ -7017,7 +7239,7 @@
               "string",
               "null"
             ],
-            "description": "The effective working directory, resolved server-side (manual `cwd` \u2192\n`temp_cwd` \u2192 `base_directory`). Computed for API\nresponses; not persisted."
+            "description": "The effective working directory, resolved server-side (manual `cwd` →\n`temp_cwd` → `base_directory`). Computed for API\nresponses; not persisted."
           },
           "updated_at": {
             "type": "string"
@@ -7125,6 +7347,7 @@
           "position",
           "pinned",
           "layout_type",
+          "layout_revision",
           "created_at",
           "updated_at"
         ],
@@ -7149,6 +7372,14 @@
           "id": {
             "type": "integer",
             "format": "int32"
+          },
+          "layout_document": {
+            "description": "Engine-owned layout document. Opaque to the host."
+          },
+          "layout_revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bumped by every write to this tab's layout. A snapshot carrying a lower\nrevision than the client already applied is stale and must be dropped."
           },
           "layout_type": {
             "type": "string",
@@ -7257,6 +7488,9 @@
           "description": {
             "type": "string"
           },
+          "executor": {
+            "$ref": "#/components/schemas/TaskExecutor"
+          },
           "last_exit_code": {
             "type": [
               "integer",
@@ -7290,6 +7524,58 @@
           }
         }
       },
+      "TaskExecutor": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "script"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "addon_id",
+              "operation",
+              "kind",
+              "scope",
+              "type"
+            ],
+            "properties": {
+              "addon_id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/TaskOperationKind"
+              },
+              "operation": {
+                "type": "string"
+              },
+              "params": {
+                "type": "string"
+              },
+              "scope": {
+                "$ref": "#/components/schemas/TaskOperationScope"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "addon_operation"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What executing a task actually runs. Existing tasks are shell scripts;\nadd-on tasks call a declared pane-independent add-on query or mutation\nthrough the existing task runner and scheduler."
+      },
       "TaskMeta": {
         "type": "object",
         "required": [
@@ -7317,6 +7603,9 @@
           },
           "description": {
             "type": "string"
+          },
+          "executor": {
+            "$ref": "#/components/schemas/TaskExecutor"
           },
           "last_exit_code": {
             "type": [
@@ -7347,6 +7636,20 @@
             "type": "string"
           }
         }
+      },
+      "TaskOperationKind": {
+        "type": "string",
+        "enum": [
+          "query",
+          "mutation"
+        ]
+      },
+      "TaskOperationScope": {
+        "type": "string",
+        "enum": [
+          "server",
+          "session"
+        ]
       },
       "TaskRun": {
         "type": "object",
@@ -7674,6 +7977,13 @@
               "string",
               "null"
             ]
+          },
+          "temp_icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pane's dynamic icon, the one an addon or the pane itself drives. An\nempty string clears it, so the pane falls back to its own icon again.\n`icon` stays the user's manual choice and keeps winning over this."
           }
         }
       },
@@ -7749,6 +8059,13 @@
               "null"
             ]
           },
+          "layout_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Switch this tab to another layout engine. The host re-inits the engine\nfrom the tab's current pane list."
+          },
           "name": {
             "type": [
               "string",
@@ -7796,6 +8113,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "executor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskExecutor"
+              }
             ]
           },
           "schedule": {
@@ -7900,77 +8227,5 @@
         }
       }
     }
-  },
-  "tags": [
-    {
-      "name": "addons",
-      "description": "Install, configure and drive server-side addons."
-    },
-    {
-      "name": "admin",
-      "description": "Administration \u2014 users, tokens, pairing, database and remote access."
-    },
-    {
-      "name": "auth",
-      "description": "Pairing, logout, whoami and WebSocket tokens."
-    },
-    {
-      "name": "client",
-      "description": "Client focus and activity reporting."
-    },
-    {
-      "name": "collections",
-      "description": "Pane groups and membership rules."
-    },
-    {
-      "name": "environments",
-      "description": "Per-session environment management."
-    },
-    {
-      "name": "info",
-      "description": "Pre-auth server discovery."
-    },
-    {
-      "name": "layout",
-      "description": "Tiling layout engine \u2014 panes, columns, focus and drag-and-drop."
-    },
-    {
-      "name": "notifications",
-      "description": "Server-pushed notifications, scoped by type or user."
-    },
-    {
-      "name": "panes",
-      "description": "Pane lifecycle, metadata and collections."
-    },
-    {
-      "name": "presets",
-      "description": "Shareable TOML presets for sessions, tabs and panes."
-    },
-    {
-      "name": "sessions",
-      "description": "Sessions and their working directories."
-    },
-    {
-      "name": "tabs",
-      "description": "Named tab layouts within a session."
-    },
-    {
-      "name": "tasks",
-      "description": "Named tasks, run history and live output."
-    },
-    {
-      "name": "user",
-      "description": "The caller's own record."
-    },
-    {
-      "name": "variables",
-      "description": "Server-side variables and resolution."
-    }
-  ],
-  "servers": [
-    {
-      "url": "http://127.0.0.1:50051",
-      "description": "Local Zem server (default)"
-    }
-  ]
+  }
 }

@@ -231,7 +231,7 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) max-w-160 bg-transparent transition-[width,opacity,transform] duration-200 ease-linear",
+          "relative w-(--sidebar-width) max-w-160 bg-transparent",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))] group-data-[collapsible=icon]:max-w-none"
@@ -241,7 +241,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "relative border-none h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible transition-[left,right,width,opacity,filter] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "relative border-none h-full w-(--sidebar-width) min-w-0 max-w-[40rem] overflow-visible data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)] group-data-[collapsible=icon]:min-w-0 group-data-[collapsible=icon]:max-w-none",
           className
         )}
@@ -401,6 +401,80 @@ function FloatingSidebar({
   )
 }
 
+interface SidebarDragVisual {
+  apply: (widthRem: number) => void
+  restore: () => void
+}
+
+/**
+ * Keep the workspace layout width frozen for the duration of a sidebar drag.
+ * The resizing sidebar paints above it while `--sidebar-width` changes, so
+ * tiled panes and terminals never relayout per pointer frame. Releasing the
+ * drag restores normal flow and commits the final width once.
+ */
+function beginSidebarDragVisual(
+  side: SidebarSide,
+  wrapper: HTMLElement | null,
+  startWidthRem: number,
+): SidebarDragVisual | null {
+  const sidebarRoot = wrapper?.querySelector<HTMLElement>('[data-slot="sidebar"]')
+  if (!wrapper || !sidebarRoot) return null
+  const container = wrapper.querySelector<HTMLElement>('[data-slot="sidebar-container"]')
+  const main = sidebarRoot.nextElementSibling as HTMLElement | null
+  const startWidthPx = sidebarRoot.getBoundingClientRect().width
+  const startMainWidth = main?.getBoundingClientRect().width ?? 0
+  const pxPerRem = startWidthRem > 0 ? startWidthPx / startWidthRem : 16
+  const previousMainTransform = main?.style.transform ?? ''
+  const previousMainTransformOrigin = main?.style.transformOrigin ?? ''
+  const previousMainWillChange = main?.style.willChange ?? ''
+
+  sidebarRoot.style.position = 'relative'
+  sidebarRoot.style.zIndex = '50'
+  sidebarRoot.style.width = `${startWidthPx}px`
+  sidebarRoot.style.minWidth = `${startWidthPx}px`
+  sidebarRoot.style.flexShrink = '0'
+  if (main) {
+    main.style.transformOrigin = '0 0'
+    main.style.willChange = 'transform'
+  }
+
+  return {
+    apply(widthRem) {
+      const delta = widthRem * pxPerRem - startWidthPx
+      if (container) {
+        if (side === 'right') {
+          container.style.transform = Math.abs(delta) > 0.01
+            ? `translateX(${-delta}px)`
+            : ''
+        } else {
+          container.style.removeProperty('transform')
+        }
+      }
+      if (main && startMainWidth > 0) {
+        const scaleX = Math.max(0.01, (startMainWidth - delta) / startMainWidth)
+        const translateX = side === 'left' ? delta : 0
+        main.style.transform = `translateX(${translateX}px) scaleX(${scaleX})`
+      }
+    },
+    restore() {
+      sidebarRoot.style.removeProperty('position')
+      sidebarRoot.style.removeProperty('z-index')
+      sidebarRoot.style.removeProperty('width')
+      sidebarRoot.style.removeProperty('min-width')
+      sidebarRoot.style.removeProperty('flex-shrink')
+      container?.style.removeProperty('transform')
+      if (main) {
+        if (previousMainTransform) main.style.transform = previousMainTransform
+        else main.style.removeProperty('transform')
+        if (previousMainTransformOrigin) main.style.transformOrigin = previousMainTransformOrigin
+        else main.style.removeProperty('transform-origin')
+        if (previousMainWillChange) main.style.willChange = previousMainWillChange
+        else main.style.removeProperty('will-change')
+      }
+    },
+  }
+}
+
 function SidebarResizeHandle({ side }: { side?: SidebarSide } = {}) {
   const { setSidebarWidth, sidebarWidth, sidebarSide, isMobile } = useSidebar()
   const effectiveSide = side ?? sidebarSide
@@ -416,6 +490,21 @@ function SidebarResizeHandle({ side }: { side?: SidebarSide } = {}) {
   React.useEffect(() => {
     const el = ref.current
     if (!el) return
+    let wrapper: HTMLElement | null = null
+    let gap: HTMLElement | null = null
+    let container: HTMLElement | null = null
+    let dragVisual: SidebarDragVisual | null = null
+    let frame = 0
+    let pendingWidth: string | null = null
+    let pendingNewWidth = 0
+
+    const flush = () => {
+      frame = 0
+      if (!pendingWidth) return
+      wrapper?.style.setProperty('--sidebar-width', pendingWidth)
+      dragVisual?.apply(pendingNewWidth)
+      pendingWidth = null
+    }
 
     const onDown = (e: MouseEvent) => {
       e.preventDefault()
@@ -425,9 +514,14 @@ function SidebarResizeHandle({ side }: { side?: SidebarSide } = {}) {
       startWidthRef.current = parseFloat(widthRef.current)
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
-      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      // The pointer is authoritative during a drag: no width easing may sit
+      // between the handle and the edge it is moving.
       gap?.style.setProperty('transition', 'none')
+      container?.style.setProperty('transition', 'none')
+      dragVisual = beginSidebarDragVisual(effectiveSide, wrapper, startWidthRef.current)
     }
 
     const onMove = (e: MouseEvent) => {
@@ -438,21 +532,30 @@ function SidebarResizeHandle({ side }: { side?: SidebarSide } = {}) {
         : (e.clientX - startX.current) / 16
       const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + delta))
       widthRef.current = `${newWidth}rem`
-      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-      wrapper?.style.setProperty('--sidebar-width', widthRef.current)
+      pendingWidth = widthRef.current
+      pendingNewWidth = newWidth
+      if (!frame) frame = requestAnimationFrame(flush)
     }
 
     const onUp = () => {
       if (!dragging.current) return
+      if (frame) {
+        cancelAnimationFrame(frame)
+        flush()
+      }
       dragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
+      dragVisual?.restore()
+      dragVisual = null
       if (wasDrag.current) {
         setSidebarWidth(widthRef.current)
       }
-      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
       gap?.style.removeProperty('transition')
+      container?.style.removeProperty('transition')
+      wrapper = null
+      gap = null
+      container = null
     }
 
     el.addEventListener('mousedown', onDown)
@@ -460,9 +563,15 @@ function SidebarResizeHandle({ side }: { side?: SidebarSide } = {}) {
     document.addEventListener('mouseup', onUp)
 
     return () => {
+      if (frame) cancelAnimationFrame(frame)
+      dragVisual?.restore()
       el.removeEventListener('mousedown', onDown)
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      gap?.style.removeProperty('transition')
+      container?.style.removeProperty('transition')
     }
   }, [setSidebarWidth, effectiveSide])
 
@@ -524,6 +633,29 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
   React.useEffect(() => {
     const el = railRef.current
     if (!el) return
+    let wrapper: HTMLElement | null = null
+    let sidebarInner: HTMLElement | null = null
+    let gap: HTMLElement | null = null
+    let container: HTMLElement | null = null
+    let dragVisual: SidebarDragVisual | null = null
+    let frame = 0
+    let pendingWidth: string | null = null
+    let pendingNewWidth = 0
+
+    const flush = () => {
+      frame = 0
+      if (!pendingWidth) return
+      wrapper?.style.setProperty('--sidebar-width', pendingWidth)
+      dragVisual?.apply(pendingNewWidth)
+      pendingWidth = null
+      if (sidebarInner) {
+        const progress = pendingNewWidth < SIDEBAR_BLUR_START
+          ? Math.max(0, (SIDEBAR_BLUR_START - pendingNewWidth) / (SIDEBAR_BLUR_START - SIDEBAR_COLLAPSE_THRESHOLD))
+          : 0
+        const blurAmount = progress * 4
+        sidebarInner.style.filter = blurAmount > 0 ? `blur(${blurAmount}px)` : ''
+      }
+    }
 
     const onDown = (e: MouseEvent) => {
       startX.current = e.clientX
@@ -533,11 +665,13 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       wasDrag.current = false
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
-      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
-      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
+      gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
+      container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
+      sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
       gap?.style.setProperty('transition', 'none')
       container?.style.setProperty('transition', 'none')
+      dragVisual = beginSidebarDragVisual(sidebarSide, wrapper, startWidthRef.current)
     }
 
     const onMove = (e: MouseEvent) => {
@@ -548,25 +682,23 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         : (e.clientX - startX.current) / 16
       const newWidth = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, startWidthRef.current + deltaRem))
       widthRef.current = `${newWidth}rem`
-      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-      wrapper?.style.setProperty('--sidebar-width', widthRef.current)
-
-      // Progressive blur and opacity effect as width approaches collapse threshold
-      const sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
-      if (sidebarInner) {
-        const progress = newWidth < SIDEBAR_BLUR_START
-          ? Math.max(0, (SIDEBAR_BLUR_START - newWidth) / (SIDEBAR_BLUR_START - SIDEBAR_COLLAPSE_THRESHOLD))
-          : 0
-        const blurAmount = progress * 4
-        sidebarInner.style.filter = blurAmount > 0 ? `blur(${blurAmount}px)` : ''
-      }
+      pendingWidth = widthRef.current
+      pendingNewWidth = newWidth
+      // Coalesce high-rate pointer events to one layout write per frame.
+      if (!frame) frame = requestAnimationFrame(flush)
     }
 
     const onUp = () => {
       if (!dragging.current) return
+      if (frame) {
+        cancelAnimationFrame(frame)
+        flush()
+      }
       dragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
+      dragVisual?.restore()
+      dragVisual = null
 
       const currentWidth = parseFloat(widthRef.current)
 
@@ -575,7 +707,6 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
           // Save the pre-drag width so floating sidebar opens with it
           setSidebarWidth(preDragWidthRef.current)
           // Also set the CSS variable so FloatingSidebar reads it
-          const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
           wrapper?.style.setProperty('--sidebar-width', preDragWidthRef.current)
           setSidebarMode('floating')
         } else {
@@ -584,28 +715,37 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
         }
       }
 
-      // Reset blur and opacity
-      const wrapper = document.querySelector('[data-slot="sidebar-wrapper"]') as HTMLElement | null
-      const sidebarInner = wrapper?.querySelector('[data-slot="sidebar-inner"]') as HTMLElement | null
       if (sidebarInner) {
         sidebarInner.style.filter = ''
         sidebarInner.style.opacity = ''
         sidebarInner.style.transition = ''
       }
-
-      const gap = wrapper?.querySelector('[data-slot="sidebar-gap"]') as HTMLElement | null
-      const container = wrapper?.querySelector('[data-slot="sidebar-container"]') as HTMLElement | null
       gap?.style.removeProperty('transition')
       container?.style.removeProperty('transition')
+      wrapper = null
+      sidebarInner = null
+      gap = null
+      container = null
     }
 
     el.addEventListener('mousedown', onDown)
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
     return () => {
+      if (frame) cancelAnimationFrame(frame)
+      dragVisual?.restore()
       el.removeEventListener('mousedown', onDown)
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = ''
+      document.body.style.userSelect = ''
+      if (sidebarInner) {
+        sidebarInner.style.filter = ''
+        sidebarInner.style.opacity = ''
+        sidebarInner.style.transition = ''
+      }
+      gap?.style.removeProperty('transition')
+      container?.style.removeProperty('transition')
     }
   }, [setSidebarWidth, setSidebarMode, sidebarSide])
 

@@ -471,6 +471,9 @@ pub struct LayoutMinimizedBody {
 #[derive(Deserialize, ToSchema)]
 pub struct LayoutFocusBody {
     pub pane_id: i32,
+    /// Client-generated id echoed on the focus broadcast so the originating
+    /// client can distinguish its own delayed echoes from remote focus.
+    pub client_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -1,7 +1,8 @@
 import { KeybindingRegistry, KeybindingEngine, parseSpec, type Binding, type KeyChord, type KeySeq } from '@zem-sh/keybinding'
 import { paneRegistry } from '@zem-sh/pane'
 import type { PaneBinding } from '@zem-sh/pane'
-import { useLayoutStore, applyLayoutSnapshot, getActivePanes, getActiveColumns, paneAtSameRow } from '@/store/layout-store'
+import { useLayoutStore, applyLayoutSnapshot, getActivePanes, getActiveColumns } from '@/store/layout-store'
+import { columnMaxWidth, paneToFocusInColumn, visualColumnOrder } from '@/types/tiling'
 import { getActiveTab, getActiveLayoutType } from '@/store/layout-helpers'
 import { deletePane, deletePanes, deleteSession, createSession, createTab, deleteTab, movePaneToTab, runLayoutOp } from '@/lib/queries'
 import { layoutApi } from '@/lib/api'
@@ -13,6 +14,7 @@ import { useLeaderStore } from '@/store/leader-store'
 import { useZenModeStore } from '@/store/zen-mode-store'
 import { toggleFlash } from '@/lib/flash'
 import { ZOOM_STEP, setZoom, zoomBy } from '@/lib/zoom'
+import { revealFocusedColumn, rememberCenteredColumn, centerVisibleColumns } from '@/lib/tiling-scroll'
 
 // ─── Engine singleton ──────────────────────────────────────────────────────────
 
@@ -86,43 +88,31 @@ function scrollFocusedColumnIntoView() {
   const s = useLayoutStore.getState()
   const w = s.sessions[s.focusedWs]
   if (!w || s.focusedPaneId == null) return
-  // `data-pane-tile-id`, not `data-pane-id`: sidebar rows carry the latter too
-  // and the sidebar precedes the tiling layout in document order, so the plain
-  // attribute always matched a sidebar row and bailed before scrolling.
   const el = document.querySelector<HTMLElement>(`[data-pane-tile-id="${s.focusedPaneId}"]`)
-  // A float is not part of the grid, so it never scrolls it.
   if (!el || el.dataset.floatPaneId) return
-  // Tiles are drawn in a layer above the scroller, so the scroller comes from
-  // the tile's tab rather than from the tile's own ancestors.
-  const scroller = el.closest<HTMLElement>('[data-tab-id]')?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
-  if (!scroller) return
-
-  // Local scroll metrics, not getBoundingClientRect(): the app is CSS zoomed on
-  // <html>, where rects are in visual px but scrollLeft/offset* are not. A docked
-  // tile's offset is already in the tab's own space — its `left` subtracts the
-  // grid's scroll — so the scroll position cancels out of the overflow.
-  const overflowOf = () => el.offsetLeft + el.offsetWidth - scroller.clientWidth
-
-  if (!useSettingsStore.getState().layoutAnimations) {
-    // Animations off: snap to the column's final right edge after the layout
-    // has committed (transition is disabled, so one frame is enough).
-    requestAnimationFrame(() => {
-      const overflowPx = overflowOf()
-      if (overflowPx > 0) scroller.scrollLeft += overflowPx
-    })
+  const animate = useSettingsStore.getState().layoutAnimations
+  const run = () => revealFocusedColumn(el, animate)
+  if (!animate) {
+    requestAnimationFrame(run)
     return
   }
-
-  // Animations on: track the CSS width transition and scroll the current
-  // overflow every frame, keeping the column's right edge glued to the
-  // container's right edge with no parallax jump.
   const t0 = performance.now()
   const step = () => {
-    const overflowPx = overflowOf()
-    if (overflowPx > 1) scroller.scrollLeft += overflowPx
+    run()
     if (performance.now() - t0 < 300) requestAnimationFrame(step)
   }
   requestAnimationFrame(step)
+}
+
+function focusedColumn() {
+  const s = useLayoutStore.getState()
+  const w = s.sessions[s.focusedWs]
+  if (!w || !s.focusedPaneId) return null
+  const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
+  const tab = getActiveTab(w)
+  if (!pane || !tab) return null
+  const col = tab.columns.find(c => c.id === pane.columnId)
+  return col ? { session: w, tab, pane, col } : null
 }
 
 /**
@@ -137,7 +127,7 @@ function balanceVisibleColumns() {
   const w = s.sessions[s.focusedWs]
   const tab = w ? getActiveTab(w) : undefined
   if (!tab || (tab.layoutType ?? 'tiling') !== 'tiling') return
-  const columns = tab.columns
+  const columns = tab.columns.filter(col => !col.pin)
   if (columns.length === 0) return
   const scroller = document.querySelector<HTMLElement>(
     `[data-tab-id="${tab.id}"] [data-tiling-scroll-container]`,
@@ -146,15 +136,17 @@ function balanceVisibleColumns() {
   let firstVisibleStart = 0
   if (scroller && scroller.clientWidth > 0) {
     const width = scroller.clientWidth
-    const viewStart = scroller.scrollLeft
-    const viewEnd = viewStart + width
-    let x = 0
+    const pinLeft = Number(scroller.dataset.pinInsetLeft || 0) * width
+    const pinRight = Number(scroller.dataset.pinInsetRight || 0) * width
+    const viewStart = scroller.scrollLeft + pinLeft
+    const viewEnd = scroller.scrollLeft + width - pinRight
+    let x = pinLeft / width
     const visible = []
     for (const col of columns) {
       const colStart = x * width
       const colEnd = (x + col.width) * width
       if (colEnd > viewStart + 0.5 && colStart < viewEnd - 0.5) {
-        if (visible.length === 0) firstVisibleStart = x
+        if (visible.length === 0) firstVisibleStart = Math.max(0, x - pinLeft / width)
         visible.push(col)
       }
       x += col.width
@@ -313,9 +305,6 @@ function createGlobalBindings(leader: KeyChord[]): Binding[] {
 
 
 
-// Shared by the layout `f` (full width) and its ZEMX twin.
-const savedWidths: Record<string, number> = {}
-
 function createLayoutBindings(leader: KeyChord[]): Binding[] {
 
   // Every layout binding is leader-prefixed: the leader chord is prepended to a
@@ -451,14 +440,15 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
-        const ci = getActiveColumns(w).findIndex(c => c.id === pane.columnId)
+        const columns = visualColumnOrder(getActiveColumns(w))
+        const ci = columns.findIndex(c => c.id === pane.columnId)
         if (ci > 0) {
-          const prevCol = getActiveColumns(w)[ci - 1]!
+          const prevCol = columns[ci - 1]!
           // Return to the row last focused in this column (clamped to its
           // height); fall back to the focused pane's row on first visit.
           const remembered = s.columnRows[prevCol.id]
           const row = remembered !== undefined ? remembered : pane.rowIndex
-          const target = paneAtSameRow(getActivePanes(w), prevCol.id, row)
+          const target = paneToFocusInColumn(getActivePanes(w), prevCol, row, s.focusedPaneId)
           if (target) s.focusPaneById(target.id)
         }
       },
@@ -475,14 +465,15 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         if (!w || !s.focusedPaneId) return
         const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
         if (!pane) return
-        const ci = getActiveColumns(w).findIndex(c => c.id === pane.columnId)
-        if (ci < getActiveColumns(w).length - 1) {
-          const nextCol = getActiveColumns(w)[ci + 1]!
+        const columns = visualColumnOrder(getActiveColumns(w))
+        const ci = columns.findIndex(c => c.id === pane.columnId)
+        if (ci < columns.length - 1) {
+          const nextCol = columns[ci + 1]!
           // Return to the row last focused in this column (clamped to its
           // height); fall back to the focused pane's row on first visit.
           const remembered = s.columnRows[nextCol.id]
           const row = remembered !== undefined ? remembered : pane.rowIndex
-          const target = paneAtSameRow(getActivePanes(w), nextCol.id, row)
+          const target = paneToFocusInColumn(getActivePanes(w), nextCol, row, s.focusedPaneId)
           if (target) s.focusPaneById(target.id)
         }
       },
@@ -642,22 +633,11 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
       description: 'Toggle full width',
       group: 'Layout',
       action: () => {
-        const s = useLayoutStore.getState()
-        const w = s.sessions[s.focusedWs]
-        if (!w || !s.focusedPaneId) return
-        const pane = getActivePanes(w).find(p => p.id === s.focusedPaneId)
-        if (!pane) return
-        const col = getActiveColumns(w).find(c => c.id === pane.columnId)
-        if (!col) return
-        const saved = savedWidths[col.id]
-        if (saved !== undefined) {
-          s.setColumnWidth(s.focusedWs, col.id, saved)
-          delete savedWidths[col.id]
-        } else {
-          savedWidths[col.id] = col.width
-          s.setColumnWidth(s.focusedWs, col.id, 1)
-        }
-        scrollFocusedColumnIntoView()
+        const focused = focusedColumn()
+        if (!focused) return
+        void layoutApi.command(focused.tab.id, 'maximize_column', { column_id: focused.col.id })
+          .then(applyLayoutSnapshot)
+          .then(() => scrollFocusedColumnIntoView())
       },
     },
     {
@@ -753,9 +733,154 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
         // list from narrow to wide regardless of the order it was entered in.
         const presets = [...useSettingsStore.getState().widthPresets].sort((a, b) => a - b)
         if (presets.length === 0) return
-        const next = presets.find(p => p > col.width + 0.01) ?? presets[0]
-        s.setColumnWidth(s.focusedWs, col.id, next)
+        const maxWidth = columnMaxWidth(getActiveColumns(w), col)
+        const allowed = presets.filter(p => p <= maxWidth + 0.001)
+        const next = (allowed.find(p => p > col.width + 0.01) ?? allowed[0] ?? presets[0]!)
+        s.setColumnWidth(s.focusedWs, col.id, Math.min(maxWidth, next))
         scrollFocusedColumnIntoView()
+      },
+    },
+    {
+      id: 'layout:cycle-width-presets-prev',
+      scope: 'app',
+      keys: L('r', true),
+      description: 'Cycle width presets backward',
+      group: 'Layout',
+      action: () => {
+        const focused = focusedColumn()
+        if (!focused) return
+        const presets = [...useSettingsStore.getState().widthPresets].sort((a, b) => a - b)
+        if (presets.length === 0) return
+        const maxWidth = columnMaxWidth(getActiveColumns(focused.session), focused.col)
+        const allowed = presets.filter(p => p <= maxWidth + 0.001)
+        const prev = [...allowed].reverse().find(p => p < focused.col.width - 0.01) ?? allowed[allowed.length - 1] ?? presets[presets.length - 1]!
+        useLayoutStore.getState().setColumnWidth(useLayoutStore.getState().focusedWs, focused.col.id, Math.min(maxWidth, prev))
+        scrollFocusedColumnIntoView()
+      },
+    },
+    {
+      id: 'layout:cycle-height-presets',
+      scope: 'app',
+      keys: L('v'),
+      description: 'Cycle pane height presets',
+      group: 'Layout',
+      action: () => {
+        const focused = focusedColumn()
+        if (!focused || focused.col.display === 'tabbed') return
+        const colPanes = getActivePanes(focused.session).filter(p => p.columnId === focused.col.id)
+        if (colPanes.length < 2) return
+        const total = colPanes.reduce((sum, p) => sum + p.height, 0) || 1
+        const share = focused.pane.height / total
+        const presets = [...useSettingsStore.getState().heightPresets].sort((a, b) => a - b)
+        if (presets.length === 0) return
+        const next = presets.find(p => p > share + 0.01) ?? presets[0]!
+        const target = Math.min(0.95, Math.max(0.05, next)) * total
+        void layoutApi.resizePane(focused.tab.id, focused.pane.id, target).then(applyLayoutSnapshot)
+      },
+    },
+    {
+      id: 'layout:toggle-column-tabs',
+      scope: 'app',
+      keys: L('u'),
+      description: 'Toggle tabbed column',
+      group: 'Layout',
+      action: () => {
+        const focused = focusedColumn()
+        if (!focused) return
+        void layoutApi.command(focused.tab.id, 'toggle_column_display', { column_id: focused.col.id })
+          .then(applyLayoutSnapshot)
+      },
+    },
+    {
+      id: 'layout:pin-column-left',
+      scope: 'app',
+      keys: L('i'),
+      description: 'Pin column to the left edge',
+      group: 'Layout',
+      action: () => {
+        const focused = focusedColumn()
+        if (!focused) return
+        const edge = focused.col.pin === 'left' ? null : 'left'
+        void layoutApi.command(focused.tab.id, 'pin_column', { column_id: focused.col.id, edge })
+          .then(applyLayoutSnapshot)
+      },
+    },
+    {
+      id: 'layout:pin-column-right',
+      scope: 'app',
+      keys: L('i', true),
+      description: 'Pin column to the right edge',
+      group: 'Layout',
+      action: () => {
+        const focused = focusedColumn()
+        if (!focused) return
+        const edge = focused.col.pin === 'right' ? null : 'right'
+        void layoutApi.command(focused.tab.id, 'pin_column', { column_id: focused.col.id, edge })
+          .then(applyLayoutSnapshot)
+      },
+    },
+    {
+      id: 'layout:center-column',
+      scope: 'app',
+      keys: L('g'),
+      description: 'Center the focused column',
+      group: 'Layout',
+      action: () => {
+        const focused = focusedColumn()
+        if (!focused) return
+        rememberCenteredColumn(focused.col.id)
+        const el = document.querySelector<HTMLElement>(`[data-pane-tile-id="${focused.pane.id}"]`)
+        if (el) revealFocusedColumn(el, useSettingsStore.getState().layoutAnimations, { forceCenter: true })
+      },
+    },
+    {
+      id: 'layout:focus-first-col',
+      scope: 'app',
+      keys: L('h', false, true),
+      description: 'Focus first column',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        if (!w) return
+        const first = visualColumnOrder(getActiveColumns(w))[0]
+        if (!first) return
+        const pane = paneToFocusInColumn(getActivePanes(w), first, 0, s.focusedPaneId)
+        if (pane) s.focusPaneById(pane.id)
+      },
+    },
+    {
+      id: 'layout:focus-last-col',
+      scope: 'app',
+      keys: L('l', false, true),
+      description: 'Focus last column',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        if (!w) return
+        const cols = visualColumnOrder(getActiveColumns(w))
+        const last = cols[cols.length - 1]
+        if (!last) return
+        const pane = paneToFocusInColumn(getActivePanes(w), last, 0, s.focusedPaneId)
+        if (pane) s.focusPaneById(pane.id)
+      },
+    },
+    {
+      id: 'layout:center-visible-columns',
+      scope: 'app',
+      keys: L('g', true),
+      description: 'Center the columns currently in view',
+      group: 'Layout',
+      action: () => {
+        const s = useLayoutStore.getState()
+        const w = s.sessions[s.focusedWs]
+        const tab = w ? getActiveTab(w) : undefined
+        if (!tab) return
+        const scroller = document.querySelector<HTMLElement>(
+          `[data-tab-id="${tab.id}"] [data-tiling-scroll-container]`,
+        )
+        if (scroller) centerVisibleColumns(scroller, useSettingsStore.getState().layoutAnimations)
       },
     },
   ]
@@ -776,6 +901,10 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     'layout:focus-next-col',
     'layout:focus-prev-pane',
     'layout:focus-next-pane',
+    'layout:focus-first-col',
+    'layout:focus-last-col',
+    'layout:center-column',
+    'layout:center-visible-columns',
   ])
 
   const tilingBindings = new Set([
@@ -794,6 +923,12 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     'layout:toggle-full-width',
     'layout:float-pane',
     'layout:cycle-width-presets',
+    'layout:cycle-width-presets-prev',
+    'layout:cycle-height-presets',
+    'layout:toggle-column-tabs',
+    'layout:pin-column-left',
+    'layout:pin-column-right',
+    'layout:center-column',
     'layout:equalize',
     'layout:balance-visible-columns',
   ])

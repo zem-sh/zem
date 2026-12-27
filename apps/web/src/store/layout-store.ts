@@ -35,10 +35,221 @@ import {
   findTabForPane,
 } from './layout-helpers'
 import { layoutApi, sessionApi, tabApi } from '@/lib/api'
-import type { LayoutSnapshot } from '@/lib/api'
-import { viewFromSnapshot } from '@/lib/layout-document'
+import type { LayoutFocusUpdate, LayoutSnapshot } from '@/lib/api'
+import { sameColumn, viewFromSnapshot } from '@/lib/layout-document'
 import { isMinimized } from '@/types/tiling'
 import { useTilingPreviewStore } from './tiling-preview-store'
+
+// ─── Focus synchronization ───────────────────────────────────────────────────
+//
+// A local focus change is authoritative immediately. Server persistence is a
+// latest-wins loop: at most one focus request is in flight per tab and newer
+// local navigation replaces the pending target instead of queuing every key.
+// Focus broadcasts carry revisions and this client's id so delayed echoes of
+// superseded intent cannot move focus backwards.
+
+const FOCUS_CLIENT_ID = globalThis.crypto?.randomUUID?.()
+  ?? `web-${Date.now()}-${Math.random().toString(36).slice(2)}`
+
+interface FocusSyncEntry {
+  desiredPaneId: number | null
+  running: boolean
+  ackRevision: number
+}
+
+const focusSync = new Map<number, FocusSyncEntry>()
+
+function focusSyncEntry(tabId: number): FocusSyncEntry {
+  let entry = focusSync.get(tabId)
+  if (!entry) {
+    entry = { desiredPaneId: null, running: false, ackRevision: -1 }
+    focusSync.set(tabId, entry)
+  }
+  return entry
+}
+
+function locateTab(tabId: number): { wsIdx: number; tab: Tab } | null {
+  const s = useLayoutStore.getState()
+  for (let wsIdx = 0; wsIdx < s.sessions.length; wsIdx++) {
+    const tab = s.sessions[wsIdx]?.tabs.find(t => t.id === tabId)
+    if (tab) return { wsIdx, tab }
+  }
+  return null
+}
+
+function tabRevision(tabId: number): number | null {
+  return locateTab(tabId)?.tab.revision ?? null
+}
+
+/** Active-tab focus lives in `focusedPaneId`; inactive tabs keep their last
+ * focused pane on the tab object so tab/session switches restore it. */
+function effectiveTabFocus(tabId: number): number | null {
+  const s = useLayoutStore.getState()
+  const active = s.sessions[s.focusedWs]
+  const activeTab = active ? getActiveTab(active) : undefined
+  if (activeTab?.id === tabId) return s.focusedPaneId
+  return locateTab(tabId)?.tab.focusedPaneId ?? null
+}
+
+/** Persist the current pane on the active tab before switching sessions. */
+function rememberFocusInSessions(
+  sessions: Session[],
+  wsIdx: number,
+  paneId: number | null,
+): Session[] {
+  if (paneId == null) return sessions
+  const session = sessions[wsIdx]
+  const tab = session ? getActiveTab(session) : undefined
+  if (!session || !tab || tab.focusedPaneId === paneId) return sessions
+  return sessions.map((w, i) =>
+    i === wsIdx
+      ? { ...w, tabs: w.tabs.map(t => (t.id === tab.id ? { ...t, focusedPaneId: paneId } : t)) }
+      : w,
+  )
+}
+
+function bumpTabRevision(tabId: number, revision: number) {
+  useLayoutStore.setState(s => {
+    let wsIdx = -1
+    let prevTab: Tab | undefined
+    for (let i = 0; i < s.sessions.length && !prevTab; i++) {
+      const tab = s.sessions[i]?.tabs.find(t => t.id === tabId)
+      if (tab) {
+        wsIdx = i
+        prevTab = tab
+      }
+    }
+    if (!prevTab || (prevTab.revision ?? -1) >= revision) return s
+    const active = s.sessions[s.focusedWs]
+    const activeTab = active ? getActiveTab(active) : undefined
+    const focus = activeTab?.id === tabId ? s.focusedPaneId : prevTab.focusedPaneId
+    const nextTab = { ...prevTab, revision, focusedPaneId: focus }
+    return {
+      sessions: s.sessions.map((session, i) =>
+        i === wsIdx
+          ? { ...session, tabs: session.tabs.map(t => (t.id === tabId ? nextTab : t)) }
+          : session,
+      ),
+    }
+  })
+}
+
+/** The local tab should stay on its latest intent until the server revision
+ * advances past the local acknowledgement. */
+function focusForSnapshot(tabId: number, serverPaneId: number | null, revision: number): number | null {
+  const entry = focusSync.get(tabId)
+  if (!entry || entry.desiredPaneId == null) return serverPaneId
+  if (entry.running || revision <= entry.ackRevision) return entry.desiredPaneId
+  entry.desiredPaneId = serverPaneId
+  entry.ackRevision = revision
+  return serverPaneId
+}
+
+function needsTabbedActivation(tabId: number, paneId: number): boolean {
+  const tab = locateTab(tabId)?.tab
+  const pane = tab?.panes.find(p => p.id === paneId)
+  const column = pane ? tab?.columns.find(c => c.id === pane.columnId) : undefined
+  return column?.display === 'tabbed' && column.activePaneId !== paneId
+}
+
+function applyFocusAck(tabId: number, paneId: number, revision: number, entry: FocusSyncEntry) {
+  const state = useLayoutStore.getState()
+  const active = state.sessions[state.focusedWs]
+  const activeTab = active ? getActiveTab(active) : undefined
+  if (activeTab?.id === tabId && entry.desiredPaneId === paneId && state.focusedPaneId !== paneId) {
+    state.focusPaneById(paneId, false)
+  }
+  bumpTabRevision(tabId, revision)
+}
+
+async function runFocusLoop(tabId: number, entry: FocusSyncEntry) {
+  let failed = false
+  try {
+    while (entry.desiredPaneId != null) {
+      const paneId = entry.desiredPaneId
+      let ack: LayoutFocusUpdate
+      try {
+        ack = await layoutApi.focus(tabId, paneId, FOCUS_CLIENT_ID)
+      } catch (err) {
+        console.error('[layout] focus sync failed:', err)
+        failed = true
+        break
+      }
+      entry.ackRevision = Math.max(entry.ackRevision, ack.revision)
+      if (entry.desiredPaneId !== paneId) continue
+      const revision = tabRevision(tabId)
+      if (revision == null || revision <= ack.revision) {
+        applyFocusAck(tabId, paneId, ack.revision, entry)
+      } else {
+        // A remote focus was accepted while this request was in flight and
+        // the server ordered it after our write. Let that newer state win.
+        entry.desiredPaneId = effectiveTabFocus(tabId)
+        entry.ackRevision = revision
+        break
+      }
+      if (entry.desiredPaneId !== paneId) continue
+
+      if (needsTabbedActivation(tabId, paneId)) {
+        try {
+          const snapshot = await layoutApi.command(tabId, 'set_active_pane', { pane_id: paneId })
+          entry.ackRevision = Math.max(entry.ackRevision, snapshot.revision)
+          applyLayoutSnapshot(snapshot)
+        } catch (err) {
+          console.error('[layout] activating focused pane failed:', err)
+          // The local focus stays optimistic; structural state can catch up.
+        }
+      }
+      if (entry.desiredPaneId !== paneId) continue
+      const latestRevision = tabRevision(tabId)
+      if (latestRevision != null && latestRevision > entry.ackRevision) {
+        entry.desiredPaneId = effectiveTabFocus(tabId)
+        entry.ackRevision = latestRevision
+      }
+      break
+    }
+  } finally {
+    entry.running = false
+    if (failed) {
+      entry.desiredPaneId = null
+      refreshTabLayout(tabId)
+    }
+  }
+}
+
+function queueServerFocus(tabId: number, paneId: number) {
+  const entry = focusSyncEntry(tabId)
+  entry.desiredPaneId = paneId
+  if (entry.running) return
+  entry.running = true
+  void runFocusLoop(tabId, entry)
+}
+
+/** Apply an authoritative focus broadcast. Returns true when the local store
+ * accepted it. Own-client echoes are ignored unless they confirm the latest
+ * local intent, and revisions at or below the tab's revision are stale. */
+export function applyServerFocus(
+  tabId: number,
+  paneId: number,
+  revision: number,
+  clientId?: string | null,
+): boolean {
+  if (typeof tabId !== 'number' || typeof paneId !== 'number' || typeof revision !== 'number') return false
+  const located = locateTab(tabId)
+  if (!located || !located.tab.panes.some(p => p.id === paneId)) return false
+  const entry = focusSync.get(tabId)
+  if (clientId && clientId === FOCUS_CLIENT_ID) {
+    if (!entry || entry.desiredPaneId !== paneId || entry.running) return false
+  }
+  if ((located.tab.revision ?? -1) >= revision) return false
+  if (entry && !entry.running) {
+    if (revision <= entry.ackRevision) return false
+    entry.desiredPaneId = paneId
+    entry.ackRevision = revision
+  }
+  useLayoutStore.getState().focusPaneById(paneId, false)
+  bumpTabRevision(tabId, revision)
+  return true
+}
 
 // ─── Snapshot application ────────────────────────────────────────────────────
 //
@@ -108,7 +319,7 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     const prevColumns = new Map(prevTab.columns.map(c => [c.id, c]))
     const nextColumns = columns.map(c => {
       const prev = prevColumns.get(c.id)
-      return prev && prev.width === c.width ? prev : c
+      return prev && sameColumn(prev, c) ? prev : c
     })
     const prevPanes = new Map(prevTab.panes.map(p => [p.id, p]))
     const nextPanes = panes.map(p => {
@@ -117,9 +328,13 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     })
 
     // Focus belongs to the tab; ignore ids for panes that no longer exist.
-    const tabFocusedPaneId = snap.focused_pane_id != null && nextPanes.some(p => p.id === snap.focused_pane_id)
+    const serverTabFocus = snap.focused_pane_id != null && nextPanes.some(p => p.id === snap.focused_pane_id)
       ? snap.focused_pane_id
       : prevTab.focusedPaneId ?? null
+    const preferredFocus = focusForSnapshot(snap.tab_id, serverTabFocus, nextRevision)
+    const tabFocusedPaneId = preferredFocus != null && nextPanes.some(p => p.id === preferredFocus)
+      ? preferredFocus
+      : serverTabFocus
 
     const tabUnchanged =
       sameItems(nextColumns, prevTab.columns) &&
@@ -148,7 +363,7 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     let focusedPaneId = s.focusedPaneId
     let columnRows = s.columnRows
     if (activeTab && activeTab.id === snap.tab_id) {
-      const snapFocus = snap.focused_pane_id
+      const snapFocus = tabFocusedPaneId
       // A minimized pane is out of the layout: focus never lands on one, and
       // focus that was on it moves to the first pane still shown.
       const shown = nextPanes.filter(p => !isMinimized(p))
@@ -321,21 +536,36 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
     // ── Session ─────────────────────────────────────────────────────────────
 
     selectSession: (wsIdx) => {
-      const session = get().sessions[wsIdx]
-      if (!session) return
-      // The session remembers its focused tab, and that tab its focused pane.
-      set({ focusedWs: wsIdx, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
+      const s = get()
+      const session = s.sessions[wsIdx]
+      if (!session || wsIdx === s.focusedWs) return
+      // Leaving a session remembers the active tab's pane on the tab object.
+      const sessions = rememberFocusInSessions(s.sessions, s.focusedWs, s.focusedPaneId)
+      const target = sessions[wsIdx]!
+      set({ sessions, focusedWs: wsIdx, focusedPaneId: focusedPaneFor(getActiveTab(target)) })
     },
 
-    focusSessionById: (sessionId) =>
-      set(s => {
-        const wsIdx = s.sessions.findIndex(w => w.id === sessionId)
-        // Not synced yet (a brand-new session): the provider applies it once
-        // the tree loads it.
-        if (wsIdx === -1) return { pendingFocusSessionId: sessionId }
-        const focusedPaneId = focusedPaneFor(getActiveTab(s.sessions[wsIdx]!))
-        return { focusedWs: wsIdx, focusedPaneId, pendingFocusSessionId: null }
-      }),
+    focusSessionById: (sessionId) => {
+      const s = get()
+      const wsIdx = s.sessions.findIndex(w => w.id === sessionId)
+      // Not synced yet (a brand-new session): the provider applies it once
+      // the tree loads it.
+      if (wsIdx === -1) {
+        set({ pendingFocusSessionId: sessionId })
+        return
+      }
+      if (wsIdx === s.focusedWs) {
+        set({ pendingFocusSessionId: null })
+        return
+      }
+      const sessions = rememberFocusInSessions(s.sessions, s.focusedWs, s.focusedPaneId)
+      set({
+        sessions,
+        focusedWs: wsIdx,
+        focusedPaneId: focusedPaneFor(getActiveTab(sessions[wsIdx]!)),
+        pendingFocusSessionId: null,
+      })
+    },
 
     selectTab: (tabId) => {
       const s = get()
@@ -344,6 +574,7 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       if (!session || !tab) return
 
       const previousTab = getActiveTab(session)
+      if (previousTab?.id === tabId) return
       const previousPaneId = s.focusedPaneId
       const focusedPaneId = focusedPaneFor(tab)
 
@@ -384,27 +615,50 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           if (!w) continue
           for (const tab of w.tabs) {
             const pane = tab.panes.find(p => p.id === paneId)
-            if (pane) {
-              changed = true
-              return {
-                focusedWs: wi,
-                focusedPaneId: paneId,
-                // Remember this column's focus row so returning to it later
-                // lands back here instead of the first pane.
-                columnRows: pane.columnId
-                  ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
-                  : s.columnRows,
-                sessions: s.sessions.map((ww, wii) => {
-                  if (wii !== wi) return ww
+            if (!pane) continue
+            changed = true
+            const columnRows = pane.columnId
+              ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
+              : s.columnRows
+            const activeSession = s.sessions[s.focusedWs]
+            const activeTab = activeSession ? getActiveTab(activeSession) : undefined
+            // Keyboard navigation inside the active tab only changes focus;
+            // keeping session/tab identities stable lets memoized tiling
+            // subtrees and pane bodies skip the render entirely.
+            if (wi === s.focusedWs && activeTab?.id === tab.id) {
+              return { focusedPaneId: paneId, columnRows }
+            }
+            // Switching tab or session is rare: remember the outgoing focus
+            // and point the target tab at the newly focused pane.
+            const previousPaneId = s.focusedPaneId
+            return {
+              focusedWs: wi,
+              focusedPaneId: paneId,
+              columnRows,
+              sessions: s.sessions.map((ww, wii) => {
+                if (wii === wi) {
                   return {
                     ...ww,
                     focusedTabId: tab.id,
+                    tabs: ww.tabs.map(t => {
+                      if (t.id === tab.id) return { ...t, focusedPaneId: paneId }
+                      if (wii === s.focusedWs && activeTab?.id === t.id && previousPaneId != null) {
+                        return { ...t, focusedPaneId: previousPaneId }
+                      }
+                      return t
+                    }),
+                  }
+                }
+                if (wii === s.focusedWs && activeTab && previousPaneId != null) {
+                  return {
+                    ...ww,
                     tabs: ww.tabs.map(t =>
-                      t.id === tab.id ? { ...t, focusedPaneId: paneId } : t
+                      t.id === activeTab.id ? { ...t, focusedPaneId: previousPaneId } : t
                     ),
                   }
-                }),
-              }
+                }
+                return ww
+              }),
             }
           }
         }
@@ -417,11 +671,11 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       if (syncServer && located?.tab.panes.find(p => p.id === paneId)?.layoutState?.float) {
         get().raisePane(paneId)
       }
-      // Mirror focus to the server so remote clients follow (fire-and-forget).
+      // Mirror focus to the server so remote clients follow. The per-tab
+      // loop coalesces bursts and activates a tabbed column once the latest
+      // focus target is known.
       if (!changed || !syncServer) return
-      if (located) {
-        layoutApi.focus(located.tab.id, paneId).catch(() => {})
-      }
+      if (located) queueServerFocus(located.tab.id, paneId)
     },
 
     focusNewPane: (sessionId, _columnId, _rowIndex, paneId) =>
@@ -558,8 +812,10 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         if (!tab) return s
         const ci = tab.columns.findIndex(c => c.id === columnId)
         if (ci === -1) return s
-        const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(1, newWidth))
         const col = tab.columns[ci]!
+        const bothPinned = tab.columns.some(c => c.pin === 'left') && tab.columns.some(c => c.pin === 'right')
+        const maxWidth = col.pin ? (bothPinned ? 1 / 3 : 0.5) : 1
+        const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(maxWidth, newWidth))
         if (col.width === width) return s
         const columns = [...tab.columns]
         columns[ci] = { ...col, width }
@@ -730,15 +986,33 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           set({ overviewOpen: false, overviewSelection: null })
           return
         }
-        set(s => ({
-          focusedWs: wsIdx,
-          focusedPaneId: pane.id,
-          columnRows: pane.columnId
-            ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
-            : s.columnRows,
-          overviewOpen: false,
-          overviewSelection: null,
-        }))
+        set(s => {
+          let sessions = s.sessions
+          if (wsIdx !== s.focusedWs) {
+            sessions = rememberFocusInSessions(sessions, s.focusedWs, s.focusedPaneId)
+          }
+          const targetTab = tab
+          sessions = sessions.map((w, wi) =>
+            wi !== wsIdx
+              ? w
+              : {
+                  ...w,
+                  tabs: w.tabs.map(t =>
+                    t.id === targetTab.id ? { ...t, focusedPaneId: pane.id } : t
+                  ),
+                },
+          )
+          return {
+            sessions,
+            focusedWs: wsIdx,
+            focusedPaneId: pane.id,
+            columnRows: pane.columnId
+              ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
+              : s.columnRows,
+            overviewOpen: false,
+            overviewSelection: null,
+          }
+        })
       } else {
         set({ overviewOpen: false, overviewSelection: null })
       }
@@ -784,24 +1058,27 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       }),
 
     selectPrevSession: () => {
-      const { focusedWs, sessions } = get()
+      const { focusedWs, sessions, focusedPaneId } = get()
       if (focusedWs <= 0) return
-      const session = sessions[focusedWs - 1]!
-      set({ focusedWs: focusedWs - 1, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
+      const next = rememberFocusInSessions(sessions, focusedWs, focusedPaneId)
+      const session = next[focusedWs - 1]!
+      set({ sessions: next, focusedWs: focusedWs - 1, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
     },
 
     selectNextSession: () => {
-      const { focusedWs, sessions } = get()
+      const { focusedWs, sessions, focusedPaneId } = get()
       if (focusedWs >= sessions.length - 1) return
-      const session = sessions[focusedWs + 1]!
-      set({ focusedWs: focusedWs + 1, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
+      const next = rememberFocusInSessions(sessions, focusedWs, focusedPaneId)
+      const session = next[focusedWs + 1]!
+      set({ sessions: next, focusedWs: focusedWs + 1, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
     },
 
     selectSessionByIndex: (idx) => {
-      const { sessions } = get()
-      if (idx < 0 || idx >= sessions.length) return
-      const session = sessions[idx]!
-      set({ focusedWs: idx, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
+      const { focusedWs, sessions, focusedPaneId } = get()
+      if (idx < 0 || idx >= sessions.length || idx === focusedWs) return
+      const next = rememberFocusInSessions(sessions, focusedWs, focusedPaneId)
+      const session = next[idx]!
+      set({ sessions: next, focusedWs: idx, focusedPaneId: focusedPaneFor(getActiveTab(session)) })
     },
   }
 ))

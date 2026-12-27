@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { LayoutSnapshot } from './types'
+import type { LayoutFocusUpdate, LayoutSnapshot } from './types'
 
 export interface LayoutEngineInfo {
   id: string
@@ -103,8 +103,11 @@ export const layoutApi = {
     return layoutApi.command(tabId, 'drop', body)
   },
 
-  focus: async (tabId: number, paneId: number): Promise<LayoutSnapshot> => {
-    const res = await apiPost<{ data: LayoutSnapshot }>(`/api/layout/${tabId}/focus`, { pane_id: paneId })
+  focus: async (tabId: number, paneId: number, clientId?: string): Promise<LayoutFocusUpdate> => {
+    const res = await apiPost<{ data: LayoutFocusUpdate }>(`/api/layout/${tabId}/focus`, {
+      pane_id: paneId,
+      client_id: clientId,
+    })
     return res.data
   },
 

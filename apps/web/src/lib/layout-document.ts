@@ -1,5 +1,5 @@
 import type { FloatRect, LayoutSnapshot, PaneLayoutState, PaneMeta } from '@/lib/api/types'
-import type { Column, Pane } from '@/store/layout-types'
+import type { Column, ColumnDisplay, Pane, PinEdge } from '@/store/layout-types'
 
 export interface TilingSlot {
   id: number
@@ -10,6 +10,32 @@ export interface TilingColumnDoc {
   id: number
   width: number
   panes: TilingSlot[]
+  display?: ColumnDisplay
+  pin?: PinEdge | null
+  maximized?: boolean
+  restore_width?: number | null
+  active_pane_id?: number | null
+}
+
+function parseDisplay(value: unknown): ColumnDisplay {
+  return value === 'tabbed' ? 'tabbed' : 'normal'
+}
+
+function parsePin(value: unknown): PinEdge | null {
+  return value === 'left' || value === 'right' ? value : null
+}
+
+/** True when two store columns describe the same strip slot. */
+export function sameColumn(a: Column, b: Column): boolean {
+  return (
+    a.id === b.id &&
+    a.width === b.width &&
+    (a.display ?? 'normal') === (b.display ?? 'normal') &&
+    (a.pin ?? null) === (b.pin ?? null) &&
+    !!a.maximized === !!b.maximized &&
+    (a.restoreWidth ?? null) === (b.restoreWidth ?? null) &&
+    (a.activePaneId ?? null) === (b.activePaneId ?? null)
+  )
 }
 
 export interface TilingDocument {
@@ -54,6 +80,11 @@ export function parseTilingDocument(document: unknown): TilingDocument {
       panes: Array.isArray(col.panes)
         ? col.panes.map(slot => ({ id: Number(slot.id), height: Number(slot.height ?? 1) }))
         : [],
+      display: parseDisplay(col.display),
+      pin: parsePin(col.pin),
+      maximized: col.maximized === true,
+      restore_width: typeof col.restore_width === 'number' ? col.restore_width : null,
+      active_pane_id: typeof col.active_pane_id === 'number' ? col.active_pane_id : null,
     })),
     detached: detached as TilingDocument['detached'],
     next_column_id: typeof obj?.next_column_id === 'number' ? obj.next_column_id : undefined,
@@ -126,7 +157,15 @@ export function viewFromSnapshot(snap: LayoutSnapshot): LayoutView {
     const doc = parseTilingDocument(snap.document)
     const placed = new Set<number>()
     const panes: Pane[] = []
-    const columns: Column[] = doc.columns.map(col => ({ id: col.id, width: col.width }))
+    const columns: Column[] = doc.columns.map(col => ({
+      id: col.id,
+      width: col.width,
+      display: col.display,
+      pin: col.pin,
+      maximized: col.maximized,
+      restoreWidth: col.restore_width,
+      activePaneId: col.active_pane_id,
+    }))
     for (const col of doc.columns) {
       col.panes.forEach((slot, row) => {
         const meta = byId.get(slot.id)

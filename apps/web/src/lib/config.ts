@@ -1,4 +1,8 @@
 import { readConfig as platformReadConfig, writeConfig as platformWriteConfig } from './platform'
+import {
+  DEFAULT_LAYOUT_ANIMATION_DAMPING_RATIO,
+  DEFAULT_LAYOUT_ANIMATION_STIFFNESS,
+} from './layout-motion'
 import type { ThemeDefinition } from './theme'
 
 export interface ZemConfig {
@@ -46,6 +50,17 @@ export interface ZemConfig {
   }
   layout: {
     padding: number
+    /** Gap between tiled panes, in CSS pixels. */
+    gaps: number
+    /** Space above the tiled panes. Falls back to `gaps` when omitted. */
+    outer_top_gap?: number
+    /** Space to the right of the tiled panes. Falls back to `gaps` when omitted. */
+    outer_right_gap?: number
+    /** Space below the tiled panes. Falls back to `gaps` when omitted. */
+    outer_bottom_gap?: number
+    /** Space to the left of the tiled panes. Falls back to `gaps` when omitted. */
+    outer_left_gap?: number
+    /** Width of the ring around the focused pane. `0` hides the ring. Pane borders stay 1px. */
     border_size: number
     show_pane_headers: boolean
     /** Fractional width (0–1) for a newly-created pane's column. */
@@ -54,10 +69,22 @@ export interface ZemConfig {
     min_pane_width: number
     /** Column widths the "cycle width presets" binding rotates through. */
     width_presets: number[]
+    /** Pane heights the "cycle height presets" binding rotates through. */
+    height_presets: number[]
     /** Stretch a tab's only pane over the full tab width. */
     single_pane_full_width: boolean
-    /** Animate tiling layout changes. */
+    /** Where the focused column lands when focus moves. */
+    center_focused_column: 'never' | 'always' | 'on-overflow'
+    /** Center a tab's only column. */
+    always_center_single_column: boolean
+    /** How new columns show their panes. */
+    default_column_display: 'normal' | 'tabbed'
+    /** Animate tiling layout changes with Defi-style spring motion. */
     layout_animations: boolean
+    /** Layout spring stiffness (100–2000); higher moves faster. */
+    layout_animation_stiffness: number
+    /** Scroll/navigation damping ratio (0.5–1); 1 never overshoots. */
+    layout_animation_damping_ratio: number
     /** Fractional width (0.1–1) for a newly-created floating window. */
     floating_default_width: number
     /** Fractional height (0.1–1) for a newly-created floating window. */
@@ -77,8 +104,6 @@ export interface ZemConfig {
     active_pane_opacity: number
     inactive_pane_opacity: number
     active_border_color: string
-    inactive_border_color: string
-    pane_background_color: string
     sidebar_background_color: string
     background_type: string
     background: string
@@ -117,13 +142,24 @@ const defaultConfig: ZemConfig = {
   general: { theme: 'dark', theme_id: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', sequenceTimeoutMs: 750, zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
   layout: {
     padding: 2,
+    gaps: 10,
+    outer_top_gap: 10,
+    outer_right_gap: 10,
+    outer_bottom_gap: 10,
+    outer_left_gap: 10,
     border_size: 1,
     show_pane_headers: true,
     default_pane_width: 0.5,
     min_pane_width: 0.2,
-    width_presets: [0.33, 0.5, 0.66],
+    width_presets: [0.33, 0.5, 0.66, 0.8],
+    height_presets: [0.33, 0.5, 0.66],
     single_pane_full_width: false,
+    center_focused_column: 'never',
+    always_center_single_column: false,
+    default_column_display: 'normal',
     layout_animations: true,
+    layout_animation_stiffness: DEFAULT_LAYOUT_ANIMATION_STIFFNESS,
+    layout_animation_damping_ratio: DEFAULT_LAYOUT_ANIMATION_DAMPING_RATIO,
     floating_default_width: 0.46,
     floating_default_height: 0.52,
     tab_bar_mode: 'normal',
@@ -134,8 +170,6 @@ const defaultConfig: ZemConfig = {
     active_pane_opacity: 100,
     inactive_pane_opacity: 60,
     active_border_color: '',
-    inactive_border_color: '',
-    pane_background_color: '',
     sidebar_background_color: '',
     background_type: 'solid',
     background: '',
