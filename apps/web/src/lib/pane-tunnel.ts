@@ -13,49 +13,10 @@
  * loads the app from it too. The host holds the credential and mints the pane's
  * one-time stream token itself, so the pane passes nothing but its id.
  */
+import type { PaneNativeRect, PaneTheme, PaneTunnelApi, PaneTunnelInfo } from '@zem-sh/pane'
 import { isTauri } from './platform'
 
-export interface PaneTunnelInfo {
-  /** The loopback origin the pane's iframe loads from. */
-  baseUrl: string
-  port: number
-}
-
-/**
- * The app's own text color. The pane's iframe is on its own origin, not the
- * app's, so a page the pane's addon renders itself — an error page, say —
- * cannot read the app's CSS variables and has to be handed it. Only the text
- * color: such a page paints no background, because the pane's own surface
- * shows through the iframe.
- */
-export interface PaneTheme {
-  foreground: string
-}
-
-/** Where a native webview sits, in the app window's own CSS pixels. */
-export interface PaneNativeRect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-export interface PaneTunnelApi {
-  /** Open the pane's origin and start serving it. */
-  open(paneId: number, theme: PaneTheme): Promise<PaneTunnelInfo>
-  close(paneId: number): Promise<void>
-  /** Hand a URL the pane cannot host to the user's own browser. */
-  openExternal(url: string): Promise<void>
-  /**
-   * Show a URL in a real webview laid over the pane's frame — for a page the
-   * proxy cannot serve, because the site wants a browser it can verify. Only
-   * the desktop shell can host one, so a plain browser simply has none of
-   * these and the pane falls back to `openExternal`.
-   */
-  openNative?(paneId: number, url: string, rect: PaneNativeRect): Promise<void>
-  moveNative?(paneId: number, rect: PaneNativeRect): Promise<void>
-  closeNative?(paneId: number): Promise<void>
-}
+export type { PaneNativeRect, PaneTheme, PaneTunnelApi, PaneTunnelInfo } from '@zem-sh/pane'
 
 /** POST a JSON body to a host route, surfacing whatever the host said. */
 async function post(path: string, body: unknown): Promise<Response> {

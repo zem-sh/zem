@@ -280,6 +280,26 @@ export function updateConfig(section: string, key: string, value: unknown) {
   scheduleSave()
 }
 
+/**
+ * Persist one key in a pane kind's opaque `pane_settings` record.
+ *
+ * Replaces the record object rather than mutating it, so a config that omitted
+ * `pane_settings` never shares (and mutates) the default config's object.
+ */
+export function writePaneSetting(kind: string, key: string, value: unknown): void {
+  if (syncingFromConfig) return
+  const current = currentConfig.pane_settings?.[kind] ?? {}
+  if (current[key] === value) return
+  currentConfig = {
+    ...currentConfig,
+    pane_settings: {
+      ...currentConfig.pane_settings,
+      [kind]: { ...current, [key]: value },
+    },
+  }
+  scheduleSave()
+}
+
 function scheduleSave() {
   if (saveTimeout) clearTimeout(saveTimeout)
   if (configLoadFailed) return

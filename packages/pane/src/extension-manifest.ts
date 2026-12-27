@@ -1,24 +1,19 @@
 /**
- * Types for the extension-manifest.toml file that ships with every web pane package.
+ * Types for the extension-manifest.toml file that ships with a web pane
+ * package. It carries the extension's metadata only; the panes themselves are
+ * declared in code with `defineExtension` / `definePane` (see `extension.ts`),
+ * and the host always loads the bundle from `<id>/index.js`.
  *
- * This mirrors the server's addon manifest.toml structure but is focused on
- * client-side UI rendering — no binary, no operations (those are server-side).
- *
- * Example extension-manifest.toml:
  * ```toml
  * id          = "com.example.kanban-pane"
  * name        = "kanban-pane"
  * version     = "1.0.0"
  * description = "Kanban board pane renderer for Zem"
  * repository  = "https://github.com/example/kanban-pane"
- *
- * [[pane]]
- * kind        = "kanban"
- * title       = "Kanban Board"
- * icon        = "nerd:board"
- * entry       = "./pane.js"
- * style       = "./pane.css"
  * ```
+ *
+ * Legacy `[[pane]]` and `[[layout]]` sections are still parsed for extensions
+ * that have not migrated, but the host ignores them.
  */
 
 export interface ExtensionManifestPane {
@@ -57,9 +52,9 @@ export interface ExtensionManifest {
   repository?: string
   homepage?: string
   license?: string
-  /** One package can render multiple pane kinds. */
+  /** Legacy manifest-declared panes. Empty for metadata-only manifests. */
   pane: ExtensionManifestPane[]
-  /** Optional layout renderers declared by this extension. */
+  /** Legacy manifest-declared layout renderers. Empty for metadata-only manifests. */
   layout: ExtensionManifestLayout[]
 }
 

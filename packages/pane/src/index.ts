@@ -1,3 +1,20 @@
+export {
+  createExtensionHost,
+  defineExtension,
+  definePane,
+  useExtensionHost,
+} from './extension'
+export type {
+  PaneComponentModule,
+  PaneDefinition,
+  PaneExtension,
+  PaneExtensionHost,
+  PaneExtensionHostDeps,
+  PaneExtensionOptions,
+  PaneHostConfigHelpers,
+  PaneTokenProvider,
+} from './extension'
+export type { PaneNativeRect, PaneTheme, PaneTunnelApi, PaneTunnelInfo } from './pane-tunnel'
 export { PaneProvider, usePaneContext } from './pane-provider'
 export { paneRegistry } from './registry'
 export { useRegisteredPane, useRegisteredPanes } from './use-registry'
@@ -23,7 +40,25 @@ export type {
   UsePaneVariableOptions,
   UsePaneVariableResult,
 } from './variables'
-export { PANE_KEYBINDINGS_EVENT, openPaneKeybindings } from './keybindings'
+export { readPaneSettings } from './pane-settings'
+export type { PaneSettingsWriter } from './pane-settings'
+export { createPaneAddonClient } from './addon'
+export type { PaneAddonApi, PaneAddonClient } from './addon'
+export {
+  PANE_KEYBINDINGS_EVENT,
+  getPaneKeybindingEngine,
+  openPaneKeybindings,
+  paneScopeName,
+  registerPaneKeybindingScope,
+} from './keybindings'
+export type { PaneKeybindingScope } from './keybindings'
+export { dispatchPaneAction, openPaneInNewTile } from './pane-events'
+export type { PaneActionOptions, PaneNewTileOptions } from './pane-events'
+export { copyText, readClipboardText, saveFile, downloadHref } from './clipboard'
+export type { PaneSaveFileOptions } from './clipboard'
+export { injectPaneStyles } from './styles'
+export { setPaneSelectMode, setPaneTerminalMode } from './pane-mode'
+export type { PaneSelectMode, PaneTerminalMode } from './pane-mode'
 export { confirmDialog } from './confirm-dialog'
 export type { PaneConfirmOptions } from './confirm-dialog'
 export { PaneViewRenderer } from './pane-view-renderer'
@@ -42,6 +77,7 @@ export type {
   PaneUploadTarget,
   PaneUploadState,
   PaneDropHandlers,
+  PaneDropOptions,
 } from './upload'
 export type {
   PaneIcon,

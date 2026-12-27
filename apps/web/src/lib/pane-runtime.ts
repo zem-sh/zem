@@ -13,29 +13,25 @@
  * static host serves the same path in production. The zem server is not
  * involved, so an extension loads without a server extension API.
  *
- * The extension module follows a small convention: it exports optional
- * dependency setters (`setAddonApi`, `setServerUrl`, `setUserUuid`,
- * `setAuthHeaders`, `setTokenProvider`, `setConfigHelpers`,
- * `useTerminalSettings`)
- * and a `register()` function that self-registers its PaneDescriptors into the
- * shared paneRegistry. The app never imports a pane package directly.
+ * An extension built with the SDK (`defineExtension`) exports a single object —
+ * named `extension` or as the default export — with `register()`,
+ * `unregister()` and `setHostDeps(deps)`. The host hands that object every
+ * shared service at once. Older bundles that export `register()` plus named
+ * setters (`setAddonApi`, `setServerUrl`, …) are still understood.
  */
-import { paneRegistry } from '@zem-sh/pane'
+import {
+  paneRegistry,
+  type PaneAddonApi,
+  type PaneExtensionHostDeps,
+  type PaneHostConfigHelpers,
+  type PaneSettingsWriter,
+  type PaneTokenProvider,
+  type PaneTunnelApi,
+} from '@zem-sh/pane'
 import { CORE_EXTENSION_ID, CORE_PANE_IDS } from './core-extension'
 import { extensionEntryUrl } from './extensions-bridge'
-import type { PaneTunnelApi } from './pane-tunnel'
 
-export interface PaneAddonApi {
-  runPaneQuery: (paneKind: string, query: string, params?: string, paneId?: number) => Promise<unknown>
-  runPaneMutation: (paneKind: string, mutation: string, params?: string, paneId?: number) => Promise<unknown>
-  /**
-   * Set the pane's dynamic icon — the one that changes with what the pane is
-   * showing (a site's favicon, an agent's mark). An empty string clears it and
-   * the pane falls back to its own icon. An icon the user picked by hand still
-   * wins over this.
-   */
-  setPaneIcon: (paneId: number, icon: string) => Promise<void>
-}
+export type { PaneAddonApi } from '@zem-sh/pane'
 
 /**
  * Build the addon API for one extension. Pane code addresses itself by its
@@ -45,9 +41,15 @@ export type PaneAddonApiFactory = (extensionId: string) => PaneAddonApi
 
 type PaneModule = Record<string, unknown>
 
+/** A loaded extension bundle: the SDK extension object or a legacy module. */
+type ExtensionTarget = Record<string, unknown> & {
+  register: () => void
+  setHostDeps?: (deps: PaneExtensionHostDeps) => void
+}
+
 interface RuntimeDeps {
   addonApiFactory?: PaneAddonApiFactory
-  tokenProvider?: (kind: string, resourceId?: number) => Promise<string>
+  tokenProvider?: PaneTokenProvider
   serverUrl?: string
   userUuid?: string
   /**
@@ -57,10 +59,9 @@ interface RuntimeDeps {
    * picked up without re-injecting every module.
    */
   authHeaders?: () => Record<string, string>
-  configHelpers?: {
-    update: (section: string, key: string, value: unknown) => void
-    get: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> }
-  }
+  configHelpers?: PaneHostConfigHelpers
+  /** Persist one key in a pane kind's opaque `pane_settings` record. */
+  paneSettings?: PaneSettingsWriter
   /**
    * The browser-pane tunnel API, or `null` when this client cannot host the
    * loopback proxy the pane's iframe loads from.
@@ -69,43 +70,78 @@ interface RuntimeDeps {
 }
 
 const deps: RuntimeDeps = {}
-const modulesByExtension = new Map<string, PaneModule>()
+const extensionsByExtension = new Map<string, ExtensionTarget>()
 
 // ── Shared dependency injection ─────────────────────────────────────────────
 
-function applyToModules(name: string, ...args: unknown[]): void {
-  // A module is loaded once per extension, but de-duplicate defensively.
-  for (const mod of new Set(modulesByExtension.values())) {
-    const fn = (mod as Record<string, unknown>)[name]
-    if (typeof fn === 'function') (fn as (...a: unknown[]) => void).apply(mod, args)
+/** Snapshot of every service currently available to one extension. */
+function hostDepsFor(extensionId: string): PaneExtensionHostDeps {
+  const snapshot: PaneExtensionHostDeps = { extensionId }
+  const addonApi = deps.addonApiFactory?.(extensionId)
+  if (addonApi) snapshot.addonApi = addonApi
+  if (deps.tokenProvider) snapshot.tokenProvider = deps.tokenProvider
+  if (deps.serverUrl !== undefined) snapshot.serverUrl = deps.serverUrl
+  if (deps.userUuid !== undefined) snapshot.userUuid = deps.userUuid
+  if (deps.authHeaders) snapshot.authHeaders = deps.authHeaders
+  if (deps.configHelpers) snapshot.configHelpers = deps.configHelpers
+  if (deps.paneSettings) snapshot.paneSettings = deps.paneSettings
+  if (deps.tunnelApi !== undefined) snapshot.tunnelApi = deps.tunnelApi
+  return snapshot
+}
+
+/** Deliver the current services to an SDK extension, or to a legacy module's setters. */
+function injectDeps(extensionId: string, target: ExtensionTarget): void {
+  if (typeof target.setHostDeps === 'function') {
+    target.setHostDeps(hostDepsFor(extensionId))
+    return
+  }
+  injectLegacyDeps(extensionId, target)
+}
+
+function injectLegacyDeps(extensionId: string, m: Record<string, unknown>): void {
+  const api = deps.addonApiFactory?.(extensionId)
+  if (api) (m.setAddonApi as ((a: PaneAddonApi) => void) | undefined)?.(api)
+  if (deps.tokenProvider) (m.setTokenProvider as ((t: PaneTokenProvider) => void) | undefined)?.(deps.tokenProvider)
+  if (deps.serverUrl !== undefined) (m.setServerUrl as ((u: string) => void) | undefined)?.(deps.serverUrl)
+  if (deps.userUuid !== undefined) (m.setUserUuid as ((u: string) => void) | undefined)?.(deps.userUuid)
+  if (deps.authHeaders) (m.setAuthHeaders as ((f: () => Record<string, string>) => void) | undefined)?.(deps.authHeaders)
+  if (deps.configHelpers) {
+    ;(m.setConfigHelpers as ((u: (s: string, k: string, v: unknown) => void, g: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> }) => void) | undefined)?.(
+      deps.configHelpers.update,
+      deps.configHelpers.get,
+    )
+  }
+  if (deps.paneSettings) (m.setPaneSettings as ((w: PaneSettingsWriter) => void) | undefined)?.(deps.paneSettings)
+  if (deps.tunnelApi !== undefined) {
+    ;(m.setTunnelApi as ((a: PaneTunnelApi | null) => void) | undefined)?.(deps.tunnelApi)
+  }
+}
+
+/** Re-apply the current services after one of them changed. */
+function refreshExtensions(): void {
+  for (const [extensionId, target] of extensionsByExtension) {
+    injectDeps(extensionId, target)
   }
 }
 
 export function setPaneAddonApi(factory: PaneAddonApiFactory): void {
   deps.addonApiFactory = factory
-  for (const [extensionId, mod] of modulesByExtension) {
-    injectAddonApi(extensionId, mod)
-  }
+  refreshExtensions()
 }
 
-function injectAddonApi(extensionId: string, mod: PaneModule): void {
-  const api = deps.addonApiFactory?.(extensionId)
-  if (api) (mod.setAddonApi as ((a: PaneAddonApi) => void) | undefined)?.(api)
-}
-
-export function setPaneTokenProvider(provider: (kind: string, resourceId?: number) => Promise<string>): void {
+export function setPaneTokenProvider(provider: PaneTokenProvider): void {
   deps.tokenProvider = provider
-  applyToModules('setTokenProvider', provider)
+  refreshExtensions()
 }
 
 export function setPaneServerUrl(url: string): void {
   deps.serverUrl = url
-  applyToModules('setServerUrl', url)
+  refreshExtensions()
 }
 
 export function setPaneUserUuid(uuid: string): void {
   deps.userUuid = uuid
-  applyToModules('setUserUuid', uuid)
+  refreshExtensions()
 }
 
 /**
@@ -117,7 +153,7 @@ export function setPaneUserUuid(uuid: string): void {
  */
 export function setPaneAuthHeaders(provider: () => Record<string, string>): void {
   deps.authHeaders = provider
-  applyToModules('setAuthHeaders', provider)
+  refreshExtensions()
 }
 
 export function setPaneConfigHelpers(
@@ -125,31 +161,19 @@ export function setPaneConfigHelpers(
   get: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> },
 ): void {
   deps.configHelpers = { update, get }
-  applyToModules('setConfigHelpers', update, get)
+  refreshExtensions()
+}
+
+/** Hand pane modules the writer for their opaque `pane_settings` record. */
+export function setPaneSettings(writer: PaneSettingsWriter): void {
+  deps.paneSettings = writer
+  refreshExtensions()
 }
 
 /** Hand pane modules the browser-pane tunnel API (null when unavailable). */
 export function setPaneTunnelApi(api: PaneTunnelApi | null): void {
   deps.tunnelApi = api
-  applyToModules('setTunnelApi', api)
-}
-
-function injectDeps(extensionId: string, mod: PaneModule): void {
-  const m = mod as Record<string, unknown>
-  injectAddonApi(extensionId, mod)
-  if (deps.tokenProvider) (m.setTokenProvider as ((t: (k: string, r?: number) => Promise<string>) => void) | undefined)?.(deps.tokenProvider)
-  if (deps.serverUrl !== undefined) (m.setServerUrl as ((u: string) => void) | undefined)?.(deps.serverUrl)
-  if (deps.userUuid !== undefined) (m.setUserUuid as ((u: string) => void) | undefined)?.(deps.userUuid)
-  if (deps.authHeaders) (m.setAuthHeaders as ((f: () => Record<string, string>) => void) | undefined)?.(deps.authHeaders)
-  if (deps.configHelpers) {
-    ;(m.setConfigHelpers as ((u: (s: string, k: string, v: unknown) => void, g: () => { terminal: Record<string, unknown>; browser: Record<string, unknown> }) => void) | undefined)?.(
-      deps.configHelpers.update,
-      deps.configHelpers.get,
-    )
-  }
-  if (deps.tunnelApi !== undefined) {
-    ;(m.setTunnelApi as ((a: PaneTunnelApi | null) => void) | undefined)?.(deps.tunnelApi)
-  }
+  refreshExtensions()
 }
 
 // ── Extension loading ───────────────────────────────────────────────────────
@@ -200,16 +224,25 @@ export async function loadLayoutExtensions(engineIds: string[]): Promise<void> {
   }
 }
 
+/** Find the object an extension module exports for the host to drive. */
+function resolveExtension(mod: PaneModule): ExtensionTarget | null {
+  for (const candidate of [mod.extension, mod.default, mod]) {
+    if (candidate && typeof candidate === 'object' && typeof (candidate as PaneModule).register === 'function') {
+      return candidate as ExtensionTarget
+    }
+  }
+  return null
+}
+
 async function loadExtension(extensionId: string): Promise<boolean> {
-  const cached = modulesByExtension.get(extensionId)
+  const cached = extensionsByExtension.get(extensionId)
   if (cached) {
     // A bootstrap re-run (server switch, reconnect, addon_list_changed) clears
     // the server catalog via setServerIds([]), which drops every registered
     // pane descriptor. The bundle is cached, so re-register its panes instead
     // of re-importing it.
     try {
-      paneRegistry.registerFromExtension(extensionId, () =>
-        (cached.register as () => void).call(cached))
+      paneRegistry.registerFromExtension(extensionId, () => cached.register.call(cached))
       return true
     } catch (err) {
       console.warn(`[pane-runtime] failed to re-register the ${extensionId} extension:`, err)
@@ -237,20 +270,20 @@ async function loadExtension(extensionId: string): Promise<boolean> {
     return false
   }
 
-  const register = mod.register
-  if (typeof register !== 'function') {
-    console.warn(`[pane-runtime] ${extensionId} extension "${entry}" exports no register()`)
+  const target = resolveExtension(mod)
+  if (!target) {
+    console.warn(`[pane-runtime] ${extensionId} extension "${entry}" exports no extension or register()`)
     return false
   }
 
   // The bundle registers bare pane kinds; the registry stamps them with the
   // extension id so the resulting pane ids match the server's catalog.
-  injectDeps(extensionId, mod)
-  modulesByExtension.set(extensionId, mod)
+  injectDeps(extensionId, target)
+  extensionsByExtension.set(extensionId, target)
   try {
-    paneRegistry.registerFromExtension(extensionId, () => (register as () => void).call(mod))
+    paneRegistry.registerFromExtension(extensionId, () => target.register.call(target))
   } catch (err) {
-    modulesByExtension.delete(extensionId)
+    extensionsByExtension.delete(extensionId)
     console.warn(`[pane-runtime] ${extensionId} extension "${entry}" failed to register:`, err)
     return false
   }

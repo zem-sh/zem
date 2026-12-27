@@ -75,6 +75,7 @@ export function showPaneContextMenu(
           ...paneActions.map(a => ({
             type: 'item' as const,
             label: a.label,
+            danger: a.danger,
             onClick: a.action,
           })),
           { type: 'separator' as const },

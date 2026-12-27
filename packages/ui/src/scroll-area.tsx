@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
   type UIEvent,
 } from 'react'
 
@@ -19,13 +20,20 @@ export function ScrollArea({
   className,
   viewportClassName,
   onScroll,
+  viewportRef: externalViewportRef,
 }: {
   children: ReactNode
   className?: string
   viewportClassName?: string
   onScroll?: (event: UIEvent<HTMLDivElement>) => void
+  /** Optional handle to the scrolling viewport (scroll position, row lookup). */
+  viewportRef?: RefObject<HTMLDivElement | null>
 }) {
   const viewportRef = useRef<HTMLDivElement>(null)
+  const setViewportRef = useCallback((node: HTMLDivElement | null) => {
+    viewportRef.current = node
+    if (externalViewportRef) externalViewportRef.current = node
+  }, [externalViewportRef])
   const [thumb, setThumb] = useState({ height: 0, top: 0, visible: false })
   const [active, setActive] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -44,7 +52,12 @@ export function ScrollArea({
     const track = clientHeight - 4
     const height = Math.max(24, (clientHeight / scrollHeight) * track)
     const top = (scrollTop / (scrollHeight - clientHeight)) * (track - height)
-    setThumb({ height, top, visible: scrollHeight > clientHeight })
+    const visible = scrollHeight > clientHeight
+    setThumb((prev) =>
+      prev.height === height && prev.top === top && prev.visible === visible
+        ? prev
+        : { height, top, visible },
+    )
   }, [])
 
   const showThumb = useCallback(() => {
@@ -58,9 +71,15 @@ export function ScrollArea({
     if (!el) return
     const observer = new ResizeObserver(update)
     observer.observe(el)
-    observer.observe(el.firstElementChild as Element)
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
     return () => observer.disconnect()
   }, [update])
+
+  // The first child can be replaced when content changes (loading → loaded),
+  // so recompute the thumb whenever the area's children re-render.
+  useEffect(() => {
+    update()
+  }, [children, update])
 
   const onWheel = (event: React.WheelEvent) => {
     // The pane root may be inside a scrollable workspace; wheel events aimed
@@ -105,7 +124,7 @@ export function ScrollArea({
       onMouseMove={showThumb}
     >
       <div
-        ref={viewportRef}
+        ref={setViewportRef}
         onScroll={(event) => {
           update()
           onScroll?.(event)

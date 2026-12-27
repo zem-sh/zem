@@ -127,11 +127,20 @@ export function setupConfigSync(): void {
       // CSS `zoom` scales DOM content, but a pane that rasterizes into a canvas
       // (the terminal) derives its metrics from config instead. Hand those panes
       // a config whose terminal font scales with the app so they zoom in step.
+      // The terminal stores its settings in `pane_settings.terminal`; the
+      // legacy `terminal` section is still scaled for older panes.
+      const storedTerminal = config.pane_settings.terminal
+      const zoomedTerminal = zoom !== 1 && storedTerminal && typeof storedTerminal.font_size === 'number'
+        ? { ...storedTerminal, font_size: storedTerminal.font_size * zoom }
+        : storedTerminal
       const paneConfig = zoom === 1
         ? config
         : {
             ...config,
             terminal: { ...config.terminal, font_size: config.terminal.font_size * zoom },
+            pane_settings: zoomedTerminal
+              ? { ...config.pane_settings, terminal: zoomedTerminal }
+              : config.pane_settings,
           }
       pane.onConfigChange?.(paneConfig as unknown as Record<string, unknown>)
     }

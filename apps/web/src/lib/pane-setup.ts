@@ -1,5 +1,5 @@
 import { syncRegisteredPaneConfigs, getConfig } from './config'
-import { updatePaneConfig } from './zoom'
+import { updatePaneConfig, savePaneSetting } from './zoom'
 import { addonApi, layoutApi, paneApi, queryApi, mutationApi } from './api'
 import { paneRegistry, setPaneVariableTransport } from '@zem-sh/pane'
 import { requestWsToken, onBaseUrlChange, getCurrentUserUuid, authHeaders } from './api-client'
@@ -12,6 +12,7 @@ import {
   setPaneUserUuid,
   setPaneAuthHeaders,
   setPaneConfigHelpers,
+  setPaneSettings,
   setPaneTunnelApi,
 } from './pane-runtime'
 import { createPaneTunnelApi } from './pane-tunnel'
@@ -153,6 +154,7 @@ async function bootstrapPanes(expectedServer: ServerConfig | undefined, generati
   })
 
   setPaneConfigHelpers(updatePaneConfig, getConfig as () => { terminal: Record<string, unknown>; browser: Record<string, unknown> })
+  setPaneSettings(savePaneSetting)
   setPaneUserUuid(getCurrentUserUuid())
   // Panes make some requests themselves. They need the focused server's
   // credential — none for a local server, a bearer token for a paired one —

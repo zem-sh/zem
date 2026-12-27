@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { getConfig, updateConfig, syncRegisteredPaneConfigs } from './config'
+import { getConfig, updateConfig, syncRegisteredPaneConfigs, writePaneSetting } from './config'
 
 export const ZOOM_MIN = 0.5
 export const ZOOM_MAX = 2
@@ -71,4 +71,17 @@ export function updatePaneConfig(section: string, key: string, value: unknown): 
     return
   }
   updateConfig(section, key, value)
+}
+
+/**
+ * Pane-facing writer for `pane_settings`. Mirrors `updatePaneConfig`'s zoom
+ * handling: terminal font sizes are pushed to panes scaled by the app zoom
+ * (see config-sync), so store the unzoomed base size.
+ */
+export function savePaneSetting(kind: string, key: string, value: unknown): void {
+  if (kind === 'terminal' && key === 'font_size' && typeof value === 'number') {
+    writePaneSetting(kind, key, value / getZoom())
+    return
+  }
+  writePaneSetting(kind, key, value)
 }

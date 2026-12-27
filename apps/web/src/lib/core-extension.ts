@@ -4,7 +4,7 @@
  * zem bundles no pane sources: every first-party pane is provided by the
  * external `sh.zem.base` addon + extension (github.com/zem-sh/base), installed
  * by the host into ~/.zem/extensions/sh.zem.base. Its single bundle
- * self-registers all six panes into the shared registry; the host only serves
+ * self-registers all seven panes into the shared registry; the host only serves
  * the bundle and injects the shared runtime dependencies.
  */
 
@@ -24,9 +24,8 @@ export function corePaneId(name: string): string {
 }
 
 /**
- * Pane ids the core extension provides: its extension-manifest.toml kinds qualified
- * with the extension id. Used to decide whether the core bundle needs loading
- * for the active server.
+ * Pane ids the core extension provides, qualified with the extension id. Used
+ * to decide whether the core bundle needs loading for the active server.
  */
 export const CORE_PANE_IDS: readonly string[] = [
   'terminal',
@@ -35,4 +34,5 @@ export const CORE_PANE_IDS: readonly string[] = [
   'stats',
   'version-control',
   'notes',
+  'browser',
 ].map(corePaneId)

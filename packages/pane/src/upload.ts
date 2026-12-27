@@ -100,36 +100,60 @@ export function usePaneUpload(target: PaneUploadTarget): PaneUploadState {
 }
 
 export interface PaneDropHandlers {
+  /** Present when `acceptAnyDrag` is set; calls `preventDefault` on dragenter. */
+  onDragEnter?: (event: React.DragEvent) => void
   onDragOver: (event: React.DragEvent) => void
   onDragLeave: (event: React.DragEvent) => void
   onDrop: (event: React.DragEvent) => void
   dragging: boolean
 }
 
+export interface PaneDropOptions {
+  /**
+   * Accept drags even when `dataTransfer.types` does not report `Files`
+   * (WebKit reports dragged types inconsistently during dragenter/dragover).
+   * The drop callback still receives whatever files the drop carries.
+   */
+  acceptAnyDrag?: boolean
+}
+
 /** Normalize dragenter/dragover/dragleave/drop into simple pane handlers. */
 export function usePaneDrop(
   onFiles: (files: File[]) => void,
   enabled = true,
+  options?: PaneDropOptions,
 ): PaneDropHandlers {
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
+  const acceptAnyDrag = options?.acceptAnyDrag ?? false
+
+  const accepts = useCallback(
+    (event: React.DragEvent) => acceptAnyDrag || !!event.dataTransfer?.types?.includes('Files'),
+    [acceptAnyDrag],
+  )
+
+  const onDragEnter = useCallback(
+    (event: React.DragEvent) => {
+      if (!enabled || !acceptAnyDrag) return
+      event.preventDefault()
+    },
+    [enabled, acceptAnyDrag],
+  )
 
   const onDragOver = useCallback(
     (event: React.DragEvent) => {
-      if (!enabled) return
-      if (!event.dataTransfer?.types?.includes('Files')) return
+      if (!enabled || !accepts(event)) return
       event.preventDefault()
       event.stopPropagation()
-      event.dataTransfer.dropEffect = 'copy'
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
       setDragging(true)
     },
-    [enabled],
+    [enabled, accepts],
   )
 
   const onDragLeave = useCallback(
     (event: React.DragEvent) => {
-      if (!enabled) return
-      if (!event.dataTransfer?.types?.includes('Files')) return
+      if (!enabled || !accepts(event)) return
       event.stopPropagation()
       depth.current -= 1
       if (depth.current <= 0) {
@@ -137,21 +161,26 @@ export function usePaneDrop(
         setDragging(false)
       }
     },
-    [enabled],
+    [enabled, accepts],
   )
 
   const onDrop = useCallback(
     (event: React.DragEvent) => {
-      if (!enabled) return
-      if (!event.dataTransfer?.types?.includes('Files')) return
+      if (!enabled || !accepts(event)) return
       event.preventDefault()
       event.stopPropagation()
       depth.current = 0
       setDragging(false)
-      onFiles(Array.from(event.dataTransfer.files))
+      onFiles(Array.from(event.dataTransfer?.files ?? []))
     },
-    [enabled, onFiles],
+    [enabled, accepts, onFiles],
   )
 
-  return { onDragOver, onDragLeave, onDrop, dragging }
+  return {
+    onDragEnter: acceptAnyDrag ? onDragEnter : undefined,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+    dragging,
+  }
 }

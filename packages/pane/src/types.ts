@@ -42,6 +42,8 @@ export interface PaneComponentProps {
 export interface PaneContextMenuAction {
   label: string
   shortcut?: string
+  /** Render as a destructive action. */
+  danger?: boolean
   action: () => void
 }
 

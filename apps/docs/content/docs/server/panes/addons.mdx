@@ -177,20 +177,31 @@ id          = "com.example.kanban"
 name        = "kanban-pane"
 version     = "1.0.0"
 repository  = "https://github.com/example/kanban"
+```
 
-[[pane]]
-kind  = "board"
-title = "Kanban Board"
-icon  = "nerd:board"
-entry = "./pane.js"
-style = "./pane.css"
+The manifest is metadata only. Panes are declared in code with the SDK:
+
+```ts
+import { defineExtension, definePane } from '@zem-sh/pane'
+
+export default defineExtension({
+  panes: [
+    definePane({
+      kind: 'board',
+      title: 'Kanban Board',
+      icon: BoardIcon,
+      lazy: () => import('./board'),
+    }),
+  ],
+})
 ```
 
 `kind` is the pane **name** from the server manifest, unqualified. The client addresses the pane as
 `<extension id>:<kind>`, so the extension's `id` has to equal the addon's `id` — then
-`com.example.kanban:board` lines up on both sides. `entry` is an ES module; `style` is an optional
-stylesheet. Both resolve relative to the manifest, and one bundle can render several kinds by
-repeating `[[pane]]`.
+`com.example.kanban:board` lines up on both sides. The host always loads the bundle from
+`index.js`; one bundle can render several kinds by listing several panes. Panes read shared host
+services (addon queries/mutations, settings, stream tokens, the browser tunnel) through the
+runtime created by `createExtensionHost()`.
 
 A layout extension also declares `[[layout]]` with `name` (and optional `title` / `entry`). The
 bundle registers a renderer with `layoutRegistry.register("<extension id>:<name>", Renderer)`.
