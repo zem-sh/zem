@@ -6,7 +6,7 @@ icon: GitBranch
 
 import { PaneImage } from '@/components/pane-image';
 
-`sh.zem.base` provides the `version-control` pane kind plus live status-bar actions. Everything is driven by the server-side file watcher: any file change or meaningful git state change (commits, stashes, branch switches) re-fetches status automatically.
+`sh.zem.base` provides the `version-control` pane kind plus live status-bar statuses. Everything is driven by the server-side file watcher: any file change or meaningful git state change (commits, stashes, branch switches) re-fetches status automatically.
 
 <PaneImage label="Version control pane" />
 
@@ -20,9 +20,9 @@ import { PaneImage } from '@/components/pane-image';
 - **Conflict resolution** — read conflicted files and resolve them inline with an interactive conflict resolver.
 - **GitHub integration** — repo info, pull requests (list/detail/reviews), issues, **create / merge / update PRs**, and **checkout a PR** into a local branch (`pr-<number>`). The token is stored in addon settings with rate-limit awareness.
 
-## Status-bar actions
+## Status-bar statuses
 
-| Action | Location | Behavior |
+| Status | Location | Behavior |
 | --- | --- | --- |
 | `git_branch` | `statusbar-right` | Current branch name; clicking opens a branch picker to switch |
 | `git_changes` | `statusbar-right` | Uncommitted-change count; clicking opens the version-control pane (focus existing) |

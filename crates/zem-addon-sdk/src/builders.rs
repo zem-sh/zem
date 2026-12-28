@@ -42,9 +42,9 @@ pub struct BackendRequest<'a> {
     pub context: &'a zem_addon_protocol::ExecutionContext,
 }
 
-/// Request context passed to a global action.
+/// Request context passed to a global status item.
 #[derive(Debug)]
-pub struct ActionRequest<'a> {
+pub struct StatusRequest<'a> {
     pub pane_id: Option<i32>,
     pub cwd: &'a str,
     pub payload: &'a serde_json::Value,
@@ -64,8 +64,8 @@ pub(crate) type BackendOperationHandler = Arc<
         + Send
         + Sync,
 >;
-pub(crate) type ActionHandler = Arc<
-    dyn Fn(&ActionRequest, &AddonContext) -> BoxFuture<Result<ActionExecuteResponse, AddonError>>
+pub(crate) type StatusHandler = Arc<
+    dyn Fn(&StatusRequest, &AddonContext) -> BoxFuture<Result<StatusExecuteResponse, AddonError>>
         + Send
         + Sync,
 >;
@@ -230,6 +230,7 @@ pub enum OperationParamType {
     Integer,
     Boolean,
     Select,
+    Path,
 }
 
 impl OperationParamType {
@@ -241,6 +242,7 @@ impl OperationParamType {
             OperationParamType::Integer => "integer",
             OperationParamType::Boolean => "boolean",
             OperationParamType::Select => "select",
+            OperationParamType::Path => "path",
         }
     }
 }
@@ -300,6 +302,12 @@ impl OperationParam {
 
     pub fn boolean(name: &str) -> Self {
         Self::new(name, OperationParamType::Boolean)
+    }
+
+    /// A filesystem path parameter. Clients render a path input with a
+    /// directory picker; the value is still sent as a plain string.
+    pub fn path(name: &str) -> Self {
+        Self::new(name, OperationParamType::Path)
     }
 
     /// A select parameter. Choices are `(value, label)` pairs.
@@ -755,7 +763,7 @@ impl Pane {
 }
 
 // ---------------------------------------------------------------------------
-// Action
+// Status
 // ---------------------------------------------------------------------------
 
 /// How the host resolves an `open_pane` action: focus an existing pane of the
@@ -764,20 +772,20 @@ impl Pane {
 #[serde(rename_all = "snake_case")]
 pub enum PaneBehavior {
     /// Focus the first existing pane of this kind. If none exists, open a new
-    /// one. Use for actions like version-control that should reuse their pane.
+    /// one. Use for statuses like version-control that should reuse their pane.
     FocusExisting,
     /// Always create a new pane — never reuse an existing one, even if params
-    /// match. Use for actions like "open note" where each note gets its own pane.
+    /// match. Use for statuses like "open note" where each note gets its own pane.
     ForceCreate,
 }
 
-/// The strictly typed response of an [`Action::on_execute`] handler.
+/// The strictly typed response of a [`Status::on_execute`] handler.
 ///
-/// Actions do not return arbitrary data — the response surface is fixed so the
-/// host and client always know exactly what an action can affect. Unknown or
-/// malformed fields are rejected at the SDK boundary.
+/// Status items do not return arbitrary data — the response surface is fixed so
+/// the host and client always know exactly what a status can affect. Unknown
+/// or malformed fields are rejected at the SDK boundary.
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-pub struct ActionExecuteResponse {
+pub struct StatusExecuteResponse {
     /// When set, the client opens a new pane of this addon's pane `name`.
     /// The host qualifies it with the addon id to form the pane id.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -790,8 +798,8 @@ pub struct ActionExecuteResponse {
     pub pane_behavior: Option<PaneBehavior>,
 }
 
-impl ActionExecuteResponse {
-    /// An action response that opens a new pane of this addon's pane `name`.
+impl StatusExecuteResponse {
+    /// A status response that opens a new pane of this addon's pane `name`.
     pub fn open_pane(kind: &str) -> Self {
         Self {
             open_pane: Some(kind.to_string()),
@@ -800,7 +808,7 @@ impl ActionExecuteResponse {
         }
     }
 
-    /// An action response that opens this addon's pane `name` with a
+    /// A status response that opens this addon's pane `name` with a
     /// JSON-serializable payload.
     pub fn open_pane_with_params(kind: &str, params: serde_json::Value) -> Self {
         Self {
@@ -823,23 +831,24 @@ impl ActionExecuteResponse {
     }
 }
 
-/// An action item that appears in the addon's status bar, tab bar, or sidebar.
+/// A status item that appears in the addon's status bar.
 /// Can be a simple status indicator or a command button with a handler.
-pub struct Action {
+pub struct Status {
     pub id: String,
     pub title: String,
     pub icon: String,
     pub description: String,
-    /// Whether executing this global UI action requires workspace write access.
+    /// Whether executing this global UI status requires workspace write access.
     pub requires_write: bool,
-    /// Default placement when the action is first enabled (e.g. `sidebar`,
-    /// `statusbar-left`, `tabbar`). Empty means the action is hidden until the
-    /// user explicitly places it. The user can always move or hide it later.
+    /// Default placement when the status is first enabled (e.g.
+    /// `statusbar-left`, `statusbar-right`). Empty means the status is hidden
+    /// until the user explicitly places it. The user can always move or hide it
+    /// later.
     pub location: String,
-    pub(crate) handler: Option<ActionHandler>,
+    pub(crate) handler: Option<StatusHandler>,
 }
 
-impl Action {
+impl Status {
     pub fn new(id: &str) -> Self {
         Self {
             id: id.to_string(),
@@ -852,13 +861,13 @@ impl Action {
         }
     }
 
-    /// Mark this global action as safe for read-only workspace viewers.
+    /// Mark this global status as safe for read-only workspace viewers.
     pub fn read_only(mut self) -> Self {
         self.requires_write = false;
         self
     }
 
-    /// Require write access when this global action is executed (the default).
+    /// Require write access when this global status is executed (the default).
     pub fn requires_write(mut self, requires_write: bool) -> Self {
         self.requires_write = requires_write;
         self
@@ -879,9 +888,9 @@ impl Action {
         self
     }
 
-    /// Set the default location where this action should appear when first
-    /// enabled (e.g. `"sidebar"`, `"statusbar-left"`, `"statusbar-right"`,
-    /// `"tabbar"`). The user can move or hide it afterwards.
+    /// Set the default location where this status should appear when first
+    /// enabled (e.g. `"statusbar-left"`, `"statusbar-right"`). The user can
+    /// move or hide it afterwards.
     pub fn location(mut self, location: &str) -> Self {
         self.location = location.to_string();
         self
@@ -889,8 +898,8 @@ impl Action {
 
     pub fn on_execute<F, Fut>(mut self, f: F) -> Self
     where
-        F: Fn(&ActionRequest, &AddonContext) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<ActionExecuteResponse, AddonError>> + Send + 'static,
+        F: Fn(&StatusRequest, &AddonContext) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<StatusExecuteResponse, AddonError>> + Send + 'static,
     {
         self.handler = Some(Arc::new(move |req, ctx| Box::pin(f(req, ctx))));
         self
@@ -1009,7 +1018,7 @@ pub struct Addon {
     pub layouts: Vec<Layout>,
     pub collections: Vec<AddonCollection>,
     pub app_events: Vec<Event>,
-    pub actions: Vec<Action>,
+    pub statuses: Vec<Status>,
     pub config_fields: Vec<ConfigField>,
     pub backend_queries: Vec<BackendOperation>,
     pub backend_mutations: Vec<BackendOperation>,
@@ -1039,7 +1048,7 @@ impl Addon {
             layouts: Vec::new(),
             collections: Vec::new(),
             app_events: Vec::new(),
-            actions: Vec::new(),
+            statuses: Vec::new(),
             config_fields: Vec::new(),
             backend_queries: Vec::new(),
             backend_mutations: Vec::new(),
@@ -1128,8 +1137,8 @@ impl Addon {
         self.app_events.push(event);
         self
     }
-    pub fn action(mut self, action: Action) -> Self {
-        self.actions.push(action);
+    pub fn status(mut self, status: Status) -> Self {
+        self.statuses.push(status);
         self
     }
     pub fn config(mut self, field: ConfigField) -> Self {

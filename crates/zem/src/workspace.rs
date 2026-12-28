@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use tokio::sync::broadcast;
 
 use crate::addon_manager::AddonManager;
 use crate::api::context::AppContext;
 use crate::api::helpers::{attach_resolved_cwd_one, build_event};
 use crate::db::Database;
-use crate::types::{Event, Session};
+use crate::types::{Event, Session, Tab};
 
 /// Validated input for creating a session. Callers only provide user-facing
 /// fields; persistence, default tab creation, resolved cwd, and events stay
@@ -90,6 +92,111 @@ pub async fn create_session_for_context(
     input: NewSession,
 ) -> std::result::Result<Session, CreateSessionError> {
     create_session(&ctx.db, &ctx.addon_manager, &ctx.event_tx, input).await
+}
+
+/// Validated input for creating a tab in an existing session. Persistence,
+/// default-layout selection, optional initial pane creation, and events stay
+/// owned by this service.
+#[derive(Debug, Clone)]
+pub struct NewTab {
+    pub session_id: i32,
+    pub name: String,
+    /// Optional tab working directory (absolute, existing). When set, panes in
+    /// the tab resolve their cwd from it instead of the session's cwd.
+    pub cwd: Option<String>,
+    /// Optional qualified pane kind (`<addon id>:<pane>`) to open in the tab.
+    pub pane_kind: Option<String>,
+}
+
+/// Create a tab through the same core path as `POST /api/tab`, optionally with
+/// a tab working directory and an initial pane. Returns the tab and the
+/// created pane's id (if any).
+pub async fn create_tab(
+    ctx: &Arc<AppContext>,
+    input: NewTab,
+) -> std::result::Result<(Tab, Option<i32>), String> {
+    if input.session_id <= 0 {
+        return Err("session_id must be positive".to_string());
+    }
+    let session = ctx
+        .db
+        .get_session(input.session_id)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Session not found".to_string())?;
+
+    let name = input.name.trim();
+    let name = if name.is_empty() { "Tab" } else { name };
+    crate::api::api_types::validate_name(name)?;
+
+    let cwd = match input.cwd.as_deref() {
+        Some(cwd) if !cwd.trim().is_empty() => Some(existing_absolute_directory(cwd)?),
+        _ => None,
+    };
+    let pane_kind = input
+        .pane_kind
+        .as_deref()
+        .map(str::trim)
+        .filter(|kind| !kind.is_empty());
+    if let Some(kind) = pane_kind {
+        if !ctx.addon_manager.has_pane_id(kind) {
+            return Err(format!("unknown pane id '{}'", kind));
+        }
+    }
+
+    let layout_type = crate::layout::host::default_layout_for_new_tab(
+        &ctx.db,
+        &ctx.addon_manager,
+        session.default_layout_type.as_deref(),
+    )
+    .await;
+    let tab = ctx
+        .db
+        .create_tab_with_layout(session.id, name, None, &layout_type)
+        .await
+        .map_err(|error| error.to_string())?;
+    if let Some(cwd) = &cwd {
+        ctx.db
+            .set_tab_cwd(tab.id, Some(cwd))
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    let tab = ctx
+        .db
+        .get_tab(tab.id)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "tab not found".to_string())?;
+
+    let mut pane_id = None;
+    if let Some(kind) = pane_kind {
+        let snapshot = crate::api::layout::create_pane_engine(
+            ctx,
+            tab.id,
+            kind,
+            "",
+            serde_json::json!({}),
+            serde_json::json!({}),
+        )
+        .await
+        .map_err(|error| error.error.to_string())?;
+        pane_id = snapshot.focused_pane_id;
+    }
+
+    let event_payload =
+        serde_json::json!({ "tab_id": tab.id, "session_id": tab.session_id, "name": tab.name });
+    ctx.addon_manager
+        .fire_app_event("tab_created", &event_payload)
+        .await;
+    let _ = ctx.event_tx.send(build_event("tab_created", &event_payload));
+
+    // The new tab is the session's focused tab; if that session is focused,
+    // addon status items and the file watcher must follow its cwd.
+    if ctx.get_focused_session_id().await == Some(tab.session_id) {
+        ctx.activate_tab_cwd(tab.session_id).await;
+    }
+
+    Ok((tab, pane_id))
 }
 
 /// Validate an addon-supplied directory path for the narrow host command.

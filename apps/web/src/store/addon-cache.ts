@@ -9,6 +9,7 @@ const PARAM_TYPES = new Set<AddonOperationParam['type']>([
   'integer',
   'boolean',
   'select',
+  'path',
 ])
 
 function normalizeOperationParams(

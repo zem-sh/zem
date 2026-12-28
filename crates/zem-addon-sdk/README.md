@@ -1,7 +1,7 @@
 # zem-addon-sdk
 
 Build addons for [zem](https://github.com/zem-sh/zem): backend operations, panes,
-status-bar actions, app-event handlers, config fields, and access to host services
+status-bar statuses, app-event handlers, config fields, and access to host services
 (settings, storage, notifications, pane control) — all over a JSON Unix-socket
 protocol.
 
@@ -96,7 +96,7 @@ The addon binary should be named `addon` and call `init` with an `Addon`:
 
 ```rust
 use serde_json::json;
-use zem_addon_sdk::{init, Action, ActionExecuteResponse, Addon, Pane};
+use zem_addon_sdk::{init, Status, StatusExecuteResponse, Addon, Pane};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -124,14 +124,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     async move { Ok(json!({ "greeting": format!("hello {name}") })) }
                 }),
         )
-        .action(
-            Action::new("hello_open")
+        .status(
+            Status::new("hello_open")
                 .read_only()
                 .title("Open hello pane")
                 .icon("nerd:hand-wave")
                 .location("statusbar-right")
                 .on_execute(|_req, _ctx| async move {
-                    Ok(ActionExecuteResponse::open_pane("hello"))
+                    Ok(StatusExecuteResponse::open_pane("hello"))
                 }),
         );
 
@@ -167,7 +167,7 @@ cp target/release/addon ~/.zem/addon/hello/
 | `operation(BackendOperation)` | Declare a pane-independent query/mutation with title, description, icon, and input parameter schema |
 | `pane(Pane)` | Declare a pane type (optional) |
 | `layout(Layout)` | Declare a layout engine (`layout_init` / `apply` / `place` / `remove` / `present`) |
-| `action(Action)` | Declare a global action (command palette / status bar) |
+| `status(Status)` | Declare a global status item (command palette / status bar) |
 | `event(Event)` | Handle a host event (`cwd_changed`, `log_level_changed`, …) |
 | `config(ConfigField)` | Expose a setting to the user |
 | `collection(id, name)` | Register a pane collection (enabled by default) |
@@ -256,11 +256,31 @@ BackendOperation::mutation("create_worktree", OperationScope::Server, |req, ctx|
 
 Use it through `.operation(BackendOperation::mutation(...))` on `Addon`.
 `OperationParam` supports `string`, `textarea`, `number`, `integer`,
-`boolean`, and `select` (with `(value, label)` choices), plus `title`,
-`description`, `placeholder`, `default_value`, and `required`. The handler
+`boolean`, `select` (with `(value, label)` choices), and `path` (a plain
+string rendered with a directory picker), plus `title`, `description`,
+`placeholder`, `default_value`, and `required`. The handler
 still receives the payload as JSON; the schema is presentation metadata and is
 validated by the host (non-empty unique names, select choices, and defaults
 matching their type).
+
+An operation may also return clickable follow-up actions in its result:
+
+```json
+{
+  "actions": [
+    {
+      "label": "feature/x",
+      "description": "feature/x · /src/project-feature-x",
+      "operation": "open_worktree",
+      "kind": "mutation",
+      "params": { "path": "/src/project-feature-x" }
+    }
+  ]
+}
+```
+
+`operation` names another operation of the same add-on, which the client runs
+with the same target and the given `params` when the row is clicked.
 
 The manifest exposes these under `[[query.params]]` / `[[mutation.params]]`
 (and `[[pane.query.params]]` / `[[pane.mutation.params]]`), with
@@ -307,18 +327,18 @@ Scheduled runs keep the schedule owner's identity, enforce the same concurrency
 limit and per-task active-run exclusion as script tasks, record output/status in
 task run history, and can be cancelled through `POST /api/task/cancel`.
 
-## Actions
+## Statuses
 
-`Action::new(id)` with `.title(...)`, `.icon(...)`, `.description(...)`,
+`Status::new(id)` with `.title(...)`, `.icon(...)`, `.description(...)`,
 `.location(...)`, `.read_only()`, `.requires_write(bool)`, and
-`.on_execute(f)`. Execute handlers return an `ActionExecuteResponse`:
+`.on_execute(f)`. Execute handlers return a `StatusExecuteResponse`:
 
-- `ActionExecuteResponse::open_pane("hello")` — open a pane of that type
-- `ActionExecuteResponse::open_pane_with_params("hello", json!({...}))`
+- `StatusExecuteResponse::open_pane("hello")` — open a pane of that type
+- `StatusExecuteResponse::open_pane_with_params("hello", json!({...}))`
 - `.focus_existing()` / `.force_create()`
 
-Actions can be updated at runtime with `ctx.set_action(...)` — this is how the
-notes addon pushes a live select of saved notes into its `open_note` action.
+Statuses can be updated at runtime with `ctx.set_status_item(...)` — this is how the
+notes addon pushes a live select of saved notes into its `open_note` status.
 
 ## Talking to the host: `AddonContext`
 
@@ -331,7 +351,7 @@ It talks to the host's internal service socket and offers:
 | `get_data` / `append_data` / `set_pane_data` | Per-pane byte storage |
 | `get_global_data` / `set_global_data` | Per-addon global storage |
 | `set_status`, `set_extra`, `set_temp_name`, `set_temp_icon`, `set_cwd` | Update the pane's frame |
-| `set_action` | Push a runtime action (with a `view` and an `action` command) |
+| `set_status_item` | Push a runtime status item (with a `view` and an `action` command) |
 | `set_pane_collection` | Move a pane between collections |
 | `notify` | Show a host notification |
 | `notify_if_unfocused` | Show a notification only while its pane is unfocused |
@@ -340,6 +360,7 @@ It talks to the host's internal service socket and offers:
 | `close_pane` | Close a pane through the host's layout engine |
 | `validate_path_access` | Check a path against the authenticated caller's access rules |
 | `create_session(name, cwd)` | Ask the host to create a session for an existing absolute directory (requires the `workspace.create_session` capability) |
+| `create_tab(session_id, name, cwd, pane)` | Ask the host to open a tab in a session, rooted at an existing absolute cwd, optionally with an initial pane kind (requires the `workspace.create_tab` capability) |
 
 Requests are serialized over one persistent connection. Each request has a
 bounded deadline; transport failures reconnect on the next call, but an
@@ -347,9 +368,9 @@ in-flight request is never transparently replayed because the mutation may
 already have executed.
 
 Addons that use newer host APIs declare them with `.require_zem_capability(...)`.
-Current host capabilities are `notification.unfocused` and
-`workspace.create_session` (narrow host-owned session creation for workspace and
-worktree workflows). Zem checks requirements and the manifest's minimum
+Current host capabilities are `notification.unfocused`,
+`workspace.create_session` and `workspace.create_tab` (narrow host-owned session
+and tab creation for workspace and worktree workflows). Zem checks requirements and the manifest's minimum
 Zem/protocol versions before install, update, startup, and hot load.
 `ctx.get_host_info()` is also available for runtime decisions when behavior can
 adapt to the host instead of requiring a fixed capability.

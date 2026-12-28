@@ -243,7 +243,7 @@ async fn insert_host_pane(
     let mut pane = crate::Pane::new(tab.id, kind.to_string(), name.to_string());
     pane.extra = extra;
     pane.icon = ctx.addon_manager.default_pane_icon(kind);
-    pane.cwd = super::helpers::resolve_session_cwd(&ctx.db, tab.session_id).await;
+    pane.cwd = super::helpers::resolve_tab_cwd(&ctx.db, tab).await;
     ctx.db.upsert_pane(&pane).await.map_err(internal_error)
 }
 
@@ -552,26 +552,6 @@ pub async fn create_pane(
         .as_deref()
         .and_then(|s| serde_json::from_str(s).ok())
         .unwrap_or(json!({}));
-    let _guard = ctx.layout_locks.lock(tab_id).await;
-    let tab = ctx
-        .db
-        .get_tab(tab_id)
-        .await?
-        .ok_or_else(|| not_found("tab not found"))?;
-    require_engine(&ctx, &tab.layout_type).await?;
-
-    let created = insert_host_pane(
-        &ctx,
-        &tab,
-        &body.kind,
-        body.name.as_deref().unwrap_or(""),
-        extra,
-    )
-    .await?;
-
-    let mut loaded = host::load(&ctx.db, tab_id, Some(&ctx.addon_manager))
-        .await
-        .map_err(internal_error)?;
     let mut hint = body.hint.clone().unwrap_or(json!({}));
     if let Some(width) = body.width {
         hint["width"] = json!(width);
@@ -579,10 +559,44 @@ pub async fn create_pane(
     if let Some(after) = body.after_pane_id {
         hint["after_pane_id"] = json!(after);
     }
-
     if let Some(split_from) = body.split_from {
         hint["split_from"] = json!(split_from);
     }
+    let snapshot = create_pane_engine(
+        &ctx,
+        tab_id,
+        &body.kind,
+        body.name.as_deref().unwrap_or(""),
+        extra,
+        hint,
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse { data: snapshot })))
+}
+
+/// Insert a pane into a tab and place it through the tab's layout engine.
+/// Shared by the HTTP API and the narrow `create_tab` host command.
+pub(crate) async fn create_pane_engine(
+    ctx: &Arc<AppContext>,
+    tab_id: i32,
+    kind: &str,
+    name: &str,
+    extra: Value,
+    hint: Value,
+) -> Result<LayoutSnapshot> {
+    let _guard = ctx.layout_locks.lock(tab_id).await;
+    let tab = ctx
+        .db
+        .get_tab(tab_id)
+        .await?
+        .ok_or_else(|| not_found("tab not found"))?;
+    require_engine(ctx, &tab.layout_type).await?;
+
+    let created = insert_host_pane(ctx, &tab, kind, name, extra).await?;
+
+    let mut loaded = host::load(&ctx.db, tab_id, Some(&ctx.addon_manager))
+        .await
+        .map_err(internal_error)?;
     let document = host::place_engine(
         &ctx.addon_manager,
         &tab.layout_type,
@@ -594,9 +608,9 @@ pub async fn create_pane(
     .map_err(|e| bad_request(e.0))?;
 
     if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(created.id)).await {
-        broadcast_focus(&ctx, tab_id, created.id, revision, None);
+        broadcast_focus(ctx, tab_id, created.id, revision, None);
     }
-    let snapshot = persist_loaded(&ctx, &mut loaded, document).await?;
+    let snapshot = persist_loaded(ctx, &mut loaded, document).await?;
     ctx.addon_manager
         .fire_app_event(
             "pane_created",
@@ -609,7 +623,7 @@ pub async fn create_pane(
             }),
         )
         .await;
-    Ok((StatusCode::CREATED, Json(ApiResponse { data: snapshot })))
+    Ok(snapshot)
 }
 
 #[utoipa::path(delete, path = "/api/layout/{tab_id}/pane/{pane_id}", tag = "layout",

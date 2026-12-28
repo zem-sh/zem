@@ -1,17 +1,17 @@
 // ─── Addon catalog ────────────────────────────────────────────────────────────
 // The catalog lives in the react-query cache, not in component state: the
 // palette unmounts when it closes, so a per-open effect used to refetch every
-// addon manifest, action list and preset on each open. Now it is warmed while
+// addon manifest, status list and preset on each open. Now it is warmed while
 // the app is idle, read from cache on open, and only refetched when its
 // membership can actually have changed.
 
 import { useEffect, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRegisteredPanes } from '@zem-sh/pane'
-import { addonApi, actionApi, presetApi } from '@/lib/api'
+import { addonApi, statusApi, presetApi } from '@/lib/api'
 import { addonCache, type AddonOperationDef } from '@/store/addon-cache'
 
-export interface PaletteAddonAction {
+export interface PaletteAddonStatus {
   addonId: string
   addonName: string
   id: string
@@ -32,7 +32,7 @@ export interface PaletteAddonAction {
 export interface AddonCatalog {
   operations: AddonOperationDef[]
   commands: AddonOperationDef[]
-  actions: PaletteAddonAction[]
+  statuses: PaletteAddonStatus[]
   serverPresets: string[]
 }
 
@@ -45,7 +45,7 @@ export const paletteCatalogKeys = {
   all: ['palette-catalog'] as const,
   operations: (paneKindsKey: string) => [...paletteCatalogKeys.all, 'operations', paneKindsKey] as const,
   commands: () => [...paletteCatalogKeys.all, 'commands'] as const,
-  actions: () => [...paletteCatalogKeys.all, 'actions'] as const,
+  statuses: () => [...paletteCatalogKeys.all, 'statuses'] as const,
   serverPresets: () => [...paletteCatalogKeys.all, 'server-presets'] as const,
 }
 
@@ -107,34 +107,34 @@ function commandOperationsOptions() {
   }
 }
 
-function actionsOptions() {
+function statusesOptions() {
   return {
-    queryKey: paletteCatalogKeys.actions(),
-    queryFn: async (): Promise<PaletteAddonAction[]> => {
-      // One failing endpoint must not hide the actions the others returned.
-      const [rawActions, positions, installedAddons] = await Promise.all([
-        safe(addonApi.getAllActions(), {} as Record<string, Array<Record<string, unknown>>>),
-        safe(actionApi.getPositionsFlat(), []),
+    queryKey: paletteCatalogKeys.statuses(),
+    queryFn: async (): Promise<PaletteAddonStatus[]> => {
+      // One failing endpoint must not hide the statuses the others returned.
+      const [rawStatuses, positions, installedAddons] = await Promise.all([
+        safe(addonApi.getAllStatuses(), {} as Record<string, Array<Record<string, unknown>>>),
+        safe(statusApi.getPositionsFlat(), []),
         safe(addonApi.listInstalled(), [] as Array<{ id: string; name: string }>),
       ])
       const positionMap = new Map(
         positions.map((position) => [`${position.addon_id}::${position.item_id}`, position]),
       )
       const addonNames = new Map(installedAddons.map((addon) => [addon.id, addon.name]))
-      return Object.entries(rawActions).flatMap(([addonId, values]) =>
-        values.map((action) => {
-          const position = positionMap.get(`${addonId}::${action.id}`)
+      return Object.entries(rawStatuses).flatMap(([addonId, values]) =>
+        values.map((status) => {
+          const position = positionMap.get(`${addonId}::${status.id}`)
           return {
             addonId,
             addonName: addonNames.get(addonId) ?? addonId,
-            id: action.id as string,
-            title: position?.title || (action.id as string).replace(/[-_]/g, ' '),
-            description: position?.description || 'Addon action',
+            id: status.id as string,
+            title: position?.title || (status.id as string).replace(/[-_]/g, ' '),
+            description: position?.description || 'Addon status',
             icon: position?.icon || '',
-            requiresWrite: Boolean(action.requires_write),
-            uiAction: action.ui_action as PaletteAddonAction['uiAction'],
+            requiresWrite: Boolean(status.requires_write),
+            uiAction: status.ui_action as PaletteAddonStatus['uiAction'],
             location: position?.location,
-            executable: Boolean(action.executable),
+            executable: Boolean(status.executable),
           }
         }),
       )
@@ -164,7 +164,7 @@ export function useAddonCatalog(paneKindsKey: string, enabled: boolean): AddonCa
     enabled,
     placeholderData: keepPreviousData,
   })
-  const actions = useQuery({ ...actionsOptions(), enabled, placeholderData: keepPreviousData })
+  const statuses = useQuery({ ...statusesOptions(), enabled, placeholderData: keepPreviousData })
   const serverPresets = useQuery({
     ...serverPresetsOptions(),
     enabled,
@@ -173,24 +173,24 @@ export function useAddonCatalog(paneKindsKey: string, enabled: boolean): AddonCa
 
   const operationsData = operations.data
   const commandsData = commands.data
-  const actionsData = actions.data
+  const statusesData = statuses.data
   const serverPresetsData = serverPresets.data
 
   return useMemo(
     () => ({
       operations: operationsData ?? [],
       commands: commandsData ?? [],
-      actions: actionsData ?? [],
+      statuses: statusesData ?? [],
       serverPresets: serverPresetsData ?? [],
     }),
-    [operationsData, commandsData, actionsData, serverPresetsData],
+    [operationsData, commandsData, statusesData, serverPresetsData],
   )
 }
 
 /**
  * Rebuild the catalog only when its membership can change: addons
- * installed/updated/uninstalled, or action positions edited. Status updates
- * (`addon_action_updated`) arrive continuously and do not change the catalog,
+ * installed/updated/uninstalled, or status positions edited. Status updates
+ * (`addon_status_updated`) arrive continuously and do not change the catalog,
  * so refreshing on them would keep the palette refetching in a loop.
  */
 export function useAddonCatalogInvalidation(): void {
@@ -201,10 +201,10 @@ export function useAddonCatalogInvalidation(): void {
       addonCache.invalidate()
       void queryClient.invalidateQueries({ queryKey: paletteCatalogKeys.all })
     }
-    window.addEventListener('action_positions_changed', refresh)
+    window.addEventListener('status_positions_changed', refresh)
     window.addEventListener('addon_list_changed', refresh)
     return () => {
-      window.removeEventListener('action_positions_changed', refresh)
+      window.removeEventListener('status_positions_changed', refresh)
       window.removeEventListener('addon_list_changed', refresh)
     }
   }, [queryClient])
@@ -220,7 +220,7 @@ export function useAddonCatalogPrefetch(paneKindsKey: string, enabled: boolean):
       // prefetchQuery respects staleTime, so this is a no-op while fresh.
       void queryClient.prefetchQuery(operationsOptions(paneKindsKey))
       void queryClient.prefetchQuery(commandOperationsOptions())
-      void queryClient.prefetchQuery(actionsOptions())
+      void queryClient.prefetchQuery(statusesOptions())
       void queryClient.prefetchQuery(serverPresetsOptions())
     }
     if (typeof requestIdleCallback === 'function') {

@@ -67,6 +67,7 @@ pub async fn clone_tab_by_id(
         &crate::types::preset::PresetTab {
             name: new_tab.name.clone(),
             icon: new_tab.icon.clone(),
+            cwd: tab.cwd.clone(),
             position: new_tab.position,
             pinned: new_tab.pinned,
             layout_type: tab.layout_type.clone(),
@@ -123,6 +124,7 @@ pub async fn clone_tab(
         &crate::types::preset::PresetTab {
             name: new_tab.name.clone(),
             icon: new_tab.icon.clone(),
+            cwd: tab.cwd.clone(),
             position: new_tab.position,
             pinned: new_tab.pinned,
             layout_type: tab.layout_type.clone(),

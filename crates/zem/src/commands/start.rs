@@ -363,7 +363,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
         .flatten()
         .and_then(|v| v.parse().ok());
     if let Some(session_id) = focused_session_id {
-        if let Some(cwd) = crate::api::helpers::resolve_session_cwd(&db, session_id).await {
+        if let Some(cwd) = crate::api::helpers::resolve_focused_tab_cwd(&db, session_id).await {
             if !cwd.is_empty() {
                 addon_manager
                     .fire_app_event(

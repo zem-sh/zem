@@ -117,7 +117,7 @@ fn build_server(
     let mut mutations = HashMap::new();
     let mut backend_queries = HashMap::new();
     let mut backend_mutations = HashMap::new();
-    let mut actions: HashMap<String, crate::builders::ActionHandler> = HashMap::new();
+    let mut statuses: HashMap<String, crate::builders::StatusHandler> = HashMap::new();
     let mut input_handlers: HashMap<String, crate::builders::InputHandler> = HashMap::new();
     let mut pane_lifecycle = HashMap::new();
     let mut pane_collections = HashMap::new();
@@ -125,12 +125,12 @@ fn build_server(
     let mut layouts = HashMap::new();
     let serve_sessions = Arc::new(crate::serve::ServeSessions::new());
 
-    // Register global action handlers. Actions are the only global executable
+    // Register global status handlers. Statuses are the only global executable
     // surface; pane queries and mutations are registered separately below.
-    for action in &addon.actions {
-        if let Some(ref handler) = action.handler {
+    for status in &addon.statuses {
+        if let Some(ref handler) = status.handler {
             let handler = handler.clone();
-            actions.insert(action.id.clone(), handler);
+            statuses.insert(status.id.clone(), handler);
         }
     }
 
@@ -288,7 +288,7 @@ fn build_server(
         mutations,
         backend_queries,
         backend_mutations,
-        actions,
+        statuses,
         input_handlers,
         pane_lifecycle,
         pane_collections,

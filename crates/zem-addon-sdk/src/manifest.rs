@@ -285,7 +285,7 @@ mod tests {
                 .title("Create worktree")
                 .description("Create a session for a worktree")
                 .params(vec![
-                    OperationParam::string("path")
+                    OperationParam::path("path")
                         .title("Worktree path")
                         .required(),
                     OperationParam::boolean("reuse").default_value("false"),
@@ -294,7 +294,7 @@ mod tests {
             ),
         );
         assert!(toml.contains("[[mutation]]\nname = \"create_worktree\"\nscope = \"server\"\ntitle = \"Create worktree\"\ndescription = \"Create a session for a worktree\""));
-        assert!(toml.contains("[[mutation.params]]\nname = \"path\"\ntype = \"string\"\ntitle = \"Worktree path\"\nrequired = true"));
+        assert!(toml.contains("[[mutation.params]]\nname = \"path\"\ntype = \"path\"\ntitle = \"Worktree path\"\nrequired = true"));
         assert!(toml.contains(
             "[[mutation.params]]\nname = \"reuse\"\ntype = \"boolean\"\ndefault = \"false\""
         ));
@@ -537,33 +537,33 @@ pub fn generate_manifest(addon: &Addon) -> String {
         ));
     }
 
-    for action in &addon.actions {
+    for status in &addon.statuses {
         toml.push_str(&format!(
-            "\n[[action]]\nid = \"{}\"\n",
-            toml_string(&action.id)
+            "\n[[status]]\nid = \"{}\"\n",
+            toml_string(&status.id)
         ));
-        if action.handler.is_some() {
+        if status.handler.is_some() {
             toml.push_str("executable = true\n");
         }
-        if !action.requires_write {
+        if !status.requires_write {
             toml.push_str("requires_write = false\n");
         }
-        if !action.title.is_empty() {
-            toml.push_str(&format!("title = \"{}\"\n", toml_string(&action.title)));
+        if !status.title.is_empty() {
+            toml.push_str(&format!("title = \"{}\"\n", toml_string(&status.title)));
         }
-        if !action.icon.is_empty() {
-            toml.push_str(&format!("icon = \"{}\"\n", toml_string(&action.icon)));
+        if !status.icon.is_empty() {
+            toml.push_str(&format!("icon = \"{}\"\n", toml_string(&status.icon)));
         }
-        if !action.description.is_empty() {
+        if !status.description.is_empty() {
             toml.push_str(&format!(
                 "description = \"{}\"\n",
-                toml_string(&action.description)
+                toml_string(&status.description)
             ));
         }
-        if !action.location.is_empty() {
+        if !status.location.is_empty() {
             toml.push_str(&format!(
                 "location = \"{}\"\n",
-                toml_string(&action.location)
+                toml_string(&status.location)
             ));
         }
     }

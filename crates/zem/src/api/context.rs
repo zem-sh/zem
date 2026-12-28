@@ -224,20 +224,14 @@ impl AppContext {
             .and_then(|v| v.parse().ok())
     }
 
-    /// Make a session's resolved working directory the active one everywhere:
-    /// fire `cwd_changed` for addons (status items, version control, notes),
-    /// retarget the file watcher at it, and tell clients so any UI showing a
-    /// session's directory converges. Focus changes must go through here —
-    /// without it addons keep operating on the previously focused directory.
-    pub async fn activate_session_cwd(&self, session_id: i32) {
-        let cwd = super::helpers::resolve_session_cwd(&self.db, session_id)
+    /// Make the focused tab's effective directory the active one everywhere:
+    /// fire `cwd_changed` for addons (status items, version control, notes)
+    /// and retarget the file watcher at it. A tab with its own cwd (e.g. a
+    /// worktree tab) wins over the session's resolved cwd.
+    pub async fn activate_tab_cwd(&self, session_id: i32) {
+        let cwd = super::helpers::resolve_focused_tab_cwd(&self.db, session_id)
             .await
             .unwrap_or_default();
-
-        self.broadcast_event(
-            "session_cwd_changed",
-            &serde_json::json!({ "session_id": session_id, "cwd": cwd }),
-        );
 
         self.addon_manager
             .fire_app_event(
@@ -253,5 +247,23 @@ impl AppContext {
         if !cwd.is_empty() && self.presence.has_any_connections().await {
             self.file_watcher.update_cwd(&cwd).await;
         }
+    }
+
+    /// Make a session's resolved working directory the active one everywhere:
+    /// broadcast the session directory for clients, then activate the focused
+    /// tab's effective directory for addons and the file watcher. Focus
+    /// changes must go through here — without it addons keep operating on the
+    /// previously focused directory.
+    pub async fn activate_session_cwd(&self, session_id: i32) {
+        let cwd = super::helpers::resolve_session_cwd(&self.db, session_id)
+            .await
+            .unwrap_or_default();
+
+        self.broadcast_event(
+            "session_cwd_changed",
+            &serde_json::json!({ "session_id": session_id, "cwd": cwd }),
+        );
+
+        self.activate_tab_cwd(session_id).await;
     }
 }

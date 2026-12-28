@@ -279,13 +279,13 @@ pub struct ExecuteAddonOperationBody {
 
 #[derive(Serialize, ToSchema)]
 #[serde(tag = "scope", rename_all = "snake_case")]
-pub enum AddonActionTarget {
+pub enum AddonStatusTarget {
     Server,
     Session { session_id: i32 },
     Pane { pane_id: i32 },
 }
 
-impl<'de> Deserialize<'de> for AddonActionTarget {
+impl<'de> Deserialize<'de> for AddonStatusTarget {
     fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
@@ -294,11 +294,11 @@ impl<'de> Deserialize<'de> for AddonActionTarget {
         let value = serde_json::Value::deserialize(deserializer)?;
         let object = value
             .as_object()
-            .ok_or_else(|| D::Error::custom("action target must be an object"))?;
+            .ok_or_else(|| D::Error::custom("status target must be an object"))?;
         let scope = object
             .get("scope")
             .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| D::Error::custom("action target requires a string scope"))?;
+            .ok_or_else(|| D::Error::custom("status target requires a string scope"))?;
         let reject_unknown = |allowed: &[&str]| -> std::result::Result<(), D::Error> {
             if let Some(field) = object
                 .keys()
@@ -311,7 +311,7 @@ impl<'de> Deserialize<'de> for AddonActionTarget {
         match scope {
             "server" => {
                 reject_unknown(&["scope"])?;
-                Ok(AddonActionTarget::Server)
+                Ok(AddonStatusTarget::Server)
             }
             "session" => {
                 reject_unknown(&["scope", "session_id"])?;
@@ -322,7 +322,7 @@ impl<'de> Deserialize<'de> for AddonActionTarget {
                     .ok_or_else(|| {
                         D::Error::custom("session target requires integer session_id")
                     })?;
-                Ok(AddonActionTarget::Session { session_id })
+                Ok(AddonStatusTarget::Session { session_id })
             }
             "pane" => {
                 reject_unknown(&["scope", "pane_id"])?;
@@ -331,7 +331,7 @@ impl<'de> Deserialize<'de> for AddonActionTarget {
                     .and_then(serde_json::Value::as_i64)
                     .and_then(|id| i32::try_from(id).ok())
                     .ok_or_else(|| D::Error::custom("pane target requires integer pane_id"))?;
-                Ok(AddonActionTarget::Pane { pane_id })
+                Ok(AddonStatusTarget::Pane { pane_id })
             }
             other => Err(D::Error::custom(format!("unknown target scope '{other}'"))),
         }
@@ -339,9 +339,9 @@ impl<'de> Deserialize<'de> for AddonActionTarget {
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct ExecuteAddonActionBody {
+pub struct ExecuteAddonStatusBody {
     pub params: Option<String>,
-    pub target: AddonActionTarget,
+    pub target: AddonStatusTarget,
 }
 
 /// OpenAPI shape of a coded addon error (matching `zem_addon_protocol::AddonError`).
@@ -362,7 +362,7 @@ pub struct ExecuteAddonOperationResponse {
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateActionBody {
+pub struct UpdateStatusBody {
     pub view: Vec<StatusElementBody>,
     pub options_json: Option<String>,
 }
@@ -542,7 +542,7 @@ pub struct UpdateCollectionOverridesBody {
     pub overrides: Vec<CollectionOverrideBody>,
 }
 
-// ─── Action Positions ──────────────────────────────────────────────
+// ─── Status Positions ──────────────────────────────────────────────
 
 #[derive(Clone, Serialize, Deserialize, ToSchema)]
 pub struct AddonMetaBody {
@@ -554,7 +554,7 @@ pub struct AddonMetaBody {
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct ActionPositionBody {
+pub struct StatusPositionBody {
     pub addon_id: String,
     pub item_type: String,
     pub item_id: String,
@@ -566,18 +566,18 @@ pub struct ActionPositionBody {
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct ActionGroup {
+pub struct StatusGroup {
     pub addon: AddonMetaBody,
-    pub actions: Vec<ActionPositionBody>,
+    pub statuses: Vec<StatusPositionBody>,
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct UpdateActionPositionsBody {
-    pub positions: Vec<ActionPositionBody>,
+pub struct UpdateStatusPositionsBody {
+    pub positions: Vec<StatusPositionBody>,
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct EffectiveActionPositionResponse {
+pub struct EffectiveStatusPositionResponse {
     pub addon_id: String,
     pub item_id: String,
     pub item_type: String,
@@ -589,7 +589,7 @@ pub struct EffectiveActionPositionResponse {
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]
-pub struct EffectiveActionGroup {
+pub struct EffectiveStatusGroup {
     pub addon: AddonMetaBody,
-    pub actions: Vec<EffectiveActionPositionResponse>,
+    pub statuses: Vec<EffectiveStatusPositionResponse>,
 }

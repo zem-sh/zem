@@ -169,8 +169,9 @@ async fn handle_request(
         })),
         "close_pane" => handle_close_pane(ctx, pane_serve, &params).await,
         "create_session" => handle_create_session(db, addon_manager, event_tx, &params).await,
-        "update_action" => {
-            handle_update_action(addon_manager, event_tx, last_broadcast, &params).await
+        "create_tab" => handle_create_tab(ctx, &params).await,
+        "update_status" => {
+            handle_update_status(addon_manager, event_tx, last_broadcast, &params).await
         }
         "log" => handle_log(log_tx, log_buffer, &params).await,
         "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
@@ -606,12 +607,24 @@ async fn handle_set_cwd(
     } else {
         None
     };
+    // A tab with its own cwd (e.g. a worktree tab) is an override like a manual
+    // session cwd: pane navigation inside it must not hijack the session's
+    // auto cwd, so the session is never written for those panes.
+    let tab_cwd = tab
+        .as_ref()
+        .and_then(|t| t.cwd.as_deref())
+        .map(str::trim)
+        .filter(|cwd| !cwd.is_empty())
+        .map(str::to_string);
     let session_temp_cwd_matches = session
         .as_ref()
         .is_some_and(|p| p.temp_cwd.as_deref() == Some(cwd));
     // Empty cwds are never recorded on the session (they must not wipe a
     // previous value), so a repeated empty value is a no-op there too.
-    let session_cwd_unchanged = cwd.is_empty() || session_id <= 0 || session_temp_cwd_matches;
+    let session_cwd_unchanged = tab_cwd.is_some()
+        || cwd.is_empty()
+        || session_id <= 0
+        || session_temp_cwd_matches;
 
     // Nothing to write and nothing that could have changed for clients: the
     // pane already sits here and the session's auto cwd already matches.
@@ -629,7 +642,7 @@ async fn handle_set_cwd(
     // can fall back to it when no manual cwd is configured (auto working
     // directory). Only record non-empty cwds; never wipe a previously
     // recorded temp_cwd with an empty value.
-    if session_id > 0 && !cwd.is_empty() && !session_temp_cwd_matches {
+    if tab_cwd.is_none() && session_id > 0 && !cwd.is_empty() && !session_temp_cwd_matches {
         match db.set_session_temp_cwd(session_id, cwd).await {
             Ok(()) => {
                 // Keep the in-memory copy in sync so the resolved cwd below
@@ -651,7 +664,7 @@ async fn handle_set_cwd(
     // "Current (auto)" directory stays live even while a terminal navigates.
     // With a manual cwd set, the session's resolved directory is unaffected by
     // pane navigation, so nothing is broadcast.
-    if session_id > 0 && !cwd.is_empty() {
+    if tab_cwd.is_none() && session_id > 0 && !cwd.is_empty() {
         let has_manual_cwd = session
             .as_ref()
             .is_some_and(|p| p.cwd.as_deref().is_some_and(|c| !c.is_empty()));
@@ -678,7 +691,9 @@ async fn handle_set_cwd(
     // elsewhere. Pane-level navigation only drives the displayed directory when
     // no manual cwd is set.
     let addon_manager = addon_manager.clone();
-    let resolved_cwd = if session_id > 0 {
+    let resolved_cwd = if let Some(tab_cwd) = tab_cwd {
+        tab_cwd
+    } else if session_id > 0 {
         match session.as_ref() {
             Some(p) => resolve_cwd_from_session(p).unwrap_or_default(),
             None => resolve_session_cwd(db, session_id)
@@ -880,6 +895,83 @@ async fn handle_create_session(
     Ok(serde_json::json!({ "session": session }))
 }
 
+/// Narrow workspace host command: let a capable addon open a tab in an existing
+/// session, optionally rooted at its own working directory (e.g. a git
+/// worktree) and holding an initial pane.
+async fn handle_create_tab(
+    ctx: &std::sync::Arc<AppContext>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if addon_id.is_empty() {
+        return Err("addon_id is required".to_string());
+    }
+    let entry = ctx
+        .addon_manager
+        .entry_for_id(addon_id)
+        .map_err(|error| error.to_string())?;
+    if !entry
+        .manifest
+        .required_zem_capabilities
+        .iter()
+        .any(|capability| {
+            capability == crate::addon_manager::manifest::CAPABILITY_WORKSPACE_CREATE_TAB
+        })
+    {
+        return Err(format!(
+            "addon '{}' does not declare required capability '{}'",
+            addon_id,
+            crate::addon_manager::manifest::CAPABILITY_WORKSPACE_CREATE_TAB
+        ));
+    }
+
+    let session_id = params
+        .get("session_id")
+        .and_then(|v| v.as_i64())
+        .ok_or_else(|| "session_id is required".to_string())? as i32;
+    let name = params
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let cwd = params
+        .get("cwd")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+    let pane_kind = params
+        .get("pane")
+        .and_then(|v| v.as_str())
+        .map(str::to_string);
+
+    let (tab, pane_id) = crate::workspace::create_tab(
+        ctx,
+        crate::workspace::NewTab {
+            session_id,
+            name,
+            cwd,
+            pane_kind,
+        },
+    )
+    .await?;
+
+    tracing::info!(
+        tab_id = tab.id,
+        session_id = tab.session_id,
+        name = %tab.name,
+        cwd = ?tab.cwd,
+        addon = %addon_id,
+        "tab created by addon"
+    );
+
+    Ok(serde_json::json!({
+        "tab": tab,
+        "pane_id": pane_id,
+    }))
+}
+
 async fn handle_notify(
     db: &Database,
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
@@ -1052,7 +1144,7 @@ async fn handle_notify_status(
     Ok(serde_json::json!({ "id": notif.id, "delivered": true }))
 }
 
-async fn handle_update_action(
+async fn handle_update_status(
     addon_manager: &AddonManager,
     event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
     last_broadcast: &std::sync::Arc<Mutex<HashMap<String, String>>>,
@@ -1062,8 +1154,8 @@ async fn handle_update_action(
         .get("addon_id")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    let action_id = params
-        .get("action_id")
+    let status_id = params
+        .get("status_id")
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let data = params
@@ -1072,8 +1164,8 @@ async fn handle_update_action(
         .unwrap_or(serde_json::Value::Null);
 
     // Addons are spawned with ADDON_ID = manifest short key (e.g. "base"),
-    // so `set_action` broadcasts arrive with the short key. The frontend matches
-    // action updates against the positions table, which stores the canonical
+    // so `update_status` broadcasts arrive with the short key. The frontend matches
+    // status updates against the positions table, which stores the canonical
     // manifest id (e.g. "sh.zem.base"). Resolve the canonical id here so the
     // broadcast payload matches what the frontend filters on.
     let canonical_id = addon_manager
@@ -1117,7 +1209,7 @@ async fn handle_update_action(
         .unwrap_or("")
         .to_string();
 
-    let action = data.get("action").cloned();
+    let ui_action = data.get("action").cloned();
 
     // Build broadcast payload (before moving view)
     let view_json: Vec<serde_json::Value> = view
@@ -1133,26 +1225,26 @@ async fn handle_update_action(
         .collect();
 
     addon_manager
-        .update_action(
+        .update_status(
             &canonical_id,
-            action_id,
+            status_id,
             view,
             &options_json,
-            action.as_ref(),
+            ui_action.as_ref(),
         )
         .await
         .map_err(|e| e.to_string())?;
 
     let payload_str = serde_json::json!({
         "addon_id": canonical_id,
-        "action_id": action_id,
+        "status_id": status_id,
         "view": view_json,
-        "action": action,
+        "ui_action": ui_action,
     })
     .to_string();
 
-    // Dedup identical successive broadcasts per action.
-    let dedup_key = format!("{}:{}", addon_id, action_id);
+    // Dedup identical successive broadcasts per status.
+    let dedup_key = format!("{}:{}", addon_id, status_id);
     {
         let mut last = last_broadcast.lock().map_err(|e| e.to_string())?;
         if last.get(&dedup_key) == Some(&payload_str) {
@@ -1161,7 +1253,7 @@ async fn handle_update_action(
         last.insert(dedup_key, payload_str.clone());
     }
     let _ = event_tx.send(crate::types::Event {
-        event_type: "addon_action_updated".to_string(),
+        event_type: "addon_status_updated".to_string(),
         payload: payload_str,
         timestamp: std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

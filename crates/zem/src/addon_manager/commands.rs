@@ -8,9 +8,9 @@ use super::manifest::{
     AddonPane, OperationKind, OperationScope,
 };
 use super::{
-    ActionInfo, AddonError, AddonInfo, AddonManager, AddonPaneInfo, AddonVariantInfo,
+    StatusInfo, AddonError, AddonInfo, AddonManager, AddonPaneInfo, AddonVariantInfo,
     ConfigFieldChoiceInfo, ConfigFieldInfo, EventInfo, OperationInfo, OperationParamChoiceInfo,
-    OperationParamInfo, RuntimeAction, StatusBadge, StatusElement,
+    OperationParamInfo, RuntimeStatus, StatusBadge, StatusElement,
 };
 
 pub struct AddonMeta {
@@ -84,27 +84,27 @@ pub fn parse_operation_response(
     })
 }
 
-fn find_runtime_action<'a>(
-    runtime_actions: &'a HashMap<(String, String), RuntimeAction>,
+fn find_runtime_status<'a>(
+    runtime_statuses: &'a HashMap<(String, String), RuntimeStatus>,
     manifest_id: &str,
-    action_id: &str,
-) -> Option<&'a RuntimeAction> {
-    runtime_actions.get(&(manifest_id.to_string(), action_id.to_string()))
+    status_id: &str,
+) -> Option<&'a RuntimeStatus> {
+    runtime_statuses.get(&(manifest_id.to_string(), status_id.to_string()))
 }
 
-fn build_action_info(
+fn build_status_info(
     manifest_id: &str,
-    action: &super::manifest::AddonAction,
-    runtime_actions: &HashMap<(String, String), RuntimeAction>,
-) -> ActionInfo {
-    let runtime = find_runtime_action(runtime_actions, manifest_id, &action.id);
-    ActionInfo {
-        id: action.id.clone(),
-        title: action.title.clone(),
-        icon: action.icon.clone(),
-        description: action.description.clone(),
-        requires_write: action.requires_write,
-        location: action.location.clone(),
+    status: &super::manifest::AddonStatus,
+    runtime_statuses: &HashMap<(String, String), RuntimeStatus>,
+) -> StatusInfo {
+    let runtime = find_runtime_status(runtime_statuses, manifest_id, &status.id);
+    StatusInfo {
+        id: status.id.clone(),
+        title: status.title.clone(),
+        icon: status.icon.clone(),
+        description: status.description.clone(),
+        requires_write: status.requires_write,
+        location: status.location.clone(),
         view: runtime
             .map(|value| {
                 value
@@ -128,8 +128,8 @@ fn build_action_info(
                 value: badge.value.clone(),
                 color: badge.color.clone(),
             }),
-        ui_action: runtime.and_then(|value| value.action.clone()),
-        executable: action.executable || runtime.and_then(|value| value.action.as_ref()).is_some(),
+        ui_action: runtime.and_then(|value| value.ui_action.clone()),
+        executable: status.executable || runtime.and_then(|value| value.ui_action.as_ref()).is_some(),
     }
 }
 
@@ -379,10 +379,10 @@ impl AddonManager {
         Ok(())
     }
 
-    pub async fn execute_addon_action(
+    pub async fn execute_addon_status(
         &self,
         addon_id: &str,
-        action: &str,
+        status: &str,
         payload: &[u8],
         pane_id: Option<i32>,
         cwd: Option<&str>,
@@ -393,7 +393,7 @@ impl AddonManager {
             .map_err(|error| AddonError::internal(error.to_string()))?;
         let short_key = entry.manifest.short_key().to_string();
         let mut params = serde_json::json!({
-            "action": action,
+            "status": status,
             "cwd": cwd.unwrap_or(""),
             "payload": base64::engine::general_purpose::STANDARD.encode(payload),
             "context": context,
@@ -401,17 +401,17 @@ impl AddonManager {
         if let Some(pane_id) = pane_id {
             params["pane_id"] = serde_json::json!(pane_id);
         }
-        self.client_request(&short_key, "execute_action", params)
+        self.client_request(&short_key, "execute_status", params)
             .await
     }
 
-    pub async fn update_action(
+    pub async fn update_status(
         &self,
         addon_id: &str,
-        action_id: &str,
+        status_id: &str,
         view: Vec<StatusElement>,
         options_json: &str,
-        action: Option<&serde_json::Value>,
+        ui_action: Option<&serde_json::Value>,
     ) -> Result<()> {
         let manifest_id = {
             let state = self.state();
@@ -424,28 +424,28 @@ impl AddonManager {
                 .ok_or_else(|| anyhow::anyhow!("addon '{}' not found", addon_id))?;
             if !entry
                 .manifest
-                .action
+                .status
                 .iter()
-                .any(|item| item.id == action_id)
+                .any(|item| item.id == status_id)
             {
-                anyhow::bail!("action '{}' not found in addon '{}'", action_id, addon_id);
+                anyhow::bail!("status '{}' not found in addon '{}'", status_id, addon_id);
             }
             entry.manifest.id.clone()
         };
-        self.runtime_actions.lock().await.insert(
-            (manifest_id, action_id.to_string()),
-            RuntimeAction {
+        self.runtime_statuses.lock().await.insert(
+            (manifest_id, status_id.to_string()),
+            RuntimeStatus {
                 view,
                 options_json: options_json.to_string(),
                 badge: None,
-                action: action.cloned(),
+                ui_action: ui_action.cloned(),
             },
         );
         Ok(())
     }
 
-    pub async fn clear_runtime_actions(&self) {
-        self.runtime_actions.lock().await.clear();
+    pub async fn clear_runtime_statuses(&self) {
+        self.runtime_statuses.lock().await.clear();
     }
 
     pub async fn list_addon_meta(&self) -> Vec<AddonMeta> {
@@ -470,8 +470,8 @@ impl AddonManager {
             .collect()
     }
 
-    pub async fn get_addon_actions(&self, addon_id: &str) -> Vec<ActionInfo> {
-        let runtime_actions = self.runtime_actions.lock().await;
+    pub async fn get_addon_statuses(&self, addon_id: &str) -> Vec<StatusInfo> {
+        let runtime_statuses = self.runtime_statuses.lock().await;
         let state = self.state();
         let entry =
             match state.addons.values().find(|entry| {
@@ -482,50 +482,50 @@ impl AddonManager {
             };
         entry
             .manifest
-            .action
+            .status
             .iter()
-            .map(|action| build_action_info(&entry.manifest.id, action, &*runtime_actions))
+            .map(|status| build_status_info(&entry.manifest.id, status, &*runtime_statuses))
             .collect()
     }
 
-    pub async fn get_addon_action(&self, addon_id: &str, action_id: &str) -> Option<ActionInfo> {
-        let runtime_actions = self.runtime_actions.lock().await;
+    pub async fn get_addon_status(&self, addon_id: &str, status_id: &str) -> Option<StatusInfo> {
+        let runtime_statuses = self.runtime_statuses.lock().await;
         let state = self.state();
         let entry = state.addons.values().find(|entry| {
             entry.manifest.id == addon_id || entry.manifest.short_key() == addon_id
         })?;
-        let action = entry
+        let status = entry
             .manifest
-            .action
+            .status
             .iter()
-            .find(|action| action.id == action_id)?;
-        Some(build_action_info(
+            .find(|status| status.id == status_id)?;
+        Some(build_status_info(
             &entry.manifest.id,
-            action,
-            &*runtime_actions,
+            status,
+            &*runtime_statuses,
         ))
     }
 
-    pub async fn get_all_actions(&self) -> HashMap<String, Vec<ActionInfo>> {
-        let runtime_actions = self.runtime_actions.lock().await;
+    pub async fn get_all_statuses(&self) -> HashMap<String, Vec<StatusInfo>> {
+        let runtime_statuses = self.runtime_statuses.lock().await;
         let state = self.state();
         state
             .addons
             .values()
             .map(|entry| {
-                let actions = entry
+                let statuses = entry
                     .manifest
-                    .action
+                    .status
                     .iter()
-                    .map(|action| build_action_info(&entry.manifest.id, action, &*runtime_actions))
+                    .map(|status| build_status_info(&entry.manifest.id, status, &*runtime_statuses))
                     .collect();
-                (entry.manifest.id.clone(), actions)
+                (entry.manifest.id.clone(), statuses)
             })
             .collect()
     }
 
     pub async fn get_addon_manifest(&self, addon_id: &str) -> Option<AddonInfo> {
-        let runtime_actions = self.runtime_actions.lock().await;
+        let runtime_statuses = self.runtime_statuses.lock().await;
         let state = self.state();
         let entry = state
             .addons
@@ -561,11 +561,11 @@ impl AddonManager {
                     event_type: event.event_type.clone(),
                 })
                 .collect(),
-            actions: entry
+            statuses: entry
                 .manifest
-                .action
+                .status
                 .iter()
-                .map(|action| build_action_info(&entry.manifest.id, action, &*runtime_actions))
+                .map(|status| build_status_info(&entry.manifest.id, status, &*runtime_statuses))
                 .collect(),
             config: entry
                 .manifest
@@ -577,7 +577,7 @@ impl AddonManager {
     }
 
     pub async fn list_addons(&self) -> Vec<AddonInfo> {
-        let runtime_actions = self.runtime_actions.lock().await;
+        let runtime_statuses = self.runtime_statuses.lock().await;
         let state = self.state();
         state
             .addons
@@ -613,12 +613,12 @@ impl AddonManager {
                             event_type: event.event_type.clone(),
                         })
                         .collect(),
-                    actions: entry
+                    statuses: entry
                         .manifest
-                        .action
+                        .status
                         .iter()
-                        .map(|action| {
-                            build_action_info(&entry.manifest.id, action, &*runtime_actions)
+                        .map(|status| {
+                            build_status_info(&entry.manifest.id, status, &*runtime_statuses)
                         })
                         .collect(),
                     config: entry

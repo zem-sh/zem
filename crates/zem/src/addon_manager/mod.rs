@@ -201,8 +201,8 @@ pub struct AddonManager {
     /// Serializes stream-kind ownership checks with stream registration.
     stream_attach_lock: Mutex<()>,
     pub(crate) stream_manager: Arc<PaneStreamManager>,
-    /// Runtime action state keyed by (addon_id, action_id).
-    pub(crate) runtime_actions: Arc<Mutex<HashMap<(String, String), RuntimeAction>>>,
+    /// Runtime status state keyed by (addon_id, status_id).
+    pub(crate) runtime_statuses: Arc<Mutex<HashMap<(String, String), RuntimeStatus>>>,
     /// Addon short keys that stopped responding. Dead addons are skipped so a
     /// crashed addon degrades gracefully instead of disrupting the host.
     dead_addons: Arc<Mutex<HashSet<String>>>,
@@ -237,7 +237,7 @@ impl AddonManager {
             session_create_lock: Mutex::new(()),
             stream_attach_lock: Mutex::new(()),
             stream_manager: Arc::new(PaneStreamManager::new()),
-            runtime_actions: Arc::new(Mutex::new(HashMap::new())),
+            runtime_statuses: Arc::new(Mutex::new(HashMap::new())),
             dead_addons: Arc::new(Mutex::new(HashSet::new())),
             app_event_tap: None,
             addons_dir,
@@ -917,8 +917,8 @@ impl AddonManager {
         // Forget runtime state scoped to the removed addon.
         self.dead_addons.lock().await.remove(&short_key);
         {
-            let mut actions = self.runtime_actions.lock().await;
-            actions.retain(|(id, _), _| *id != entry.manifest.id);
+            let mut statuses = self.runtime_statuses.lock().await;
+            statuses.retain(|(id, _), _| *id != entry.manifest.id);
         }
         {
             let mut sessions = self.active_sessions.lock().await;

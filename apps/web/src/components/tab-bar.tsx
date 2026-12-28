@@ -15,7 +15,6 @@ import { useDialogStore } from '@/store/dialog-store'
 import { useContextMenuStore } from '@/store/context-menu-store'
 import { useConnectionStore } from '@/store/connection-store'
 import { useSettingsStore } from '@/store/settings-store'
-import { TabbarActions } from './tabbar-actions'
 import { CreateMenu } from './popover/create-menu'
 import { useDesktopStore } from '@/store/desktop-store'
 import { isTauri } from '@/lib/platform'
@@ -451,14 +450,13 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               aria-label="New tab"
               title="New tab"
               data-tab-item=""
-              className="ml-1 text-muted-foreground shrink-0 rounded-full border-border bg-pane"
+              className="px-1 text-muted-foreground shrink-0 rounded-full"
             >
               <Icon icon={PlusIcon} />
             </Button>
           )}
         </div>
         <div className={cn('flex shrink-0 items-center', isMobile && 'gap-2')}>
-          {!isMobile && <TabbarActions />}
           {isMobile && minimizedPanes.length > 0 && (() => {
             const first = minimizedPanes[0]!
             const firstTitle = resolvePaneTitle(first)

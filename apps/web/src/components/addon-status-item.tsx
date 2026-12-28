@@ -3,7 +3,7 @@ import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { cn } from '@/lib/utils'
 import { useToast } from './toast-provider'
 import { useLayoutStore } from '@/store/layout-store'
-import type { EffectiveActionPosition } from '@/lib/api'
+import type { EffectiveStatusPosition } from '@/lib/api'
 import { addonApi } from '@/lib/api'
 import {
   Select,
@@ -44,29 +44,22 @@ interface StatusData {
   requires_write?: boolean
 }
 
-export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
-  item: EffectiveActionPosition
-  /** `xs` fits the 20px status bar; `md` matches the 32px tab bar. */
-  size?: 'xs' | 'md'
-  /** The bar the item lives in: the status bar docks at the bottom edge, the tab bar at the top. */
-  tooltipSide?: 'top' | 'bottom'
-}) {
-  const isTall = size === 'md'
+export function AddonStatusItem({ item }: { item: EffectiveStatusPosition }) {
   const { showToast } = useToast()
   const [statusData, setStatusData] = useState<StatusData | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const loadAddonAction = useCallback(async () => {
+  const loadAddonStatus = useCallback(async () => {
     try {
       const { addonApi } = await import('@/lib/api')
-      const action = await addonApi.getAction(item.addon_id, item.item_id)
+      const status = await addonApi.getStatus(item.addon_id, item.item_id)
 
-      if (action) {
+      if (status) {
         setStatusData({
-          view: action.view || [],
-          badge: action.badge || undefined,
-          action: action.ui_action || undefined,
-          requires_write: Boolean(action.requires_write),
+          view: status.view || [],
+          badge: status.badge || undefined,
+          action: status.ui_action || undefined,
+          requires_write: Boolean(status.requires_write),
         })
       }
     } catch {
@@ -76,20 +69,20 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
   }, [item.addon_id, item.item_id])
 
   useEffect(() => {
-    loadAddonAction()
-  }, [loadAddonAction])
+    loadAddonStatus()
+  }, [loadAddonStatus])
 
   useEffect(() => {
     const handler = (e: Event) => {
       const payload = (e as CustomEvent).detail
-      // Only react if the event matches our addon+action.
-      if (payload?.addon_id === item.addon_id && payload?.action_id === item.item_id) {
-        loadAddonAction()
+      // Only react if the event matches our addon+status.
+      if (payload?.addon_id === item.addon_id && payload?.status_id === item.item_id) {
+        loadAddonStatus()
       }
     }
-    window.addEventListener('addon_action_updated', handler)
-    return () => window.removeEventListener('addon_action_updated', handler)
-  }, [item.addon_id, item.item_id, loadAddonAction])
+    window.addEventListener('addon_status_updated', handler)
+    return () => window.removeEventListener('addon_status_updated', handler)
+  }, [item.addon_id, item.item_id, loadAddonStatus])
 
   const handleActionResponse = (data: unknown) => {
     const response = data as { open_pane?: string; params?: Record<string, unknown>; focus_pane_id?: number; error?: string } | null
@@ -139,7 +132,7 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
     try {
       const result = await addonApi.execute(item.addon_id, item.item_id, { format: value })
       if (!result.success && result.error) {
-        showToast({ title: 'Action Error', description: result.error.message, status: 'error', duration: 5000 })
+        showToast({ title: 'Status Error', description: result.error.message, status: 'error', duration: 5000 })
       } else if (!handleActionResponse(result.data)) {
         // The select handler also passes the chosen value as the `name` so the
         // pane that gets opened knows which note was picked.
@@ -204,7 +197,7 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
   const isClickable = statusData.action?.type === 'click'
   const isSelect = statusData.action?.type === 'select'
 
-  // Every action shows its manifest title on hover; `item_id` covers addons
+  // Every status shows its manifest title on hover; `item_id` covers addons
   // that declare no title so the tooltip is never blank.
   const withTooltip = (node: ReactNode) => {
     const label = item.title || item.item_id
@@ -216,7 +209,7 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
         >
           {node}
         </TooltipTrigger>
-        <TooltipContent side={tooltipSide} sideOffset={6}>
+        <TooltipContent side="top" sideOffset={6}>
           {label}
         </TooltipContent>
       </Tooltip>
@@ -245,9 +238,9 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
           // and unfilled against the bar. hover:bg-transparent also drops the
           // base hover:bg-input/50 class, which theme CSS treats as an input fill.
           style={{
-            height: isTall ? 32 : 20,
+            height: 20,
             minHeight: 0,
-            padding: isTall ? '0 8px' : '0 4px',
+            padding: '0 4px',
             borderRadius: 4,
             background: 'transparent',
             border: 'none',
@@ -274,7 +267,7 @@ export function AddonActionItem({ item, size = 'xs', tooltipSide = 'top' }: {
       <div
         className={cn(
           "flex items-center gap-1 rounded text-xs",
-          isTall ? "h-8 px-2" : "h-5 px-1",
+          "h-5 px-1",
           isClickable && "cursor-pointer",
         )}
         onClick={statusData.action?.type === 'click' ? handleClick : undefined}

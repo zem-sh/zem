@@ -6,7 +6,7 @@ use super::{tab_from_row, Database};
 impl Database {
     pub async fn list_tabs(&self, session_id: i32) -> Result<Vec<Tab>> {
         let rows = sqlx::query(
-            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document FROM tabs WHERE session_id = ?1 ORDER BY position",
+            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document, cwd FROM tabs WHERE session_id = ?1 ORDER BY position",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -30,7 +30,7 @@ impl Database {
 
     pub async fn get_tab(&self, id: i32) -> Result<Option<Tab>> {
         let row = sqlx::query(
-            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document FROM tabs WHERE id = ?1",
+            "SELECT id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document, cwd FROM tabs WHERE id = ?1",
         )
         .bind(id)
         .fetch_optional(&self.pool)
@@ -63,7 +63,7 @@ impl Database {
 
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
-            "INSERT INTO tabs (session_id, name, icon, position, layout_type) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document",
+            "INSERT INTO tabs (session_id, name, icon, position, layout_type) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document, cwd",
         )
         .bind(session_id)
         .bind(name)
@@ -81,6 +81,18 @@ impl Database {
             .await?;
         tx.commit().await?;
         Ok(tab)
+    }
+
+    /// Set or clear the tab's own working directory. `None`/empty restores
+    /// inheritance from the session's resolved cwd.
+    pub async fn set_tab_cwd(&self, id: i32, cwd: Option<&str>) -> Result<()> {
+        let cwd = cwd.map(str::trim).filter(|value| !value.is_empty());
+        sqlx::query("UPDATE tabs SET cwd = ?1 WHERE id = ?2")
+            .bind(cwd)
+            .bind(id)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     pub async fn update_tab(
@@ -104,7 +116,7 @@ impl Database {
         let new_position = position.unwrap_or(existing.position);
         let new_pinned = pinned.unwrap_or(existing.pinned);
         let row = sqlx::query(
-            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document",
+            "UPDATE tabs SET name = ?1, icon = ?2, position = ?3, pinned = ?4 WHERE id = ?5 RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document, cwd",
         )
         .bind(new_name)
         .bind(new_icon)
@@ -178,5 +190,68 @@ impl Database {
         }
         tx.commit().await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn tab_cwd_roundtrips_and_overrides_the_session_cwd() {
+        let db_path = std::env::temp_dir().join(format!(
+            "zem-test-tab-cwd-{}.db",
+            uuid::Uuid::new_v4()
+        ));
+        let db = crate::db::open_database(&db_path).await.unwrap();
+
+        let mut session = crate::Session::new("s".into());
+        session.cwd = Some("/repo".into());
+        let session = db.upsert_session(&session).await.unwrap();
+        let tab = db.create_tab(session.id, "worktree", None).await.unwrap();
+        assert_eq!(tab.cwd, None);
+        assert_eq!(
+            crate::api::helpers::resolve_tab_cwd(&db, &tab)
+                .await
+                .as_deref(),
+            Some("/repo")
+        );
+
+        db.set_tab_cwd(tab.id, Some("/worktree")).await.unwrap();
+        let loaded = db.get_tab(tab.id).await.unwrap().unwrap();
+        assert_eq!(loaded.cwd.as_deref(), Some("/worktree"));
+        assert_eq!(
+            crate::api::helpers::resolve_tab_cwd(&db, &loaded)
+                .await
+                .as_deref(),
+            Some("/worktree")
+        );
+        db.set_focused_tab(session.id, Some(tab.id)).await.unwrap();
+        assert_eq!(
+            crate::api::helpers::resolve_focused_tab_cwd(&db, session.id)
+                .await
+                .as_deref(),
+            Some("/worktree")
+        );
+
+        db.set_tab_cwd(tab.id, None).await.unwrap();
+        let cleared = db.get_tab(tab.id).await.unwrap().unwrap();
+        assert_eq!(cleared.cwd, None);
+        assert_eq!(
+            crate::api::helpers::resolve_tab_cwd(&db, &cleared)
+                .await
+                .as_deref(),
+            Some("/repo")
+        );
+        assert_eq!(
+            crate::api::helpers::resolve_focused_tab_cwd(&db, session.id)
+                .await
+                .as_deref(),
+            Some("/repo")
+        );
+
+        let _ = std::fs::remove_file(&db_path);
+        let _ = std::fs::remove_file(format!("{}-wal", db_path.display()));
+        let _ = std::fs::remove_file(format!("{}-shm", db_path.display()));
     }
 }

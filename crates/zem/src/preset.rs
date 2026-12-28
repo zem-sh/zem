@@ -48,6 +48,7 @@ pub async fn save_tab_preset(
         preset.tabs.push(PresetTab {
             name: tab.name.clone(),
             icon: tab.icon.clone(),
+            cwd: tab.cwd.clone(),
             position: tab.position,
             pinned: tab.pinned,
             layout_type: tab.layout_type.clone(),
@@ -97,6 +98,7 @@ pub async fn build_preset_session(
         preset_tabs.push(PresetTab {
             name: tab.name.clone(),
             icon: tab.icon.clone(),
+            cwd: tab.cwd.clone(),
             position: tab.position,
             pinned: tab.pinned,
             layout_type: tab.layout_type.clone(),
@@ -295,6 +297,7 @@ pub async fn load_preset(
             &PresetTab {
                 name: "Panes".into(),
                 icon: None,
+                cwd: None,
                 position: 0,
                 pinned: false,
                 layout_type: crate::layout::LAYOUT_TYPE_TILING.into(),
@@ -400,6 +403,7 @@ pub async fn restore_tab_layout(
     tab_id: i32,
     preset_tab: &PresetTab,
 ) -> Result<()> {
+    db.set_tab_cwd(tab_id, preset_tab.cwd.as_deref()).await?;
     let mut id_map = std::collections::HashMap::new();
     let mut new_ids = Vec::new();
     for preset_pane in &preset_tab.panes {

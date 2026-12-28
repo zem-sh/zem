@@ -1,6 +1,6 @@
-// ─── Addon actions source ─────────────────────────────────────────────────────
-// Addon actions render two ways: plain click actions appear once, while
-// list-select actions (e.g. the notes addon's saved-note list) expand into one
+// ─── Addon statuses source ────────────────────────────────────────────────────
+// Addon statuses render two ways: plain click statuses appear once, while
+// list-select statuses (e.g. the notes addon's saved-note list) expand into one
 // item per option so every list member is directly launchable.
 
 import { useMemo } from 'react'
@@ -9,22 +9,22 @@ import { useLayoutStore } from '@/store/layout-store'
 import { useToast } from '@/components/toast-provider'
 import { ZapIcon } from '@hugeicons/core-free-icons'
 import { glyph, type PaletteIcon, type PaletteItem } from '../types'
-import type { PaletteAddonAction } from './addon-catalog'
+import type { PaletteAddonStatus } from './addon-catalog'
 
-export function useAddonActionsSource(actions: PaletteAddonAction[]): PaletteItem[] {
+export function useAddonStatusesSource(statuses: PaletteAddonStatus[]): PaletteItem[] {
   const { showToast } = useToast()
 
   return useMemo(() => {
-    const runAddonAction = async (action: PaletteAddonAction, params: Record<string, unknown>) => {
+    const runAddonStatus = async (status: PaletteAddonStatus, params: Record<string, unknown>) => {
       try {
         const result = await addonApi.execute(
-          action.addonId,
-          action.id,
+          status.addonId,
+          status.id,
           params,
         )
         if (!result.success && result.error) {
           showToast({
-            title: `${action.title} failed`,
+            title: `${status.title} failed`,
             description: result.error.message,
             status: 'error',
           })
@@ -51,71 +51,71 @@ export function useAddonActionsSource(actions: PaletteAddonAction[]): PaletteIte
           )
         } else {
           showToast({
-            title: action.title,
-            description: `Completed · ${action.addonName}`,
+            title: status.title,
+            description: `Completed · ${status.addonName}`,
             status: 'success',
             duration: 2500,
           })
         }
       } catch (error) {
-        showToast({ title: `${action.title} failed`, description: String(error), status: 'error' })
+        showToast({ title: `${status.title} failed`, description: String(error), status: 'error' })
       }
     }
 
-    return actions.flatMap((action): PaletteItem[] => {
-      const icon: PaletteIcon = action.icon
-        ? { kind: 'addon', value: action.icon }
+    return statuses.flatMap((status): PaletteItem[] => {
+      const icon: PaletteIcon = status.icon
+        ? { kind: 'addon', value: status.icon }
         : glyph(ZapIcon)
-      const isSelect = action.uiAction?.type === 'select'
-      const options = isSelect ? (action.uiAction?.options ?? []) : []
+      const isSelect = status.uiAction?.type === 'select'
+      const options = isSelect ? (status.uiAction?.options ?? []) : []
 
       if (isSelect && options.length > 0) {
         // List-select action: one palette item per option.
         return options.map((option) => ({
-          id: `addon-action-select:${action.addonId}:${action.id}:${option.value}`,
+          id: `addon-status-select:${status.addonId}:${status.id}:${option.value}`,
           title: option.label,
-          description: `${action.title} · ${action.addonName}`,
+          description: `${status.title} · ${status.addonName}`,
           keywords: [
             option.label,
-            action.title,
-            action.description,
-            action.id,
-            action.addonId,
+            status.title,
+            status.description,
+            status.id,
+            status.addonId,
             'addon',
-            'action',
+            'status',
             'open',
             'list',
           ],
           icon,
           badge: 'Open',
-          run: () => runAddonAction(action, { format: option.value, name: option.label }),
+          run: () => runAddonStatus(status, { format: option.value, name: option.label }),
         }))
       }
 
       // A select with no options yet (e.g. before the addon has refreshed its
-      // list) is not actionable; plain click actions render as-is.
-      if (!action.executable || isSelect) return []
+      // list) is not executable; plain click statuses render as-is.
+      if (!status.executable || isSelect) return []
       return [
         {
-          id: `addon-action:${action.addonId}:${action.id}`,
-          title: action.title,
-          description: `${action.description || 'Addon action'} · ${action.addonName}${
-            action.location ? ` · ${action.location}` : ''
+          id: `addon-status:${status.addonId}:${status.id}`,
+          title: status.title,
+          description: `${status.description || 'Addon status'} · ${status.addonName}${
+            status.location ? ` · ${status.location}` : ''
           }`,
           keywords: [
-            action.title,
-            action.description,
-            action.id,
-            action.addonId,
+            status.title,
+            status.description,
+            status.id,
+            status.addonId,
             'addon',
-            'action',
-            action.requiresWrite ? 'write' : 'read',
+            'status',
+            status.requiresWrite ? 'write' : 'read',
           ],
           icon,
-          badge: action.requiresWrite ? 'Write' : 'Read',
-          run: () => runAddonAction(action, {}),
+          badge: status.requiresWrite ? 'Write' : 'Read',
+          run: () => runAddonStatus(status, {}),
         },
       ]
     })
-  }, [actions, showToast])
+  }, [statuses, showToast])
 }

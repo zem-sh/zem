@@ -115,6 +115,8 @@ export interface Tab {
   session_id: number
   name: string
   icon: string | null
+  /** Optional per-tab working directory (e.g. a worktree tab). */
+  cwd?: string | null
   position: number
   pinned: boolean
   layout_type: string
@@ -325,6 +327,7 @@ export type AddonOperationParamType =
   | 'integer'
   | 'boolean'
   | 'select'
+  | 'path'
 
 export interface AddonOperationParamChoice {
   value: string
@@ -362,11 +365,11 @@ export interface AddonManifest {
   collections: any[]
   panes: AddonPaneRef[]
   events: any[]
-  actions: AddonAction[]
+  statuses: AddonStatus[]
   config: AddonConfigField[]
 }
 
-export interface AddonAction {
+export interface AddonStatus {
   id: string
   location: string
   requires_write: boolean
@@ -425,14 +428,14 @@ export interface CollectionOverride {
   enabled: boolean
 }
 
-export interface ActionPosition {
+export interface StatusPosition {
   addon_id: string
-  item_type: 'action'
+  item_type: 'status'
   item_id: string
   title: string
   icon: string
   description: string
-  location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
+  location: 'statusbar-left' | 'statusbar-right' | 'disabled'
   sort_order: number
 }
 
@@ -444,26 +447,26 @@ export interface AddonMetaBody {
   author: string
 }
 
-export interface ActionPositionGroup {
+export interface StatusPositionGroup {
   addon: AddonMetaBody
-  actions: ActionPosition[]
+  statuses: StatusPosition[]
 }
 
-export interface EffectiveActionPosition {
+export interface EffectiveStatusPosition {
   addon_id: string
   item_id: string
-  item_type: 'action'
+  item_type: 'status'
   title: string
   icon: string
   description: string
-  location: 'statusbar-left' | 'statusbar-right' | 'tabbar' | 'disabled'
+  location: 'statusbar-left' | 'statusbar-right' | 'disabled'
   sort_order: number
   is_global: boolean
 }
 
-export interface EffectiveActionPositionGroup {
+export interface EffectiveStatusPositionGroup {
   addon: AddonMetaBody
-  actions: EffectiveActionPosition[]
+  statuses: EffectiveStatusPosition[]
 }
 
 export interface AdminUser {

@@ -5,7 +5,7 @@ use tokio::sync::broadcast;
 use crate::constant::defaults::NOTIFICATION_CHANNEL_BUFFER;
 use crate::types::UserRole;
 
-pub(crate) mod action_positions;
+pub(crate) mod status_positions;
 pub(crate) mod addon;
 pub(crate) mod auth;
 pub(crate) mod collections;

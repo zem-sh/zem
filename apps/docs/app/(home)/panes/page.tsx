@@ -98,7 +98,7 @@ export default function PanesPage() {
                 />
               }
               meta="sh.zem.base:version-control"
-              description="Status, diffs, staging, commits, branches, stashes and an inline conflict resolver, all refreshed by the server's file watcher. GitHub is built in: pull requests, issues, reviews, and checking a PR out into a local branch. Three status-bar actions show the branch, the change count and how far ahead or behind you are."
+              description="Status, diffs, staging, commits, branches, stashes and an inline conflict resolver, all refreshed by the server's file watcher. GitHub is built in: pull requests, issues, reviews, and checking a PR out into a local branch. Three status-bar statuses show the branch, the change count and how far ahead or behind you are."
               action={
                 <DocLink href="/docs/server/panes/version-control">
                   Version control reference

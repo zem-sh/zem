@@ -10,7 +10,7 @@ import { AddonsPanel } from './addons'
 import { PresetsPanel } from './presets'
 import { ServerInfoPanel } from './server-info'
 import { DatabasePanel } from './database'
-import { ActionPanel } from './action'
+import { StatusesPanel } from './statuses'
 import { CollectionsPanel } from './collections'
 import { ADMIN_SEARCH_ITEMS, buildAdminAddonSearchItems, buildAdminUserSearchItems } from './search'
 
@@ -29,7 +29,7 @@ const STATIC_NAV: DialogNavItem[] = [
   { value: 'access', label: 'Access' },
   { value: 'users', label: 'Users' },
   { value: 'addons', label: 'Add-ons' },
-  { value: 'actions', label: 'Actions' },
+  { value: 'statuses', label: 'Statuses' },
   { value: 'collections', label: 'Collections' },
   { value: 'presets', label: 'Presets' },
   { value: 'database', label: 'Database' },
@@ -139,8 +139,8 @@ export function AdminDialog({ open, onOpenChange, serverAddress, serverUuid, tra
         <ServerLogs />
       ) : tab === 'presets' ? (
         <PresetsPanel />
-      ) : tab === 'actions' ? (
-        <ActionPanel />
+      ) : tab === 'statuses' ? (
+        <StatusesPanel />
       ) : tab === 'collections' ? (
         <CollectionsPanel addons={addons} />
       ) : (

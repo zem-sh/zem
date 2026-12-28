@@ -6,16 +6,16 @@ import {
   type DragStartEvent, type DragEndEvent,
 } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
-import { GlobeIcon, PackageIcon, PlusIcon } from '@hugeicons/core-free-icons'
-import { actionApi, type ActionPosition, type ActionPositionGroup } from '@/lib/api'
+import { GlobeIcon, PackageIcon } from '@hugeicons/core-free-icons'
+import { statusApi, type StatusPosition, type StatusPositionGroup } from '@/lib/api'
 import { renderIconOrEmoji } from '@/lib/pane-icons'
 import { DialogSection } from '../shared'
 import { useToast } from '@/components/toast-provider'
-import { useActionStore } from '@/store/action-store'
+import { useAddonStatusStore } from '@/store/addon-status-store'
 import { cn } from '@/lib/utils'
-import { Icon, Button } from '@zem-sh/ui'
+import { Icon } from '@zem-sh/ui'
 
-function Pill({ item, isDragging }: { item: ActionPosition; isDragging?: boolean }) {
+function Pill({ item, isDragging }: { item: StatusPosition; isDragging?: boolean }) {
   return (
     <div className={cn(
       "flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] select-none transition-all group relative",
@@ -31,7 +31,7 @@ function Pill({ item, isDragging }: { item: ActionPosition; isDragging?: boolean
 }
 
 function DragItem({ item, zone }: {
-  item: ActionPosition; zone: string
+  item: StatusPosition; zone: string
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `drag:${zone}:${item.addon_id}::${item.item_id}`,
@@ -58,79 +58,76 @@ function Slot({ id, children }: { id: string; children: React.ReactNode }) {
   return <div ref={setNodeRef} className={cn("transition-all", isOver && "opacity-50")}>{children}</div>
 }
 
-export function ActionPanel() {
+export function StatusesPanel() {
   const { showToast } = useToast()
-  const [groups, setGroups] = useState<ActionPositionGroup[]>([])
+  const [groups, setGroups] = useState<StatusPositionGroup[]>([])
   const [loading, setLoading] = useState(true)
-  const [activeDrag, setActiveDrag] = useState<{ item: ActionPosition; zone: string } | null>(null)
+  const [activeDrag, setActiveDrag] = useState<{ item: StatusPosition; zone: string } | null>(null)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 3 } }))
 
   useEffect(() => { load() }, [])
 
-  const positions = groups.flatMap(g => g.actions)
+  const positions = groups.flatMap(g => g.statuses)
   const addonMap = new Map(groups.map(g => [g.addon.id, g.addon]))
 
   const load = async () => {
     try {
-      setGroups(await actionApi.getPositions())
+      setGroups(await statusApi.getPositions())
     } catch {
       showToast({ title: 'Failed to load', status: 'error' })
     } finally { setLoading(false) }
   }
 
-  const save = async (next: ActionPosition[]) => {
+  const save = async (next: StatusPosition[]) => {
     try {
-      // Send the full list including disabled items so disabling an action
+      // Send the full list including disabled items so disabling a status
       // persists as a `disabled` row instead of being resurrected at its
       // declared default location on the next sync.
-      await actionApi.updatePositions(next)
+      await statusApi.updatePositions(next)
       // Re-group after save
-      const updatedGroups = await actionApi.getPositions()
+      const updatedGroups = await statusApi.getPositions()
       setGroups(updatedGroups)
-      useActionStore.getState().refresh()
+      useAddonStatusStore.getState().refresh()
     } catch { showToast({ title: 'Failed to save', status: 'error' }) }
   }
 
   const pool = positions.filter(s => s.location === 'disabled').sort((a, b) => a.sort_order - b.sort_order)
   const left = positions.filter(s => s.location === 'statusbar-left').sort((a, b) => a.sort_order - b.sort_order)
   const right = positions.filter(s => s.location === 'statusbar-right').sort((a, b) => a.sort_order - b.sort_order)
-  const tab = positions.filter(s => s.location === 'tabbar').sort((a, b) => a.sort_order - b.sort_order)
 
   const onDragStart = (e: DragStartEvent) => {
-    const d = e.active.data.current as { item: ActionPosition; zone: string } | undefined
+    const d = e.active.data.current as { item: StatusPosition; zone: string } | undefined
     if (d) setActiveDrag(d)
   }
 
   const onDragEnd = (e: DragEndEvent) => {
     const { active, over } = e
     setActiveDrag(null)
-    const ad = active.data.current as { item: ActionPosition; zone: string } | undefined
+    const ad = active.data.current as { item: StatusPosition; zone: string } | undefined
     if (!ad) return
     const dragged = ad.item
     const key = `${dragged.addon_id}::${dragged.item_id}`
 
     if (!over) {
-      if (dragged.location.startsWith('statusbar') || dragged.location === 'tabbar') {
+      if (dragged.location.startsWith('statusbar')) {
         save(positions.map(s => `${s.addon_id}::${s.item_id}` === key ? { ...s, location: 'disabled' as const, sort_order: 0 } : s))
       }
       return
     }
 
     const oid = over.id as string
-    let zone: 'disabled' | 'statusbar-left' | 'statusbar-right' | 'tabbar' = 'disabled'
+    let zone: 'statusbar-left' | 'statusbar-right' | 'disabled' = 'disabled'
     let idx = -1
 
     if (oid === 'drop:pool') zone = 'disabled'
     else if (oid === 'drop:left') { zone = 'statusbar-left'; idx = left.length }
     else if (oid === 'drop:right') { zone = 'statusbar-right'; idx = right.length }
-    else if (oid === 'drop:tab') { zone = 'tabbar'; idx = tab.length }
     else if (oid.startsWith('slot:l:')) { zone = 'statusbar-left'; idx = parseInt(oid.split(':')[2], 10) }
     else if (oid.startsWith('slot:r:')) { zone = 'statusbar-right'; idx = parseInt(oid.split(':')[2], 10) }
-    else if (oid.startsWith('slot:t:')) { zone = 'tabbar'; idx = parseInt(oid.split(':')[2], 10) }
 
     const src = dragged.location
-    const zoneItems = src === 'statusbar-left' ? left : src === 'statusbar-right' ? right : tab
+    const zoneItems = src === 'statusbar-left' ? left : right
 
     if (src === zone && zone !== 'disabled' && idx >= 0) {
       const from = zoneItems.findIndex(s => `${s.addon_id}::${s.item_id}` === key)
@@ -141,13 +138,13 @@ export function ActionPanel() {
       }
     }
 
-    const tgt = zone === 'statusbar-left' ? left : zone === 'statusbar-right' ? right : tab
+    const tgt = zone === 'statusbar-left' ? left : right
     save(positions.map(s => `${s.addon_id}::${s.item_id}` === key ? { ...s, location: zone, sort_order: idx >= 0 ? idx : tgt.length } : s))
   }
 
   if (loading) {
     return (
-      <DialogSection title="ACTIONS" itemId="admin-actions" firstSection loading>
+      <DialogSection title="STATUSES" itemId="admin-statuses" firstSection loading>
         <div />
       </DialogSection>
     )
@@ -155,12 +152,12 @@ export function ActionPanel() {
 
   return (
     <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragStart={onDragStart} onDragEnd={onDragEnd}>
-      <DialogSection title="ACTIONS" itemId="admin-actions" firstSection>
+      <DialogSection title="STATUSES" itemId="admin-statuses" firstSection>
         <DropZone id="drop:pool">
           {pool.length === 0 ? (
             <span className="text-[10px] text-muted-foreground italic py-1">No items available</span>
-          ) : groups.filter(g => g.actions.some(a => a.location === 'disabled')).map(group => {
-            const groupPool = group.actions.filter(a => a.location === 'disabled')
+          ) : groups.filter(g => g.statuses.some(a => a.location === 'disabled')).map(group => {
+            const groupPool = group.statuses.filter(a => a.location === 'disabled')
             if (groupPool.length === 0) return null
             const meta = addonMap.get(group.addon.id)
             return (
@@ -179,7 +176,7 @@ export function ActionPanel() {
         </DropZone>
       </DialogSection>
 
-      <DialogSection title="STATUS BAR" itemId="admin-actions-status-bar">
+      <DialogSection title="STATUS BAR" itemId="admin-statuses-status-bar">
         <span className="text-xs px-2 uppercase text-muted-foreground">Left</span>
         <DropZone id="drop:left" className="flex bg-muted mt-2 items-center gap-3 h-10 text-xs text-muted-foreground p-2 rounded-lg">
           <span className="shrink-0">NORMAL</span>
@@ -193,19 +190,6 @@ export function ActionPanel() {
         <DropZone id="drop:right" className="flex bg-muted mt-2 h-10 items-center gap-2 text-xs text-muted-foreground p-2 rounded-lg justify-end">
           {right.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:r:${i}`}><DragItem item={item} zone="right" /></Slot>)}
           {right.length === 0 && <span className="text-[10px] text-muted-foreground italic">Drop here</span>}
-        </DropZone>
-      </DialogSection>
-
-      <DialogSection title="TAB BAR" itemId="admin-actions-tab-bar">
-        <DropZone id="drop:tab" className="bg-muted p-1 h-10">
-          <div className="flex h-full items-center gap-2 text-xs text-muted-foreground">
-            <div className="flex-1 flex items-center gap-2">
-              <div className="px-4 py-0.5 bg-card rounded-md text-foreground">Tab 1</div>
-              <div className="px-4 py-0.5 bg-card rounded-md text-foreground opacity-75">Tab 2</div>
-              <Button variant="ghost" size="icon"><Icon icon={PlusIcon} size="md" /></Button>
-            </div>
-            {tab.map((item, i) => <Slot key={`${item.addon_id}::${item.item_id}`} id={`slot:t:${i}`}><DragItem item={item} zone="tab" /></Slot>)}
-          </div>
         </DropZone>
       </DialogSection>
 

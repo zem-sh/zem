@@ -7,6 +7,11 @@ pub struct Tab {
     pub session_id: i32,
     pub name: String,
     pub icon: Option<String>,
+    /// Optional working directory for this tab. When set, panes in the tab
+    /// resolve their cwd from here instead of the session's cwd (e.g. a tab
+    /// opened for a git worktree).
+    #[serde(default)]
+    pub cwd: Option<String>,
     pub position: u32,
     pub pinned: bool,
     /// The layout engine that arranges this tab's panes (e.g. `tiling`).

@@ -198,6 +198,29 @@ export function useEventsWatcher(serverId?: string) {
                 return
               }
 
+              // A newly created tab becomes the session's focused tab on the
+              // server (e.g. a worktree tab opened by an add-on command).
+              // Mirror that immediately so the new tab is selected once the
+              // tabs query refetches.
+              if (eventType === 'tab_created') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  if (
+                    typeof payload.tab_id === 'number' &&
+                    typeof payload.session_id === 'number' &&
+                    useLayoutStore.getState().sessions[useLayoutStore.getState().focusedWs]?.id === payload.session_id
+                  ) {
+                    useLayoutStore.setState(s => ({
+                      sessions: s.sessions.map((w, wi) =>
+                        wi === s.focusedWs && w.id === payload.session_id
+                          ? { ...w, focusedTabId: payload.tab_id }
+                          : w
+                      ),
+                    }))
+                  }
+                } catch { /* ignore malformed payload */ }
+              }
+
               if (eventType.startsWith('session')) {
                 qc.invalidateQueries({ queryKey: ['sessions'] })
               }
@@ -269,13 +292,13 @@ export function useEventsWatcher(serverId?: string) {
                 } catch { /* ignore malformed payload */ }
               }
 
-              // Handle addon action updates - dispatch DOM event so status bar refreshes
-              if (eventType === 'addon_action_updated') {
+              // Handle addon status updates - dispatch DOM event so status bar refreshes
+              if (eventType === 'addon_status_updated') {
                 try {
                   const payload = JSON.parse(event.payload)
-                  window.dispatchEvent(new CustomEvent('addon_action_updated', { detail: payload }))
+                  window.dispatchEvent(new CustomEvent('addon_status_updated', { detail: payload }))
                 } catch {
-                  window.dispatchEvent(new CustomEvent('addon_action_updated', { detail: {} }))
+                  window.dispatchEvent(new CustomEvent('addon_status_updated', { detail: {} }))
                 }
               }
 
@@ -310,13 +333,13 @@ export function useEventsWatcher(serverId?: string) {
                 qc.invalidateQueries({ queryKey: ['task-runs'] })
               }
 
-              // Handle action position changes - refresh status bar and tab bar
-              if (eventType === 'action_positions_changed') {
+              // Handle status position changes - refresh the status bar
+              if (eventType === 'status_positions_changed') {
                 try {
                   const payload = JSON.parse(event.payload)
-                  window.dispatchEvent(new CustomEvent('action_positions_changed', { detail: payload }))
+                  window.dispatchEvent(new CustomEvent('status_positions_changed', { detail: payload }))
                 } catch {
-                  window.dispatchEvent(new CustomEvent('action_positions_changed', { detail: {} }))
+                  window.dispatchEvent(new CustomEvent('status_positions_changed', { detail: {} }))
                 }
               }
             } catch (e) {

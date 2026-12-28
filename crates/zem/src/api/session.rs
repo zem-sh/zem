@@ -332,7 +332,6 @@ pub async fn set_focused_tab(
         .get_session(id)
         .await?
         .ok_or_else(|| not_found("session not found"))?;
-    let _ = session;
     let tab = ctx
         .db
         .get_tab(body.tab_id)
@@ -342,6 +341,13 @@ pub async fn set_focused_tab(
         return Err(bad_request("tab does not belong to session"));
     }
     ctx.db.set_focused_tab(id, Some(body.tab_id)).await?;
+    // Switching tabs can change the active directory (e.g. a worktree tab);
+    // addon status items and the file watcher follow the focused tab.
+    if session.focused_tab_id != Some(body.tab_id)
+        && ctx.get_focused_session_id().await == Some(id)
+    {
+        ctx.activate_tab_cwd(id).await;
+    }
     Ok(StatusCode::OK)
 }
 

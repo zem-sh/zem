@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react'
 import { cycleFocusedPane, useLayoutStore } from '@/store/layout-store'
 import { useSettingsStore } from '@/store/settings-store'
 import { useStatusBarStore } from '@/store/status-bar-store'
-import { useActionStore } from '@/store/action-store'
+import { useAddonStatusStore } from '@/store/addon-status-store'
 import { useFlashStore } from '@/store/flash-store'
 import { ChevronDownIcon, GlobeIcon, InternetIcon, ServerIcon, Settings01Icon } from '@hugeicons/core-free-icons'
-import { AddonActionItem } from '@/components/addon-action-item'
+import { AddonStatusItem } from '@/components/addon-status-item'
 import { ServersMenu } from '@/components/popover'
 import type { Environment } from '@/lib/api'
 import { invalidateQueries, useEnvironments } from '@/lib/queries'
@@ -48,7 +48,7 @@ function StatusBarContent({ className }: {
   // bar does not care about.
   const sessionId = useLayoutStore(s => s.sessions[s.focusedWs]?.id ?? null)
   const activeEnvironmentId = useLayoutStore(s => s.sessions[s.focusedWs]?.activeEnvironmentId ?? null)
-  const { statusBarLeftItems, statusBarRightItems, loadSettings } = useActionStore()
+  const { statusBarLeftItems, statusBarRightItems, loadSettings } = useAddonStatusStore()
   const setSettingsOpen = useSettingsStore(s => s.setSettingsOpen)
   const setSettingsTab = useSettingsStore(s => s.setSettingsTab)
   const { isMobile } = useSidebar()
@@ -76,8 +76,8 @@ function StatusBarContent({ className }: {
     const handler = () => {
       loadSettings()
     }
-    window.addEventListener('action_positions_changed', handler)
-    return () => window.removeEventListener('action_positions_changed', handler)
+    window.addEventListener('status_positions_changed', handler)
+    return () => window.removeEventListener('status_positions_changed', handler)
   }, [loadSettings])
 
   const handleSetEnvironment = async (env: Environment) => {
@@ -225,13 +225,13 @@ function StatusBarContent({ className }: {
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <div className={cn("flex items-center gap-1", isMobile && "min-w-0 flex-1 overflow-x-auto scrollbar-none")}>
             {statusBarLeftItems.map((item) => (
-              <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+              <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
             ))}
           </div>
           {statusBarRightItems.length > 0 && (
             <div className='ml-auto flex shrink-0 items-center justify-end gap-1 px-2'>
               {statusBarRightItems.map((item) => (
-                <AddonActionItem key={`${item.addon_id}-${item.item_id}`} item={item} />
+                <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
               ))}
             </div>
           )}

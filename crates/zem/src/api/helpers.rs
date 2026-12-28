@@ -154,12 +154,37 @@ pub async fn attach_resolved_cwd_one(db: &crate::db::Database, session: &mut cra
     session.resolved_cwd = resolve_cwd_from_session(session);
 }
 
+/// Resolve the working directory for a tab: its own cwd when set, otherwise
+/// the session's resolved cwd.
+pub async fn resolve_tab_cwd(db: &crate::db::Database, tab: &crate::Tab) -> Option<String> {
+    if let Some(cwd) = tab.cwd.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        return Some(cwd.to_string());
+    }
+    resolve_session_cwd(db, tab.session_id).await
+}
+
 /// Resolve the working directory for a pane by following
-/// pane → tab → session.
+/// pane → tab (own cwd or session).
 pub async fn resolve_pane_cwd(db: &crate::db::Database, pane_id: i32) -> Option<String> {
     let pane = db.get_pane(pane_id).await.ok().flatten()?;
     let tab = db.get_tab(pane.tab_id).await.ok().flatten()?;
-    resolve_session_cwd(db, tab.session_id).await
+    resolve_tab_cwd(db, &tab).await
+}
+
+/// Resolve the active directory for a session's focused tab: the focused
+/// tab's own cwd when set, otherwise the session's resolved cwd. Addon status
+/// items and the file watcher follow this directory.
+pub async fn resolve_focused_tab_cwd(
+    db: &crate::db::Database,
+    session_id: i32,
+) -> Option<String> {
+    let session = db.get_session(session_id).await.ok().flatten()?;
+    if let Some(tab_id) = session.focused_tab_id {
+        if let Some(tab) = db.get_tab(tab_id).await.ok().flatten() {
+            return resolve_tab_cwd(db, &tab).await;
+        }
+    }
+    resolve_cwd_from_session(&session)
 }
 
 #[cfg(test)]

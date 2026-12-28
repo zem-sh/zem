@@ -84,6 +84,12 @@ pub async fn create_tab(
         .await;
     ctx.broadcast_event("tab_created", &event_payload);
 
+    // A new tab becomes the session's focused tab; if that session is focused,
+    // its active directory changes with it (e.g. a tab with its own cwd).
+    if ctx.get_focused_session_id().await == Some(tab.session_id) {
+        ctx.activate_tab_cwd(tab.session_id).await;
+    }
+
     tracing::info!(
         tab_id = tab.id,
         session_id = tab.session_id,
@@ -212,6 +218,7 @@ pub async fn delete_tab(
         .into_iter()
         .map(|pane| pane.id)
         .collect();
+    let tab_session_id = ctx.db.get_tab(id).await?.map(|tab| tab.session_id);
     for pane_id in &pane_ids {
         serve.close(*pane_id).await;
     }
@@ -226,6 +233,16 @@ pub async fn delete_tab(
         .fire_app_event("tab_deleted", &event_payload)
         .await;
     ctx.broadcast_event("tab_deleted", &event_payload);
+
+    // The deleted tab may have been the focused one; the session falls back to
+    // another tab, so refresh the active directory for addons.
+    if let Some(session_id) = tab_session_id {
+        if ctx.get_focused_session_id().await == Some(session_id)
+            && ctx.db.get_session(session_id).await.ok().flatten().is_some()
+        {
+            ctx.activate_tab_cwd(session_id).await;
+        }
+    }
 
     tracing::info!(
         tab_id = id,
@@ -269,6 +286,10 @@ pub async fn clone_tab(
         .fire_app_event("tab_created", &event_payload)
         .await;
     ctx.broadcast_event("tab_created", &event_payload);
+
+    if ctx.get_focused_session_id().await == Some(new_tab.session_id) {
+        ctx.activate_tab_cwd(new_tab.session_id).await;
+    }
 
     tracing::info!(
         tab_id = new_tab.id,

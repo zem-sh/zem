@@ -6,9 +6,11 @@ pub(crate) const MANIFEST_FILE: &str = "manifest.toml";
 const DEFAULT_EXECUTABLE: &str = "addon";
 
 pub const CAPABILITY_WORKSPACE_CREATE_SESSION: &str = "workspace.create_session";
+pub const CAPABILITY_WORKSPACE_CREATE_TAB: &str = "workspace.create_tab";
 pub const HOST_CAPABILITIES: &[&str] = &[
     "notification.unfocused",
     CAPABILITY_WORKSPACE_CREATE_SESSION,
+    CAPABILITY_WORKSPACE_CREATE_TAB,
 ];
 
 /// Whether an addon operation or action is a read-only query or a mutation.
@@ -79,6 +81,7 @@ pub enum OperationParamType {
     Integer,
     Boolean,
     Select,
+    Path,
 }
 
 impl OperationParamType {
@@ -90,6 +93,7 @@ impl OperationParamType {
             OperationParamType::Integer => "integer",
             OperationParamType::Boolean => "boolean",
             OperationParamType::Select => "select",
+            OperationParamType::Path => "path",
         }
     }
 }
@@ -264,7 +268,7 @@ pub struct AddonEvent {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct AddonAction {
+pub struct AddonStatus {
     pub id: String,
     #[serde(default)]
     pub executable: bool,
@@ -276,8 +280,9 @@ pub struct AddonAction {
     pub icon: String,
     #[serde(default)]
     pub description: String,
-    /// Default placement when first enabled (e.g. `sidebar`, `statusbar-left`,
-    /// `tabbar`). Empty means hidden until the user places it explicitly.
+    /// Default placement when first enabled (e.g. `statusbar-left`,
+    /// `statusbar-right`). Empty means hidden until the user places it
+    /// explicitly.
     #[serde(default)]
     pub location: String,
 }
@@ -347,7 +352,9 @@ fn validate_operation_params(label: &str, params: &[AddonOperationParam]) -> Res
         }
         if !param.default.is_empty() {
             let valid = match param.param_type {
-                OperationParamType::String | OperationParamType::Textarea => true,
+                OperationParamType::String
+                | OperationParamType::Textarea
+                | OperationParamType::Path => true,
                 OperationParamType::Number => param.default.parse::<f64>().is_ok(),
                 OperationParamType::Integer => param.default.parse::<i64>().is_ok(),
                 OperationParamType::Boolean => {
@@ -418,7 +425,7 @@ pub struct AddonManifest {
     #[serde(default)]
     pub event: Vec<AddonEvent>,
     #[serde(default)]
-    pub action: Vec<AddonAction>,
+    pub status: Vec<AddonStatus>,
     #[serde(default)]
     pub config: Vec<AddonConfigField>,
 }
@@ -687,28 +694,28 @@ params = '{"command":"claude"}'
             );
         }
         assert!(manifest.mutation.iter().any(|operation| {
-            operation.name == "create_worktree_session" && operation.scope == OperationScope::Server
+            operation.name == "create_worktree" && operation.scope == OperationScope::Session
         }));
         let worktree = manifest
             .mutation
             .iter()
-            .find(|operation| operation.name == "create_worktree_session")
+            .find(|operation| operation.name == "create_worktree")
             .expect("worktree mutation present");
         let path = worktree
             .params
             .iter()
             .find(|param| param.name == "path")
             .expect("worktree path parameter present");
-        assert!(path.required);
-        assert_eq!(path.param_type, OperationParamType::String);
+        assert!(!path.required);
+        assert_eq!(path.param_type, OperationParamType::Path);
         assert!(worktree
             .params
             .iter()
-            .any(|param| param.name == "name" && !param.required));
+            .any(|param| param.name == "branch" && param.required));
         assert!(manifest
             .required_zem_capabilities
             .iter()
-            .any(|capability| capability == CAPABILITY_WORKSPACE_CREATE_SESSION));
+            .any(|capability| capability == CAPABILITY_WORKSPACE_CREATE_TAB));
     }
 
     #[test]

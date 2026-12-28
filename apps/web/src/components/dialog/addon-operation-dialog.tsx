@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircleIcon,
   CheckIcon,
+  ChevronRightIcon,
   ClipboardIcon,
   Edit03Icon,
-  PlayIcon,
   RefreshIcon,
 } from '@hugeicons/core-free-icons'
 import {
@@ -14,6 +14,8 @@ import {
   DialogContent,
   DialogFooter,
   DialogTitle,
+  Field,
+  FieldLabel,
   Icon,
   Input,
   Select,
@@ -24,6 +26,7 @@ import {
   Textarea,
 } from '@zem-sh/ui'
 import { LoadingIndicator } from '@/components/loading-indicator'
+import { AddonPathInput } from '@/components/dialog/addon-path-input'
 import {
   ERR_ADDON_BASE,
   ERR_ADDON_INVALID_PAYLOAD,
@@ -37,8 +40,10 @@ import {
 import {
   LARGE_RESULT_PREVIEW_LIMIT,
   formatAddonOperationResult,
+  getResultActions,
   getSessionResultAction,
   isAddonOperationResultEmpty,
+  type AddonResultAction,
 } from '@/lib/addon-operation-result'
 import { invalidateQueries } from '@/lib/queries'
 import { useAddonOperationDialogStore, type AddonOperationDialogRequest } from '@/store/addon-operation-dialog-store'
@@ -126,18 +131,26 @@ function OperationParamField({
   param,
   value,
   onChange,
+  autoFocus,
 }: {
   param: AddonOperationParam
   value: FormValue | undefined
   onChange: (value: FormValue) => void
+  autoFocus?: boolean
 }) {
   const id = `addon-operation-param-${param.name}`
   const label = param.title || param.name
+  const description = param.description ? (
+    <p className="px-2 text-[11px] leading-snug text-muted-foreground">{param.description}</p>
+  ) : null
 
   if (param.type === 'boolean') {
     return (
-      <div className="space-y-1">
-        <label htmlFor={id} className="flex items-center gap-2 text-xs font-medium">
+      <Field orientation="vertical">
+        <label
+          htmlFor={id}
+          className="flex w-fit items-center gap-2 px-2 text-xs font-medium"
+        >
           <Checkbox
             id={id}
             checked={value === true}
@@ -146,26 +159,24 @@ function OperationParamField({
           {label}
           {param.required && <span className="text-destructive">*</span>}
         </label>
-        {param.description && (
-          <p className="ps-6 text-[11px] text-muted-foreground">{param.description}</p>
-        )}
-      </div>
+        {description}
+      </Field>
     )
   }
 
   if (param.type === 'select') {
     const current = typeof value === 'string' ? value : ''
     return (
-      <div className="space-y-1">
-        <label htmlFor={id} className="text-xs font-medium">
+      <Field orientation="vertical">
+        <FieldLabel htmlFor={id}>
           {label}
-          {param.required && <span className="text-destructive"> *</span>}
-        </label>
+          {param.required && <span className="text-destructive">*</span>}
+        </FieldLabel>
         <Select
           value={current}
           onValueChange={next => onChange(typeof next === 'string' ? next : '')}
         >
-          <SelectTrigger id={id} className="w-full">
+          <SelectTrigger id={id} className="w-full" autoFocus={autoFocus}>
             <SelectValue placeholder={param.placeholder || `Choose ${label}`} />
           </SelectTrigger>
           <SelectContent>
@@ -176,20 +187,18 @@ function OperationParamField({
             ))}
           </SelectContent>
         </Select>
-        {param.description && (
-          <p className="text-[11px] text-muted-foreground">{param.description}</p>
-        )}
-      </div>
+        {description}
+      </Field>
     )
   }
 
   const text = typeof value === 'string' ? value : ''
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="text-xs font-medium">
+    <Field orientation="vertical">
+      <FieldLabel htmlFor={id}>
         {label}
-        {param.required && <span className="text-destructive"> *</span>}
-      </label>
+        {param.required && <span className="text-destructive">*</span>}
+      </FieldLabel>
       {param.type === 'textarea' ? (
         <Textarea
           id={id}
@@ -197,24 +206,29 @@ function OperationParamField({
           onChange={event => onChange(event.target.value)}
           placeholder={param.placeholder || undefined}
           spellCheck={false}
-          className="min-h-24 font-mono text-xs"
+          className="min-h-24 text-xs"
+        />
+      ) : param.type === 'path' ? (
+        <AddonPathInput
+          id={id}
+          value={text}
+          onChange={next => onChange(next)}
+          placeholder={param.placeholder || undefined}
         />
       ) : (
         <Input
           id={id}
+          autoFocus={autoFocus}
           type={param.type === 'number' || param.type === 'integer' ? 'number' : 'text'}
           step={param.type === 'integer' ? 1 : param.type === 'number' ? 'any' : undefined}
           value={text}
           onChange={event => onChange(event.target.value)}
           placeholder={param.placeholder || undefined}
           spellCheck={false}
-          className="font-mono text-xs"
         />
       )}
-      {param.description && (
-        <p className="text-[11px] text-muted-foreground">{param.description}</p>
-      )}
-    </div>
+      {description}
+    </Field>
   )
 }
 
@@ -230,17 +244,6 @@ function scopeLabel(operation: AddonOperationDef): string {
   if (operation.scope === 'server') return 'Server'
   if (operation.scope === 'session') return 'Session'
   return 'Pane'
-}
-
-function targetLabel(
-  operation: AddonOperationDef,
-  request: AddonOperationDialogRequest,
-): string {
-  if (operation.scope === 'server') return 'Server'
-  if (operation.scope === 'session') {
-    return request.sessionId ? `Session #${request.sessionId}` : 'Session (none selected)'
-  }
-  return operation.pane ? `Pane ${operation.pane}` : 'Pane'
 }
 
 async function copyText(text: string): Promise<void> {
@@ -270,21 +273,45 @@ function asAddonError(error: unknown): AddonError {
   }
 }
 
-export function AddonOperationDialog() {
-  const request = useAddonOperationDialogStore(s => s.request)
-  const closeOperation = useAddonOperationDialogStore(s => s.closeOperation)
-  const [selected, setSelected] = useState<AddonOperationDef | null>(null)
-  const [paramsText, setParamsText] = useState('{}')
-  const [formValues, setFormValues] = useState<Record<string, FormValue>>({})
-  const [usingJson, setUsingJson] = useState(false)
+/** Whether an opening auto-runs immediately (its inputs are known upfront). */
+function initialPhaseFor(request: AddonOperationDialogRequest): Phase {
+  const operation = request.operation
+  if (!operation || request.mode !== 'run') return 'idle'
+  const params = operation.params
+  if (params.length === 0) return 'running'
+  const built = buildParamsFromForm(params, initialFormValues(params))
+  return built.error ? 'idle' : 'running'
+}
+
+/**
+ * Mounted fresh per request (`key={request.id}`) so the first paint already
+ * shows the target operation and phase instead of flashing the previous
+ * request's state while an effect resets it.
+ */
+function AddonOperationDialogContent({
+  request,
+  closeOperation,
+}: {
+  request: AddonOperationDialogRequest
+  closeOperation: () => void
+}) {
+  const initialParams = request.operation?.params ?? []
+  const [selected, setSelected] = useState<AddonOperationDef | null>(request.operation)
+  const [paramsText, setParamsText] = useState(request.params)
+  const [formValues, setFormValues] = useState<Record<string, FormValue>>(() =>
+    initialFormValues(initialParams),
+  )
+  const [usingJson, setUsingJson] = useState(initialParams.length === 0)
   const [formError, setFormError] = useState<string | null>(null)
-  const [phase, setPhase] = useState<Phase>('idle')
+  const [phase, setPhase] = useState<Phase>(() => initialPhaseFor(request))
   const [result, setResult] = useState<unknown>(undefined)
   const [error, setError] = useState<AddonError | null>(null)
   const [showFullOutput, setShowFullOutput] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [actionPending, setActionPending] = useState<number | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const runSequence = useRef(0)
-  const autoRunRequest = useRef<number | null>(null)
+  const resultListRef = useRef<HTMLDivElement>(null)
 
   const execute = useCallback(
     async (
@@ -300,6 +327,8 @@ export function AddonOperationDialog() {
       setError(null)
       setShowFullOutput(false)
       setCopied(false)
+      setActionError(null)
+      setActionPending(null)
 
       const requestParams = rawParams.trim() === '' ? '{}' : rawParams
       try {
@@ -368,36 +397,23 @@ export function AddonOperationDialog() {
   )
 
   useEffect(() => {
-    if (!request) return
-    const params = request.operation?.params ?? []
-    setSelected(request.operation)
-    setParamsText(request.params)
-    setFormValues(initialFormValues(params))
-    setUsingJson(params.length === 0)
-    setFormError(null)
-    setPhase('idle')
-    setResult(undefined)
-    setError(null)
-    setShowFullOutput(false)
-    setCopied(false)
-    if (
-      request.operation &&
-      request.mode === 'run' &&
-      autoRunRequest.current !== request.id
-    ) {
-      autoRunRequest.current = request.id
-      // Declared params auto-run only when every required input can be
-      // satisfied from defaults; otherwise open the form for the user.
-      if (params.length > 0) {
-        const built = buildParamsFromForm(params, initialFormValues(params))
-        if (built.error) return
-        void execute(request.operation, JSON.stringify(built.params ?? {}), request)
-        return
-      }
-      void execute(request.operation, request.params, request)
+    const operation = request.operation
+    if (!operation || request.mode !== 'run') return
+    const params = operation.params
+    // Declared params auto-run only when every required input can be
+    // satisfied from defaults; otherwise open the form for the user.
+    if (params.length > 0) {
+      const built = buildParamsFromForm(params, initialFormValues(params))
+      if (built.error) return
+      void execute(operation, JSON.stringify(built.params ?? {}), request)
+      return
     }
-  }, [request, execute])
+    void execute(operation, request.params, request)
+    // The content is keyed by request id, so this runs once per opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
+  const selectedKey = selected ? operationKey(selected) : ''
   const formattedResult = useMemo(
     () => (phase === 'result' ? formatAddonOperationResult(result) : ''),
     [phase, result],
@@ -409,9 +425,38 @@ export function AddonOperationDialog() {
       ? `${formattedResult.slice(0, LARGE_RESULT_PREVIEW_LIMIT)}\n…`
       : formattedResult
   const sessionAction = phase === 'result' ? getSessionResultAction(result) : null
+  const resultActions = phase === 'result' ? getResultActions(result) : []
   const mutationBlocked = selected
-    ? !canInvokeAddonOperation(selected.kind, request?.role)
+    ? !canInvokeAddonOperation(selected.kind, request.role)
     : false
+
+  // Focus the first input when a form opens (and again after "Edit
+  // parameters"), so the whole flow can be driven from the keyboard.
+  useEffect(() => {
+    if (phase !== 'idle' || !selected) return
+    const frame = requestAnimationFrame(() => {
+      if (selected.params.length > 0 && !usingJson) {
+        const first = selected.params[0]
+        document.getElementById(`addon-operation-param-${first.name}`)?.focus()
+      } else {
+        document.getElementById('addon-operation-params')?.focus()
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+    // Only re-focus when the operation/form mode changes, not per keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey, phase, usingJson])
+
+  // Land focus on the first clickable result action (e.g. a worktree row) so
+  // Enter immediately runs it and Arrow Up/Down moves through the list.
+  useEffect(() => {
+    if (phase !== 'result' || resultActions.length === 0) return
+    const frame = requestAnimationFrame(() => {
+      resultListRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, resultActions.length])
 
   const handleClose = useCallback(() => {
     runSequence.current++
@@ -433,6 +478,58 @@ export function AddonOperationDialog() {
     setFormError(null)
     void execute(selected, paramsText, request)
   }, [selected, request, mutationBlocked, usingJson, formValues, paramsText, execute])
+
+  // Read commands have no footer while running/after the result: the body
+  // keeps the same height across the spinner -> result swap (no jump) and
+  // they close with Esc/outside click or by picking a result row.
+  const showFooter =
+    phase === 'idle' ||
+    phase === 'error' ||
+    (phase === 'running' && selected?.kind === 'mutation') ||
+    (phase === 'result' &&
+      selected != null &&
+      (selected.kind === 'mutation' || selected.params.length > 0))
+
+  const handleDialogKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+      const target = event.target as HTMLElement | null
+      if (!target) return
+      // Buttons, links, and select/combobox controls own Enter themselves.
+      if (target.closest('button, a, [role="combobox"], [role="listbox"], [role="option"]')) return
+      if (target.tagName === 'TEXTAREA') {
+        // Plain Enter inserts a newline in JSON; Cmd/Ctrl+Enter runs instead.
+        if (!(event.metaKey || event.ctrlKey) || phase !== 'idle') return
+        event.preventDefault()
+        handleRun()
+        return
+      }
+      if ((phase === 'idle' || phase === 'error') && selected) {
+        event.preventDefault()
+        handleRun()
+      }
+    },
+    [phase, selected, handleRun],
+  )
+
+  const handleResultListKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+      const buttons = Array.from(
+        event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'),
+      )
+      if (buttons.length === 0) return
+      const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      let next = current
+      if (event.key === 'ArrowDown') next = current < 0 ? 0 : Math.min(current + 1, buttons.length - 1)
+      else if (event.key === 'ArrowUp') next = current < 0 ? buttons.length - 1 : Math.max(current - 1, 0)
+      else if (event.key === 'Home') next = 0
+      else next = buttons.length - 1
+      event.preventDefault()
+      buttons[next]?.focus()
+    },
+    [],
+  )
 
   const handleEditParams = useCallback(() => {
     setPhase('idle')
@@ -490,6 +587,61 @@ export function AddonOperationDialog() {
     }
   }, [formattedResult])
 
+  const handleResultAction = useCallback(
+    async (action: AddonResultAction, index: number) => {
+      if (!selected || !request) return
+      const kind = action.kind ?? 'mutation'
+      if (!canInvokeAddonOperation(kind, request.role)) {
+        setActionError('Read-only accounts cannot run add-on mutations.')
+        return
+      }
+      setActionError(null)
+      setActionPending(index)
+      try {
+        const state = useLayoutStore.getState()
+        const session = state.sessions[state.focusedWs]
+        const activePane = session
+          ? getActivePanes(session).find(pane => pane.id === state.focusedPaneId)
+          : undefined
+        const paneId =
+          request.paneId ??
+          (selected.scope === 'pane' && activePane?.kind === selected.pane
+            ? activePane.id
+            : null)
+        const target = resolveAddonOperationTarget(
+          {
+            scope: selected.scope,
+            pane: selected.pane,
+            requiresInstance: selected.requiresInstance,
+          },
+          {
+            sessionId: request.sessionId,
+            pane: paneId != null ? { id: paneId } : null,
+          },
+        )
+        const runner = kind === 'query' ? queryApi : mutationApi
+        const response = await runner.run(action.operation, {
+          addon: selected.addonId,
+          target,
+          params: action.params ?? {},
+          role: request.role,
+        })
+        if (!response.success) {
+          setActionError(response.error?.message || 'Add-on operation failed')
+          return
+        }
+        invalidateQueries({ queryKey: ['tabs'] })
+        invalidateQueries({ queryKey: ['sessions'] })
+        closeOperation()
+      } catch (runError) {
+        setActionError(runError instanceof Error ? runError.message : String(runError))
+      } finally {
+        setActionPending(null)
+      }
+    },
+    [selected, request, closeOperation],
+  )
+
   const handleOpenSession = useCallback(() => {
     if (!sessionAction) return
     invalidateQueries({ queryKey: ['sessions'] })
@@ -508,220 +660,260 @@ export function AddonOperationDialog() {
     [request?.operations],
   )
 
-  if (!request) return null
-
-  const selectedKey = selected ? operationKey(selected) : ''
   return (
     <Dialog open onOpenChange={open => { if (!open) handleClose() }}>
-      <DialogContent showCloseButton={false} className="sm:max-w-2xl">
-        <DialogTitle>
-          {selected ? operationTitle(selected) : 'Run add-on command'}
-        </DialogTitle>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 px-2 pb-1">
-          {!selected ? (
-            <div className="space-y-2">
-              <p className="text-[11px] text-muted-foreground">
-                Choose a server or session command from the installed add-ons.
-              </p>
-              <Select
-                value={selectedKey}
-                onValueChange={value => {
-                  const operation = sortedOperations.find(op => operationKey(op) === value)
-                  if (!operation) return
-                  setSelected(operation)
-                  setParamsText('{}')
-                  setFormValues(initialFormValues(operation.params))
-                  setUsingJson(operation.params.length === 0)
-                  setFormError(null)
-                  setPhase('idle')
-                  setResult(undefined)
-                  setError(null)
-                }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Choose an add-on command" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortedOperations.map(operation => (
-                    <SelectItem key={operationKey(operation)} value={operationKey(operation)}>
-                      {operation.addonName} · {operationTitle(operation)} ({scopeLabel(operation)} · {operation.kind})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span>{selected.addonName}</span>
-              <span>·</span>
-              <span>{scopeLabel(selected)}</span>
-              <span>·</span>
-              <span>{targetLabel(selected, request)}</span>
-              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground ring-1 ring-border/60 ring-inset">
+      <DialogContent
+        showCloseButton={false}
+        className="sm:max-w-lg"
+        onKeyDown={handleDialogKeyDown}
+      >
+        <div className="flex items-start justify-between gap-2 px-2">
+          <div className="min-w-0">
+            <DialogTitle className="w-auto px-0">
+              {selected ? operationTitle(selected) : 'Run add-on command'}
+            </DialogTitle>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {selected
+                ? selected.description
+                : 'Choose a server or session command from the installed add-ons.'}
+            </p>
+          </div>
+          {selected && (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 pt-0.5">
+              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground ring-1 ring-border/60 ring-inset">
+                {selected.addonName}
+              </span>
+              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground ring-1 ring-border/60 ring-inset">
                 {selected.kind === 'mutation' ? 'Write' : 'Read'}
               </span>
-              {selected.description && (
-                <>
-                  <span>·</span>
-                  <span>{selected.description}</span>
-                </>
-              )}
-            </div>
-          )}
-
-          {selected && phase === 'idle' && (
-            selected.params.length > 0 && !usingJson ? (
-              <div className="space-y-3">
-                {selected.params.map(param => (
-                  <OperationParamField
-                    key={param.name}
-                    param={param}
-                    value={formValues[param.name]}
-                    onChange={value => {
-                      setFormError(null)
-                      setFormValues(current => ({ ...current, [param.name]: value }))
-                    }}
-                  />
-                ))}
-                {formError && (
-                  <p className="flex items-center gap-1.5 text-xs text-destructive" role="alert">
-                    <Icon icon={AlertCircleIcon} size="sm" />
-                    {formError}
-                  </p>
-                )}
-                {mutationBlocked && (
-                  <p className="flex items-center gap-1.5 text-xs text-destructive" role="alert">
-                    <Icon icon={AlertCircleIcon} size="sm" />
-                    Read-only accounts cannot run add-on mutations.
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={handleUseJson}
-                  className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                >
-                  Edit as JSON
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="addon-operation-params" className="text-xs font-medium">
-                    Parameters (JSON)
-                  </label>
-                  {selected.params.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleUseForm}
-                      className="text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                    >
-                      Use form
-                    </button>
-                  )}
-                </div>
-                <Textarea
-                  id="addon-operation-params"
-                  value={paramsText}
-                  onChange={event => setParamsText(event.target.value)}
-                  spellCheck={false}
-                  className="min-h-40 font-mono text-xs"
-                  placeholder="{}"
-                />
-                {formError && (
-                  <p className="flex items-center gap-1.5 text-xs text-destructive" role="alert">
-                    <Icon icon={AlertCircleIcon} size="sm" />
-                    {formError}
-                  </p>
-                )}
-                {mutationBlocked && (
-                  <p className="flex items-center gap-1.5 text-xs text-destructive" role="alert">
-                    <Icon icon={AlertCircleIcon} size="sm" />
-                    Read-only accounts cannot run add-on mutations.
-                  </p>
-                )}
-              </div>
-            )
-          )}
-
-          {phase === 'running' && (
-            <div className="flex flex-col items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-              <LoadingIndicator size="md" />
-              <span>Running command…</span>
-            </div>
-          )}
-
-          {phase === 'error' && error && (
-            <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
-                <Icon icon={AlertCircleIcon} size="sm" />
-                Command failed
-                <span className="font-mono text-[10px] text-muted-foreground">code {error.code}</span>
-              </p>
-              <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-5">
-                {error.message}
-              </pre>
-            </div>
-          )}
-
-          {phase === 'result' && (
-            <div className="space-y-2">
-              {resultEmpty ? (
-                <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-muted/50 p-4 text-xs text-muted-foreground">
-                  <Icon icon={CheckIcon} size="sm" />
-                  Completed with no output.
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-muted-foreground">
-                      Result{formattedResult.length > 0 ? ` · ${formattedResult.length.toLocaleString()} chars` : ''}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      {resultLarge && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setShowFullOutput(current => !current)}
-                        >
-                          {showFullOutput ? 'Show preview' : 'Show full output'}
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => void handleCopy()}
-                        aria-label="Copy result"
-                        title={copied ? 'Copied' : 'Copy result'}
-                      >
-                        <Icon icon={copied ? CheckIcon : ClipboardIcon} size="md" />
-                      </Button>
-                    </div>
-                  </div>
-                  <pre className="max-h-[min(52vh,480px)] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#0b0d10] p-3 font-mono text-[11px] leading-5 text-[#d4d4d8]">
-                    {displayedResult}
-                  </pre>
-                </>
-              )}
-              {sessionAction && (
-                <Button type="button" variant="outline" onClick={handleOpenSession}>
-                  {sessionAction.name ? `Open session “${sessionAction.name}”` : `Open session #${sessionAction.sessionId}`}
-                </Button>
-              )}
             </div>
           )}
         </div>
+
+        {!selected ? (
+          <Select
+            value={selectedKey}
+            onValueChange={value => {
+              const operation = sortedOperations.find(op => operationKey(op) === value)
+              if (!operation) return
+              setSelected(operation)
+              setParamsText('{}')
+              setFormValues(initialFormValues(operation.params))
+              setUsingJson(operation.params.length === 0)
+              setFormError(null)
+              setPhase('idle')
+              setResult(undefined)
+              setError(null)
+              setActionError(null)
+            }}
+          >
+            <SelectTrigger className="w-full" autoFocus>
+              <SelectValue placeholder="Choose an add-on command" />
+            </SelectTrigger>
+            <SelectContent>
+              {sortedOperations.map(operation => (
+                <SelectItem key={operationKey(operation)} value={operationKey(operation)}>
+                  {operation.addonName} · {operationTitle(operation)} ({scopeLabel(operation)} · {operation.kind})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+
+        {selected && phase === 'idle' && (
+          selected.params.length > 0 && !usingJson ? (
+            <div className="space-y-3">
+              {selected.params.map((param, index) => (
+                <OperationParamField
+                  key={param.name}
+                  param={param}
+                  value={formValues[param.name]}
+                  autoFocus={index === 0}
+                  onChange={value => {
+                    setFormError(null)
+                    setFormValues(current => ({ ...current, [param.name]: value }))
+                  }}
+                />
+              ))}
+              {formError && (
+                <p className="flex items-center gap-1.5 px-2 text-xs text-destructive" role="alert">
+                  <Icon icon={AlertCircleIcon} size="sm" />
+                  {formError}
+                </p>
+              )}
+              {mutationBlocked && (
+                <p className="flex items-center gap-1.5 px-2 text-xs text-destructive" role="alert">
+                  <Icon icon={AlertCircleIcon} size="sm" />
+                  Read-only accounts cannot run add-on mutations.
+                </p>
+              )}
+            </div>
+          ) : (
+            <Field orientation="vertical">
+              <div className="flex items-center justify-between px-2">
+                <FieldLabel htmlFor="addon-operation-params" className="px-0">
+                  Parameters (JSON)
+                </FieldLabel>
+                <span className="text-[10px] text-muted-foreground">⌘↵ to run</span>
+              </div>
+              <Textarea
+                id="addon-operation-params"
+                value={paramsText}
+                onChange={event => setParamsText(event.target.value)}
+                spellCheck={false}
+                className="min-h-40 font-mono text-xs"
+                placeholder="{}"
+              />
+              {formError && (
+                <p className="flex items-center gap-1.5 px-2 text-xs text-destructive" role="alert">
+                  <Icon icon={AlertCircleIcon} size="sm" />
+                  {formError}
+                </p>
+              )}
+              {mutationBlocked && (
+                <p className="flex items-center gap-1.5 px-2 text-xs text-destructive" role="alert">
+                  <Icon icon={AlertCircleIcon} size="sm" />
+                  Read-only accounts cannot run add-on mutations.
+                </p>
+              )}
+            </Field>
+          )
+        )}
+
+        {phase === 'running' && (
+          <div className="flex flex-col items-center justify-center gap-2 py-7 text-xs text-muted-foreground">
+            <LoadingIndicator size="md" />
+            <span>Running…</span>
+          </div>
+        )}
+
+        {phase === 'error' && error && (
+          <div className="space-y-2 rounded-lg bg-destructive/5 p-3">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+              <Icon icon={AlertCircleIcon} size="sm" />
+              Command failed
+              <span className="font-mono text-[10px] text-muted-foreground">code {error.code}</span>
+            </p>
+            <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5">
+              {error.message}
+            </pre>
+          </div>
+        )}
+
+        {phase === 'result' && resultActions.length > 0 && (
+          <div className="space-y-1.5">
+            <div
+              ref={resultListRef}
+              className="space-y-0.5"
+              onKeyDown={handleResultListKeyDown}
+            >
+              {resultActions.map((action, index) => (
+                <button
+                  key={`${action.operation}-${index}`}
+                  type="button"
+                  onClick={() => void handleResultAction(action, index)}
+                  disabled={actionPending != null}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium leading-5">{action.label}</div>
+                    {action.description && (
+                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                        {action.description}
+                      </div>
+                    )}
+                  </div>
+                  {actionPending === index ? (
+                    <LoadingIndicator size="sm" />
+                  ) : (
+                    <Icon
+                      icon={ChevronRightIcon}
+                      size="md"
+                      className="shrink-0 text-muted-foreground"
+                    />
+                  )}
+                </button>
+              ))}
+            </div>
+            {actionError && (
+              <p className="flex items-center gap-1.5 px-2 text-xs text-destructive" role="alert">
+                <Icon icon={AlertCircleIcon} size="sm" />
+                {actionError}
+              </p>
+            )}
+          </div>
+        )}
+
+        {phase === 'result' && resultActions.length === 0 && (
+          <div className="space-y-2">
+            {resultEmpty ? (
+              <div className="flex items-center gap-2 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
+                <Icon icon={CheckIcon} size="sm" />
+                Completed with no output.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2 px-2">
+                  <span className="text-xs text-muted-foreground">
+                    Result{formattedResult.length > 0 ? ` · ${formattedResult.length.toLocaleString()} chars` : ''}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {resultLarge && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowFullOutput(current => !current)}
+                      >
+                        {showFullOutput ? 'Show preview' : 'Show full output'}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={() => void handleCopy()}
+                      aria-label="Copy result"
+                      title={copied ? 'Copied' : 'Copy result'}
+                    >
+                      <Icon icon={copied ? CheckIcon : ClipboardIcon} size="md" />
+                    </Button>
+                  </div>
+                </div>
+                <pre className="max-h-[min(52vh,480px)] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/60 p-2.5 font-mono text-xs leading-5">
+                  {displayedResult}
+                </pre>
+              </>
+            )}
+            {sessionAction && (
+              <Button type="button" variant="outline" onClick={handleOpenSession}>
+                {sessionAction.name ? `Open session “${sessionAction.name}”` : `Open session #${sessionAction.sessionId}`}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {showFooter && (
         <DialogFooter>
           {phase === 'idle' && (
             <>
+              {selected && selected.params.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mr-auto"
+                  onClick={usingJson ? handleUseForm : handleUseJson}
+                >
+                  {usingJson ? 'Use form' : 'Edit as JSON'}
+                </Button>
+              )}
               <Button type="button" variant="ghost" onClick={handleClose}>Cancel</Button>
               <Button
                 type="button"
+                className="w-24"
                 onClick={handleRun}
                 disabled={!selected || mutationBlocked}
               >
-                <Icon icon={PlayIcon} size="sm" />
                 Run
               </Button>
             </>
@@ -731,28 +923,48 @@ export function AddonOperationDialog() {
           )}
           {phase === 'error' && (
             <>
-              <Button type="button" variant="ghost" onClick={handleEditParams}>
-                <Icon icon={Edit03Icon} size="sm" />
-                Edit parameters
-              </Button>
-              <Button type="button" variant="outline" onClick={handleRun}>
+              <Button type="button" variant="ghost" onClick={handleClose}>Close</Button>
+              {selected && selected.params.length > 0 && (
+                <Button type="button" variant="outline" onClick={handleEditParams}>
+                  <Icon icon={Edit03Icon} size="sm" />
+                  Edit parameters
+                </Button>
+              )}
+              <Button type="button" className="w-24" onClick={handleRun}>
                 <Icon icon={RefreshIcon} size="sm" />
                 Retry
               </Button>
-              <Button type="button" onClick={handleClose}>Close</Button>
             </>
           )}
           {phase === 'result' && (
             <>
-              <Button type="button" variant="ghost" onClick={handleEditParams}>
-                <Icon icon={Edit03Icon} size="sm" />
-                Edit parameters
-              </Button>
-              <Button type="button" onClick={handleClose}>Close</Button>
+              {selected && selected.params.length > 0 && (
+                <Button type="button" variant="ghost" onClick={handleEditParams}>
+                  <Icon icon={Edit03Icon} size="sm" />
+                  Edit parameters
+                </Button>
+              )}
+              {selected?.kind === 'mutation' && (
+                <Button type="button" className="w-24" onClick={handleClose}>Close</Button>
+              )}
             </>
           )}
         </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function AddonOperationDialog() {
+  const request = useAddonOperationDialogStore(s => s.request)
+  const closeOperation = useAddonOperationDialogStore(s => s.closeOperation)
+  if (!request) return null
+  return (
+    <AddonOperationDialogContent
+      key={request.id}
+      request={request}
+      closeOperation={closeOperation}
+    />
   )
 }

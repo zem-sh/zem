@@ -1,5 +1,5 @@
 import { apiFetch, apiPost, apiPut, apiDelete } from '../api-client'
-import type { AddonMeta, AddonInfo, AddonManifest, AddonReloadReport, ActionPosition, ActionPositionGroup, EffectiveActionPosition, EffectiveActionPositionGroup } from './types'
+import type { AddonMeta, AddonInfo, AddonManifest, AddonReloadReport, StatusPosition, StatusPositionGroup, EffectiveStatusPositionGroup } from './types'
 
 export const addonApi = {
   listInstalled: async (serverId?: string) => {
@@ -17,17 +17,17 @@ export const addonApi = {
     return res.data
   },
 
-  getActions: async (addonId: string) => {
-    const res = await apiFetch<{ data: any[] }>(`/api/addon/${addonId}/actions`)
+  getStatuses: async (addonId: string) => {
+    const res = await apiFetch<{ data: any[] }>(`/api/addon/${addonId}/statuses`)
     return res.data
   },
 
-  getAction: async (addonId: string, actionId: string) => {
-    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}`)
+  getStatus: async (addonId: string, statusId: string) => {
+    const res = await apiFetch<{ data: any }>(`/api/addon/${addonId}/statuses/${statusId}`)
     return res.data
   },
 
-  execute: async (addonId: string, actionId: string, params: Record<string, unknown> = {}) => {
+  execute: async (addonId: string, statusId: string, params: Record<string, unknown> = {}) => {
     const { useLayoutStore } = await import('@/store/layout-store')
     const state = useLayoutStore.getState()
     const focusedSession = state.sessions[state.focusedWs]
@@ -37,7 +37,7 @@ export const addonApi = {
         : focusedSession
           ? { scope: 'session', session_id: focusedSession.id }
           : { scope: 'server' }
-    const res = await apiPost<{ data: any }>(`/api/addon/${addonId}/actions/${actionId}/execute`, {
+    const res = await apiPost<{ data: any }>(`/api/addon/${addonId}/statuses/${statusId}/execute`, {
       params: JSON.stringify(params),
       target,
     })
@@ -49,8 +49,8 @@ export const addonApi = {
     }
   },
 
-  getAllActions: async () => {
-    const res = await apiFetch<{ data: Record<string, any[]> }>('/api/addon/actions')
+  getAllStatuses: async () => {
+    const res = await apiFetch<{ data: Record<string, any[]> }>('/api/addon/statuses')
     return res.data
   },
 
@@ -87,28 +87,28 @@ export const addonApi = {
   },
 }
 
-export const actionApi = {
+export const statusApi = {
   getPositions: async () => {
-    const res = await apiFetch<{ data: ActionPositionGroup[] }>('/api/addon/actions/positions')
+    const res = await apiFetch<{ data: StatusPositionGroup[] }>('/api/addon/statuses/positions')
     return res.data
   },
 
   getPositionsFlat: async () => {
-    const groups = await actionApi.getPositions()
-    return groups.flatMap(g => g.actions)
+    const groups = await statusApi.getPositions()
+    return groups.flatMap(g => g.statuses)
   },
 
-  updatePositions: async (positions: ActionPosition[]) => {
-    await apiPut('/api/addon/actions/positions', { positions })
+  updatePositions: async (positions: StatusPosition[]) => {
+    await apiPut('/api/addon/statuses/positions', { positions })
   },
 
   getEffectivePositions: async () => {
-    const res = await apiFetch<{ data: EffectiveActionPositionGroup[] }>('/api/addon/actions/positions/effective')
+    const res = await apiFetch<{ data: EffectiveStatusPositionGroup[] }>('/api/addon/statuses/positions/effective')
     return res.data
   },
 
   getEffectivePositionsFlat: async () => {
-    const groups = await actionApi.getEffectivePositions()
-    return groups.flatMap(g => g.actions)
+    const groups = await statusApi.getEffectivePositions()
+    return groups.flatMap(g => g.statuses)
   },
 }

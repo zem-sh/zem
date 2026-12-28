@@ -30,87 +30,6 @@
         }
       }
     },
-    "/api/addon/actions": {
-      "get": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "get_all_actions",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Value"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/addon/actions/positions": {
-      "get": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "get_global_positions",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Vec_ActionGroup"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "update_global_positions",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateActionPositionsBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/addon/actions/positions/effective": {
-      "get": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "get_effective_positions",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Vec_EffectiveActionGroup"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/addon/install": {
       "post": {
         "tags": [
@@ -182,6 +101,87 @@
         }
       }
     },
+    "/api/addon/statuses": {
+      "get": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "get_all_statuses",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/addon/statuses/positions": {
+      "get": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "get_global_positions",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_StatusGroup"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "update_global_positions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStatusPositionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/addon/statuses/positions/effective": {
+      "get": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "get_effective_positions",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Vec_EffectiveStatusGroup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/addon/{addon_id}": {
       "get": {
         "tags": [
@@ -234,178 +234,6 @@
             "description": ""
           },
           "400": {
-            "description": ""
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/addon/{addon_id}/actions": {
-      "get": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "get_addon_actions",
-        "parameters": [
-          {
-            "name": "addon_id",
-            "in": "path",
-            "description": "Addon id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Value"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/addon/{addon_id}/actions/{action_id}": {
-      "get": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "get_addon_action",
-        "parameters": [
-          {
-            "name": "addon_id",
-            "in": "path",
-            "description": "Addon id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "action_id",
-            "in": "path",
-            "description": "Action id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Value"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "update_action",
-        "parameters": [
-          {
-            "name": "addon_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "action_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateActionBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          },
-          "404": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/api/addon/{addon_id}/actions/{action_id}/execute": {
-      "post": {
-        "tags": [
-          "addons"
-        ],
-        "operationId": "execute_addon_action",
-        "parameters": [
-          {
-            "name": "addon_id",
-            "in": "path",
-            "description": "Addon id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "action_id",
-            "in": "path",
-            "description": "Action id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExecuteAddonActionBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_Value"
-                }
-              }
-            }
-          },
-          "403": {
             "description": ""
           },
           "404": {
@@ -601,6 +429,178 @@
         "responses": {
           "200": {
             "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/addon/{addon_id}/statuses": {
+      "get": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "get_addon_statuses",
+        "parameters": [
+          {
+            "name": "addon_id",
+            "in": "path",
+            "description": "Addon id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/addon/{addon_id}/statuses/{status_id}": {
+      "get": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "get_addon_status",
+        "parameters": [
+          {
+            "name": "addon_id",
+            "in": "path",
+            "description": "Addon id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status_id",
+            "in": "path",
+            "description": "Status id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "update_status",
+        "parameters": [
+          {
+            "name": "addon_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStatusBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/addon/{addon_id}/statuses/{status_id}/execute": {
+      "post": {
+        "tags": [
+          "addons"
+        ],
+        "operationId": "execute_addon_status",
+        "parameters": [
+          {
+            "name": "addon_id",
+            "in": "path",
+            "description": "Addon id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status_id",
+            "in": "path",
+            "description": "Status id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteAddonStatusBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
           },
           "403": {
             "description": ""
@@ -3895,64 +3895,6 @@
   },
   "components": {
     "schemas": {
-      "ActionGroup": {
-        "type": "object",
-        "required": [
-          "addon",
-          "actions"
-        ],
-        "properties": {
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ActionPositionBody"
-            }
-          },
-          "addon": {
-            "$ref": "#/components/schemas/AddonMetaBody"
-          }
-        }
-      },
-      "ActionPositionBody": {
-        "type": "object",
-        "required": [
-          "addon_id",
-          "item_type",
-          "item_id",
-          "title",
-          "icon",
-          "description",
-          "location",
-          "sort_order"
-        ],
-        "properties": {
-          "addon_id": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "icon": {
-            "type": "string"
-          },
-          "item_id": {
-            "type": "string"
-          },
-          "item_type": {
-            "type": "string"
-          },
-          "location": {
-            "type": "string"
-          },
-          "sort_order": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
       "AddTaskBody": {
         "type": "object",
         "required": [
@@ -4026,62 +3968,6 @@
             "type": "string"
           }
         }
-      },
-      "AddonActionTarget": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "scope"
-            ],
-            "properties": {
-              "scope": {
-                "type": "string",
-                "enum": [
-                  "server"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "session_id",
-              "scope"
-            ],
-            "properties": {
-              "scope": {
-                "type": "string",
-                "enum": [
-                  "session"
-                ]
-              },
-              "session_id": {
-                "type": "integer",
-                "format": "int32"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "pane_id",
-              "scope"
-            ],
-            "properties": {
-              "pane_id": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "scope": {
-                "type": "string",
-                "enum": [
-                  "pane"
-                ]
-              }
-            }
-          }
-        ]
       },
       "AddonErrorBody": {
         "type": "object",
@@ -4178,6 +4064,62 @@
                   "integer",
                   "null"
                 ],
+                "format": "int32"
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "pane"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AddonStatusTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "scope"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "server"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "session_id",
+              "scope"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "session"
+                ]
+              },
+              "session_id": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "pane_id",
+              "scope"
+            ],
+            "properties": {
+              "pane_id": {
+                "type": "integer",
                 "format": "int32"
               },
               "scope": {
@@ -4790,6 +4732,13 @@
                   "properties": {
                     "created_at": {
                       "type": "string"
+                    },
+                    "cwd": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Optional working directory for this tab. When set, panes in the tab\nresolve their cwd from here instead of the session's cwd (e.g. a tab\nopened for a git worktree)."
                     },
                     "focused_pane_id": {
                       "type": [
@@ -5675,6 +5624,13 @@
               "created_at": {
                 "type": "string"
               },
+              "cwd": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional working directory for this tab. When set, panes in the tab\nresolve their cwd from here instead of the session's cwd (e.g. a tab\nopened for a git worktree)."
+              },
               "focused_pane_id": {
                 "type": [
                   "integer",
@@ -5936,7 +5892,7 @@
           }
         }
       },
-      "ApiResponse_Vec_ActionGroup": {
+      "ApiResponse_Vec_EffectiveStatusGroup": {
         "type": "object",
         "required": [
           "data"
@@ -5948,46 +5904,17 @@
               "type": "object",
               "required": [
                 "addon",
-                "actions"
+                "statuses"
               ],
               "properties": {
-                "actions": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ActionPositionBody"
-                  }
-                },
                 "addon": {
                   "$ref": "#/components/schemas/AddonMetaBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "ApiResponse_Vec_EffectiveActionGroup": {
-        "type": "object",
-        "required": [
-          "data"
-        ],
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "addon",
-                "actions"
-              ],
-              "properties": {
-                "actions": {
+                },
+                "statuses": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/EffectiveActionPositionResponse"
+                    "$ref": "#/components/schemas/EffectiveStatusPositionResponse"
                   }
-                },
-                "addon": {
-                  "$ref": "#/components/schemas/AddonMetaBody"
                 }
               }
             }
@@ -6018,6 +5945,35 @@
                 },
                 "name": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ApiResponse_Vec_StatusGroup": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "addon",
+                "statuses"
+              ],
+              "properties": {
+                "addon": {
+                  "$ref": "#/components/schemas/AddonMetaBody"
+                },
+                "statuses": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StatusPositionBody"
+                  }
                 }
               }
             }
@@ -6263,25 +6219,25 @@
           }
         }
       },
-      "EffectiveActionGroup": {
+      "EffectiveStatusGroup": {
         "type": "object",
         "required": [
           "addon",
-          "actions"
+          "statuses"
         ],
         "properties": {
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EffectiveActionPositionResponse"
-            }
-          },
           "addon": {
             "$ref": "#/components/schemas/AddonMetaBody"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveStatusPositionResponse"
+            }
           }
         }
       },
-      "EffectiveActionPositionResponse": {
+      "EffectiveStatusPositionResponse": {
         "type": "object",
         "required": [
           "addon_id",
@@ -6350,23 +6306,6 @@
           }
         }
       },
-      "ExecuteAddonActionBody": {
-        "type": "object",
-        "required": [
-          "target"
-        ],
-        "properties": {
-          "params": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "target": {
-            "$ref": "#/components/schemas/AddonActionTarget"
-          }
-        }
-      },
       "ExecuteAddonOperationBody": {
         "type": "object",
         "required": [
@@ -6407,6 +6346,23 @@
           },
           "result": {
             "type": "string"
+          }
+        }
+      },
+      "ExecuteAddonStatusBody": {
+        "type": "object",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "params": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "$ref": "#/components/schemas/AddonStatusTarget"
           }
         }
       },
@@ -7428,6 +7384,64 @@
           }
         }
       },
+      "StatusGroup": {
+        "type": "object",
+        "required": [
+          "addon",
+          "statuses"
+        ],
+        "properties": {
+          "addon": {
+            "$ref": "#/components/schemas/AddonMetaBody"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusPositionBody"
+            }
+          }
+        }
+      },
+      "StatusPositionBody": {
+        "type": "object",
+        "required": [
+          "addon_id",
+          "item_type",
+          "item_id",
+          "title",
+          "icon",
+          "description",
+          "location",
+          "sort_order"
+        ],
+        "properties": {
+          "addon_id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "item_type": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Tab": {
         "type": "object",
         "required": [
@@ -7444,6 +7458,13 @@
         "properties": {
           "created_at": {
             "type": "string"
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional working directory for this tab. When set, panes in the tab\nresolve their cwd from here instead of the session's cwd (e.g. a tab\nopened for a git worktree)."
           },
           "focused_pane_id": {
             "type": [
@@ -7943,40 +7964,6 @@
           }
         }
       },
-      "UpdateActionBody": {
-        "type": "object",
-        "required": [
-          "view"
-        ],
-        "properties": {
-          "options_json": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "view": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/StatusElementBody"
-            }
-          }
-        }
-      },
-      "UpdateActionPositionsBody": {
-        "type": "object",
-        "required": [
-          "positions"
-        ],
-        "properties": {
-          "positions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ActionPositionBody"
-            }
-          }
-        }
-      },
       "UpdateAddonSettingsBody": {
         "type": "object",
         "required": [
@@ -8144,6 +8131,40 @@
               "boolean",
               "null"
             ]
+          }
+        }
+      },
+      "UpdateStatusBody": {
+        "type": "object",
+        "required": [
+          "view"
+        ],
+        "properties": {
+          "options_json": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "view": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusElementBody"
+            }
+          }
+        }
+      },
+      "UpdateStatusPositionsBody": {
+        "type": "object",
+        "required": [
+          "positions"
+        ],
+        "properties": {
+          "positions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusPositionBody"
+            }
           }
         }
       },

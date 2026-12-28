@@ -81,10 +81,10 @@ impl AddonError {
         )
     }
 
-    pub fn unknown_action(name: &str) -> Self {
+    pub fn unknown_status(name: &str) -> Self {
         Self::code(
             ERR_UNKNOWN_OPERATION,
-            format!("unknown global action: {}", name),
+            format!("unknown global status: {}", name),
         )
     }
 

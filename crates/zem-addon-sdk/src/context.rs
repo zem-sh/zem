@@ -21,6 +21,19 @@ pub struct CreatedSession {
     pub resolved_cwd: Option<String>,
 }
 
+/// A tab created by the host through the narrow `create_tab` command.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct CreatedTab {
+    pub id: i32,
+    pub session_id: i32,
+    pub name: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    /// Id of the initial pane opened in the tab, when one was requested.
+    #[serde(default)]
+    pub pane_id: Option<i32>,
+}
+
 /// Context passed to addon handlers, providing access to server communication.
 ///
 /// The context is immutable and cheaply cloneable. Per-request state (`pane_id`,
@@ -87,6 +100,43 @@ impl AddonContext {
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("host returned no session"))?;
         Ok(serde_json::from_value(session)?)
+    }
+
+    /// Ask the host to open a tab in an existing session.
+    ///
+    /// `cwd` roots the tab's panes in an existing absolute directory instead
+    /// of the session's working directory. `pane` is an optional qualified
+    /// pane kind (`<addon id>:<pane>`, e.g. `sh.zem.base:terminal`) to open in
+    /// the new tab. The addon manifest must declare the `workspace.create_tab`
+    /// capability. Validation, persistence, layout placement, and events stay
+    /// host-owned.
+    pub async fn create_tab(
+        &self,
+        session_id: i32,
+        name: &str,
+        cwd: &str,
+        pane: Option<&str>,
+    ) -> anyhow::Result<CreatedTab> {
+        let mut params = serde_json::json!({
+            "addon_id": self.addon_id,
+            "session_id": session_id,
+            "name": name,
+            "cwd": cwd,
+        });
+        if let Some(pane) = pane {
+            params["pane"] = serde_json::json!(pane);
+        }
+        let response = self.send_request("create_tab", params).await?;
+        let tab = response
+            .get("tab")
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("host returned no tab"))?;
+        let mut created: CreatedTab = serde_json::from_value(tab)?;
+        created.pane_id = response
+            .get("pane_id")
+            .and_then(serde_json::Value::as_i64)
+            .map(|id| id as i32);
+        Ok(created)
     }
 
     async fn send_request(
@@ -332,19 +382,19 @@ impl AddonContext {
             .unwrap_or(false))
     }
 
-    /// Update an addon action item (view, options, and optional badge).
-    /// `workspace_id` scopes the action to a specific workspace; use 0 for global actions.
-    pub async fn set_action(
+    /// Update an addon status item (view, options, and optional badge).
+    /// `workspace_id` scopes the status to a specific workspace; use 0 for global statuses.
+    pub async fn set_status_item(
         &self,
-        action_id: &str,
+        status_id: &str,
         workspace_id: i32,
         data: &serde_json::Value,
     ) -> anyhow::Result<()> {
         self.send_request(
-            "update_action",
+            "update_status",
             serde_json::json!({
                 "addon_id": self.addon_id,
-                "action_id": action_id,
+                "status_id": status_id,
                 "workspace_id": workspace_id,
                 "data": data,
             }),

@@ -25,7 +25,7 @@ export { useDialogStore } from './dialog-store'
 export { useStatusBarStore } from './status-bar-store'
 
 // ─── Addon UI Store ──────────────────────────────────────────────────────────
-export { useActionStore } from './action-store'
+export { useAddonStatusStore } from './addon-status-store'
 
 // ─── Presence Store ──────────────────────────────────────────────────────────
 export { usePresenceStore } from './presence-store'

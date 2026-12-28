@@ -7,7 +7,7 @@ repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.0.2-alpha"
 min_zem_protocol_version = 8
 platforms        = ["macos", "linux"]
-required_zem_capabilities = ["notification.unfocused", "workspace.create_session"]
+required_zem_capabilities = ["notification.unfocused", "workspace.create_tab"]
 
 [[query]]
 name = "repository_status"
@@ -21,26 +21,45 @@ scope = "session"
 title = "Repository branches"
 description = "Local branches for the session's git repository"
 
+[[query]]
+name = "worktrees"
+scope = "session"
+title = "Worktrees"
+description = "List git worktrees for this session's repository"
+
 [[mutation]]
-name = "create_worktree_session"
-scope = "server"
-title = "Create worktree session"
-description = "Create a Zem session for an existing git worktree directory"
+name = "create_worktree"
+scope = "session"
+title = "Create worktree"
+description = "Create a git worktree for this session's repository and open it in a new tab"
+
+[[mutation.params]]
+name = "branch"
+type = "string"
+title = "Branch"
+description = "Branch to check out in the worktree; created from HEAD when it does not exist"
+required = true
+placeholder = "feature/my-change"
 
 [[mutation.params]]
 name = "path"
-type = "string"
+type = "path"
+title = "Worktree path"
+description = "Leave empty to derive the path from the Worktree location setting"
+placeholder = "/Users/me/src/project-feature"
+
+[[mutation]]
+name = "open_worktree"
+scope = "session"
+title = "Open worktree"
+description = "Open an existing git worktree in a new tab in this session"
+
+[[mutation.params]]
+name = "path"
+type = "path"
 title = "Worktree path"
 description = "Absolute path to an existing git worktree directory"
 required = true
-placeholder = "/Users/me/src/project-feature"
-
-[[mutation.params]]
-name = "name"
-type = "string"
-title = "Session name"
-description = "Defaults to the worktree directory name"
-placeholder = "project-feature"
 
 [[pane]]
 name = "terminal"
@@ -465,21 +484,21 @@ type = "settings_changed"
 [[event]]
 type = "pane_created"
 
-[[action]]
+[[status]]
 id = "server_time"
 executable = true
 title = "Server Time"
 icon = "nerd:clock"
 description = "Current server time"
 
-[[action]]
+[[status]]
 id = "server_date"
 executable = true
 title = "Server Date"
 icon = "nerd:calendar"
 description = "Current server date"
 
-[[action]]
+[[status]]
 id = "current_dir"
 requires_write = false
 title = "Current Directory"
@@ -487,7 +506,7 @@ icon = "nerd:folder"
 description = "Current working directory of the focused project"
 location = "statusbar-left"
 
-[[action]]
+[[status]]
 id = "git_branch"
 executable = true
 title = "Git Branch"
@@ -495,7 +514,7 @@ icon = "nerd:code-branch"
 description = "Current git branch name"
 location = "statusbar-right"
 
-[[action]]
+[[status]]
 id = "git_changes"
 executable = true
 requires_write = false
@@ -504,7 +523,7 @@ icon = "nerd:pencil"
 description = "Number of uncommitted changes"
 location = "statusbar-right"
 
-[[action]]
+[[status]]
 id = "git_remote_status"
 executable = true
 title = "Remote Status"
@@ -512,7 +531,7 @@ icon = "nerd:cloud-upload-alt"
 description = "Ahead/behind vs upstream branch; click to sync"
 location = "statusbar-right"
 
-[[action]]
+[[status]]
 id = "open_note"
 executable = true
 requires_write = false
@@ -521,7 +540,7 @@ icon = "nerd:note-sticky"
 description = "Open a saved note"
 location = "statusbar-right"
 
-[[action]]
+[[status]]
 id = "browser_open_url"
 executable = true
 requires_write = false
@@ -530,7 +549,7 @@ icon = "nerd:globe"
 description = "Open a URL in a new browser pane"
 location = "statusbar-right"
 
-[[action]]
+[[status]]
 id = "browser_new"
 executable = true
 requires_write = false
@@ -574,6 +593,22 @@ label = "Short (01/20)"
 [[config.choice]]
 value = "iso"
 label = "ISO (2024-01-20)"
+
+[[config]]
+name = "worktree_location"
+section = "Worktrees"
+label = "Worktree location"
+type = "string"
+default = "sibling"
+description = "Where Create worktree puts new worktrees when no path is given: a sibling folder next to the repository (<repo>-<branch>) or a shared worktrees folder (<repo>-worktrees/<branch>)."
+
+[[config.choice]]
+value = "sibling"
+label = "Sibling directory (<repo>-<branch>)"
+
+[[config.choice]]
+value = "worktrees"
+label = "Worktrees folder (<repo>-worktrees/<branch>)"
 
 [[config]]
 name = "max_scrollback_size"

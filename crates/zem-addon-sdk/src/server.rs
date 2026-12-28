@@ -10,7 +10,7 @@ use zem_addon_protocol::framing::{read_message, write_message, write_output_even
 use zem_addon_protocol::{AddonError, JsonMessage};
 
 use crate::builders::{
-    ActionHandler, ActionRequest, AppEventHandler, BackendOperationHandler, BackendRequest,
+    AppEventHandler, BackendOperationHandler, BackendRequest, StatusHandler, StatusRequest,
     OnCreate, OnDestroy, OnResize, OperationHandler, OperationRequest, SubscribeOutput,
 };
 use crate::context::AddonContext;
@@ -225,7 +225,7 @@ pub(crate) struct JsonServer {
     pub mutations: HashMap<String, OperationHandler>,
     pub backend_queries: HashMap<String, BackendOperationHandler>,
     pub backend_mutations: HashMap<String, BackendOperationHandler>,
-    pub actions: HashMap<String, ActionHandler>,
+    pub statuses: HashMap<String, StatusHandler>,
     pub input_handlers: HashMap<String, crate::builders::InputHandler>,
     pub pane_lifecycle: HashMap<String, PaneLifecycle>,
     pub pane_collections: HashMap<String, String>,
@@ -256,7 +256,7 @@ impl JsonServer {
             | "layout_present" => self.handle_layout(method, &params).await,
             "execute_pane_operation" => self.handle_execute_pane_operation(&params).await,
             "execute_backend_operation" => self.handle_execute_backend_operation(&params).await,
-            "execute_action" => self.handle_execute_action(&params).await,
+            "execute_status" => self.handle_execute_status(&params).await,
             "write_input" => self.handle_write_input(&params).await,
             _ => Err(AddonError::code(
                 zem_addon_protocol::ERR_UNKNOWN_METHOD,
@@ -468,19 +468,19 @@ impl JsonServer {
         operation_response(catch_panic(handler(&request, &self.ctx)).await)
     }
 
-    async fn handle_execute_action(
+    async fn handle_execute_status(
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, AddonError> {
         let cwd = json_str(params, "cwd");
         let (raw, payload, context) = decode_execution_request(params)?;
-        let action = json_str(params, "action");
+        let status = json_str(params, "status");
         let handler = self
-            .actions
-            .get(&action)
+            .statuses
+            .get(&status)
             .cloned()
-            .ok_or_else(|| AddonError::unknown_action(&action))?;
-        let request = ActionRequest {
+            .ok_or_else(|| AddonError::unknown_status(&status))?;
+        let request = StatusRequest {
             pane_id: json_optional_pane_id(params),
             cwd: &cwd,
             payload: &payload,
@@ -599,7 +599,7 @@ mod backend_operation_tests {
             mutations: HashMap::new(),
             backend_queries,
             backend_mutations: HashMap::new(),
-            actions: HashMap::new(),
+            statuses: HashMap::new(),
             input_handlers: HashMap::new(),
             pane_lifecycle: HashMap::new(),
             pane_collections: HashMap::new(),

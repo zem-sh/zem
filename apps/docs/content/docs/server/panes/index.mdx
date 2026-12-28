@@ -1,13 +1,13 @@
 ---
 title: Addon system
-description: How the addon system works — manifests, installation, lifecycle, actions, collections and the addon API.
+description: How the addon system works — manifests, installation, lifecycle, statuses, collections and the addon API.
 icon: LayoutGrid
 ---
 
 import { PaneImage } from '@/components/pane-image';
 import { Terminal, GitBranch, FolderTree, FileText, Gauge, Server } from 'lucide-react';
 
-Every pane in Zem is provided by an **addon**. An addon is a small server-side program (running next to the Zem server) that declares what it contributes — panes, collections, actions, events and configuration — in a manifest, then communicates with the host over a private socket.
+Every pane in Zem is provided by an **addon**. An addon is a small server-side program (running next to the Zem server) that declares what it contributes — panes, collections, statuses, events and configuration — in a manifest, then communicates with the host over a private socket.
 
 This means the pane UI you see is fully data-driven: the host never hard-codes panes. The core addon (`sh.zem.base`) provides Zem's first-party panes and installs from its GitHub release; third-party addons install the same way yours will be built. The manifest schema, host API and wire protocol are in [Addon authoring](/docs/server/panes/addons).
 
@@ -22,7 +22,7 @@ This means the pane UI you see is fully data-driven: the host never hard-codes p
   <Card title="Collections" href="/docs/server/panes/notes">
     Auto-organizing groups panes join dynamically (e.g. Notes, Explorer, Agents).
   </Card>
-  <Card title="Actions">
+  <Card title="Statuses">
     Status-bar / command-palette items with icons, colors, dropdowns and click handlers.
   </Card>
   <Card title="Events">
@@ -40,7 +40,7 @@ Every first-party pane is served by the single core addon `sh.zem.base` (install
 | Pane id | Contributes |
 | --- | --- |
 | `sh.zem.base:terminal` | Full PTY terminal, shell integration, headless coding-agent detection and the `Agents` collection |
-| `sh.zem.base:version-control` | Full git workflow + GitHub (PRs, issues, reviews), branch/changes/remote-status status-bar actions |
+| `sh.zem.base:version-control` | Full git workflow + GitHub (PRs, issues, reviews), branch/changes/remote-status status-bar statuses |
 | `sh.zem.base:explorer` | Local, SFTP and S3 file browsing with the `Explorer` collection |
 | `sh.zem.base:notes` | Database-backed Markdown notes with Vim editing, the `Notes` collection and the `open_note` picker |
 | `sh.zem.base:stats` | Live system stats and process management |
@@ -80,20 +80,20 @@ pane that nobody has opened costs nothing.
 
 Clients then interact through the addon's declared **queries** (read-only, `Permission::Read`) and **mutations** (write, `Permission::Write`).
 
-## Actions
+## Statuses
 
-Actions are the addon's UI surface. They appear in the status bar and command palette with an icon, title and description, an interactive `view` of typed elements (text, colored labels, a dropdown), and an optional `click` / `select` action. Placement is fully configurable:
+Statuses are the addon's UI surface. They appear in the status bar and command palette with an icon, title and description, an interactive `view` of typed elements (text, colored labels, a dropdown), and an optional `click` / `select` action. Placement is fully configurable:
 
 ```http
-GET  /api/addon/actions
-GET  /api/addon/actions/positions
-PUT  /api/addon/actions/positions
-GET  /api/addon/actions/positions/effective
+GET  /api/addon/statuses
+GET  /api/addon/statuses/positions
+PUT  /api/addon/statuses/positions
+GET  /api/addon/statuses/positions/effective
 ```
 
-- Global placement; `/actions/positions/effective` returns the resolved order.
-- New actions are hidden until placed, then reorderable.
-- `read_only` actions need no write permission; others enforce `requires_write`.
+- Global placement; `/statuses/positions/effective` returns the resolved order.
+- New statuses are hidden until placed, then reorderable.
+- `read_only` statuses need no write permission; others enforce `requires_write`.
 
 ## Collections
 
@@ -135,12 +135,12 @@ Requests also carry `pane` — the manifest pane name the operation belongs to (
 | `POST` | `/api/addon/install` | Install from GitHub or local path |
 | `GET` / `DELETE` | `/api/addon/{addon_id}` | Get details / uninstall |
 | `POST` | `/api/addon/{addon_id}/update` | Update to the latest version |
-| `GET` | `/api/addon/{addon_id}/manifest` | Declared manifest (panes, actions, collections, events, config) |
+| `GET` | `/api/addon/{addon_id}/manifest` | Declared manifest (panes, statuses, collections, events, config) |
 | `POST` | `/api/addon/{addon_id}/queries/{query}` | Execute a read-only addon query |
 | `POST` | `/api/addon/{addon_id}/mutations/{mutation}` | Execute a write addon mutation |
-| `GET` | `/api/addon/{addon_id}/actions` | The addon's actions |
-| `GET` / `PUT` | `/api/addon/{addon_id}/actions/{action_id}` | Read / update an action view |
-| `POST` | `/api/addon/{addon_id}/actions/{action_id}/execute` | Execute an action (may open/focus panes) |
+| `GET` | `/api/addon/{addon_id}/statuses` | The addon's statuses |
+| `GET` / `PUT` | `/api/addon/{addon_id}/statuses/{status_id}` | Read / update a status view |
+| `POST` | `/api/addon/{addon_id}/statuses/{status_id}/execute` | Execute a status (may open/focus panes) |
 | `GET` / `PUT` | `/api/addon/{addon_id}/settings` | Read / update addon settings |
 
 ### Client-side extensions

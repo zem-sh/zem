@@ -1,9 +1,9 @@
-/// Runtime state for a rendered action item (view + optional badge/action).
-pub struct RuntimeAction {
+/// Runtime state for a rendered status item (view + optional badge/ui action).
+pub struct RuntimeStatus {
     pub view: Vec<StatusElement>,
     pub options_json: String,
     pub badge: Option<StatusBadge>,
-    pub action: Option<serde_json::Value>,
+    pub ui_action: Option<serde_json::Value>,
 }
 
 use super::manifest::OperationKind;
@@ -16,7 +16,7 @@ pub struct OperationParamChoiceInfo {
 
 pub struct OperationParamInfo {
     pub name: String,
-    /// `string`, `textarea`, `number`, `integer`, `boolean`, or `select`.
+    /// `string`, `textarea`, `number`, `integer`, `boolean`, `select`, or `path`.
     pub param_type: String,
     pub title: String,
     pub description: String,
@@ -46,7 +46,7 @@ pub struct EventInfo {
     pub event_type: String,
 }
 
-pub struct ActionInfo {
+pub struct StatusInfo {
     pub id: String,
     pub title: String,
     pub icon: String,
@@ -150,7 +150,7 @@ pub struct AddonInfo {
     pub collections: Vec<(String, String)>,
     pub panes: Vec<AddonPaneInfo>,
     pub events: Vec<EventInfo>,
-    pub actions: Vec<ActionInfo>,
+    pub statuses: Vec<StatusInfo>,
     pub config: Vec<ConfigFieldInfo>,
 }
 

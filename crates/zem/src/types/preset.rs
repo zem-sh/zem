@@ -57,6 +57,9 @@ pub struct PresetTab {
     pub name: String,
     #[serde(default)]
     pub icon: Option<String>,
+    /// Optional per-tab working directory (e.g. a worktree tab).
+    #[serde(default)]
+    pub cwd: Option<String>,
     #[serde(default)]
     pub position: u32,
     #[serde(default)]

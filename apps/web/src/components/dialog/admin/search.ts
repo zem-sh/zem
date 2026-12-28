@@ -227,33 +227,24 @@ const ITEMS: DialogSearchItem[] = [
     targetId: 'admin-addons',
   },
 
-  // Actions
+  // Statuses
   {
-    id: 'admin-actions',
-    tab: 'actions',
-    title: 'Actions',
-    description: 'Choose which actions appear in the status bar and tab bar',
-    keywords: ['actions', 'status bar', 'tab bar', 'drag', 'order', 'buttons'],
-    section: 'ACTIONS',
-    targetId: 'admin-actions',
+    id: 'admin-statuses',
+    tab: 'statuses',
+    title: 'Statuses',
+    description: 'Choose which statuses appear in the status bar',
+    keywords: ['statuses', 'status bar', 'drag', 'order', 'buttons'],
+    section: 'STATUSES',
+    targetId: 'admin-statuses',
   },
   {
-    id: 'admin-actions-status-bar',
-    tab: 'actions',
-    title: 'Status Bar Actions',
-    description: 'Place actions on the left or right side of the status bar',
-    keywords: ['status bar', 'left', 'right', 'actions'],
+    id: 'admin-statuses-status-bar',
+    tab: 'statuses',
+    title: 'Status Bar Statuses',
+    description: 'Place statuses on the left or right side of the status bar',
+    keywords: ['status bar', 'left', 'right', 'statuses'],
     section: 'STATUS BAR',
-    targetId: 'admin-actions-status-bar',
-  },
-  {
-    id: 'admin-actions-tab-bar',
-    tab: 'actions',
-    title: 'Tab Bar Actions',
-    description: 'Place actions on the tab bar',
-    keywords: ['tab bar', 'tabs', 'actions'],
-    section: 'TAB BAR',
-    targetId: 'admin-actions-tab-bar',
+    targetId: 'admin-statuses-status-bar',
   },
 
   // Collections

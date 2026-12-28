@@ -108,7 +108,7 @@ function TheIdea() {
             {[
               'The terminal, explorer, version control, notes and stats, all from one addon',
               'Agent detection, which lives in the terminal addon',
-              'A pane of your own, or a status-bar action, or an event handler',
+              'A pane of your own, or a status-bar status, or an event handler',
               'The UI for it, as a small JS bundle',
             ].map((item) => (
               <li key={item} className="flex gap-2">
@@ -170,18 +170,18 @@ zem session task add -p $SID migrate "migrate [[DATABASE_URL]]"`}
 
         <Spotlight
           icon={<MousePointerClick className="size-5" />}
-          title="Actions"
-          description="The buttons your addon puts in the status bar or the command palette. Each one has an icon, a title and a view the addon can redraw."
+          title="Statuses"
+          description="The status items your addon puts in the status bar or the command palette. Each one has an icon, a title and a view the addon can redraw."
           items={[
             'A view is built from typed elements: text, colored labels, a dropdown. Add a click or select handler if it should do something.',
-            'You choose where they sit and in what order. A new action stays hidden until you place it.',
-            'A read_only action needs no write permission. The others ask for it.',
+            'You choose where they sit and in what order. A new status stays hidden until you place it.',
+            'A read_only status needs no write permission. The others ask for it.',
             'Clicking one can open a pane, or focus it.',
           ]}
           media={
             <Code
               lang="toml"
-              code={`[[action]]
+              code={`[[status]]
 id         = "deploy"
 title      = "Deploy"
 icon       = "nerd:rocket"
@@ -229,7 +229,7 @@ executable = true`}
 }
 
 const SDK_EXAMPLE = `use serde_json::json;
-use zem_addon_sdk::{init, Action, ActionExecuteResponse, Addon, Pane};
+use zem_addon_sdk::{init, Status, StatusExecuteResponse, Addon, Pane};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -241,12 +241,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let cwd = req.cwd.to_string();
             async move { Ok(json!({ "cwd": cwd })) }
         }))
-        .action(
-            Action::new("hello_open")
+        .status(
+            Status::new("hello_open")
                 .read_only()
                 .title("Open hello pane")
                 .on_execute(|_req, _ctx| async move {
-                    Ok(ActionExecuteResponse::open_pane("hello"))
+                    Ok(StatusExecuteResponse::open_pane("hello"))
                 }),
         );
 
@@ -266,7 +266,7 @@ function BringYourOwn() {
         <div className="min-w-0">
           <ul className="space-y-2 text-sm text-fd-muted-foreground">
             {[
-              'The manifest declares panes, collections, actions, events and settings. Unknown keys are rejected, so a typo stops the install.',
+              'The manifest declares panes, collections, statuses, events and settings. Unknown keys are rejected, so a typo stops the install.',
               'The Rust SDK takes care of the socket and the protocol: cargo add zem-addon-sdk.',
               'A pane’s UI is a JS bundle, so it needs no binary.',
               'Install from a GitHub release or a local folder. Update, reload and uninstall from the CLI.',
@@ -456,7 +456,7 @@ function BasePanes() {
             />
           }
           meta="sh.zem.base:version-control"
-          description="Git and GitHub in one pane: branches, changes, pull requests, issues and reviews, with status-bar actions for branch, changes and remote status."
+          description="Git and GitHub in one pane: branches, changes, pull requests, issues and reviews, with status-bar statuses for branch, changes and remote status."
         />
         <MiniFeature
           icon={<FolderTree className={iconSize.folderTree} />}

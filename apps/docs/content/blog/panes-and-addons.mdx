@@ -6,7 +6,7 @@ date: 2026-08-10
 ---
 
 The pane UI in Zem is fully data-driven: the host never hard-codes a pane. Each built-in
-addon declares what it contributes — panes, collections, actions, events and config — and
+addon declares what it contributes — panes, collections, statuses, events and config — and
 third-party addons plug in the exact same way.
 
 ## The built-ins
@@ -24,7 +24,7 @@ third-party addons plug in the exact same way.
 ## Server-side addons
 
 Addons install from a local manifest path or GitHub releases, with optional version pinning.
-They declare panes, collections, actions, events and config fields, and react to app events like
+They declare panes, collections, statuses, events and config fields, and react to app events like
 `cwd_changed` and `pane_*` updates. Settings apply live — no restarts:
 
 ```bash
@@ -40,11 +40,11 @@ host that serves the web client exposes `~/.zem/extensions` to it, and the
 client loads the bundle from there (the Vite dev gateway or the Tauri desktop
 shell).
 
-## Collections, actions and the status bar
+## Collections, statuses and the status bar
 
 Panes are automatically grouped into collections — agents into Agents, explorer panes into
 Explorer, notes into Notes — with user collections supporting rule-based membership. Addons
-declare actions that land in the command palette and status bar with icons, colors, dropdowns
+declare statuses that land in the command palette and status bar with icons, colors, dropdowns
 and live badges.
 
 Everything is documented in the [panes reference](/docs/server/panes).

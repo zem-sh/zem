@@ -151,6 +151,7 @@ pub(crate) fn tab_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Tab> {
         layout_type: row_text(row, 6)?,
         layout_document: parse_json_or_default(&row_text(row, 11).unwrap_or_else(|_| "{}".into())),
         focused_pane_id: row_optional_int(row, 7)?,
+        cwd: row_optional_text(row, 12)?,
         created_at: row_text(row, 8)?,
         updated_at: row_text(row, 9)?,
         layout_revision: row.try_get::<i64, _>(10)?,

@@ -7,7 +7,7 @@
 //!
 //! ```no_run
 //! use serde_json::json;
-//! use zem_addon_sdk::{init, Action, ActionExecuteResponse, Addon, Pane};
+//! use zem_addon_sdk::{init, Status, StatusExecuteResponse, Addon, Pane};
 //!
 //! #[tokio::main]
 //! async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
@@ -19,12 +19,12 @@
 //!             let cwd = req.cwd.to_string();
 //!             async move { Ok(json!({ "cwd": cwd })) }
 //!         }))
-//!         .action(
-//!             Action::new("hello_open")
+//!         .status(
+//!             Status::new("hello_open")
 //!                 .read_only()
 //!                 .title("Open hello pane")
 //!                 .on_execute(|_req, _ctx| async move {
-//!                     Ok(ActionExecuteResponse::open_pane("hello"))
+//!                     Ok(StatusExecuteResponse::open_pane("hello"))
 //!                 }),
 //!         );
 //!
@@ -47,12 +47,12 @@ mod server;
 
 // Public API
 pub use builders::{
-    Action, ActionExecuteResponse, ActionRequest, Addon, BackendOperation, BackendRequest,
+    Addon, BackendOperation, BackendRequest, Status, StatusExecuteResponse, StatusRequest,
     ConfigField, ConfigFieldChoice, Event, Layout, OperationKind, OperationParam,
     OperationParamChoice, OperationParamType, OperationRequest, OperationScope, Pane, PaneBehavior,
     PaneOperation, PaneVariant,
 };
-pub use context::{AddonContext, CreatedSession, ZemHostInfo};
+pub use context::{AddonContext, CreatedSession, CreatedTab, ZemHostInfo};
 pub use init::init;
 pub use manifest::generate_manifest as manifest_generator;
 pub use serve::{ServeBody, ServeOrigins, ServeRequest, ServeResponse};

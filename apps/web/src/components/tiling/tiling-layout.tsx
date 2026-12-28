@@ -174,8 +174,15 @@ export default function TilingLayout() {
         const colPanes = getColumnPanes(getActivePanes(session), columnId)
         const pi = colPanes.findIndex(p => p.id === paneId)
         if (pi === -1 || pi >= colPanes.length - 1) return
-        const scroller = containerRef.current?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
-        const containerH = scroller?.clientHeight ?? containerRef.current?.clientHeight ?? 600
+        // Every tab stays mounted (inactive ones are `hidden`), so pick the
+        // scroller inside the tab that owns this pane — a plain querySelector
+        // can land on a hidden tab whose clientHeight is 0.
+        const tab = session.tabs.find(t => t.panes.some(p => p.id === paneId))
+        const tabEl = tab
+          ? containerRef.current?.querySelector<HTMLElement>(`[data-tab-id="${tab.id}"]`)
+          : null
+        const scroller = tabEl?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
+        const containerH = scroller?.clientHeight || containerRef.current?.clientHeight || 600
         const totalRatio = startHeights.reduce((a, b) => a + b, 0)
         const deltaRatio = ((e.clientY - startY) / containerH) * totalRatio
         const minRatio = totalRatio * 0.1
@@ -192,11 +199,17 @@ export default function TilingLayout() {
       }
       if (columnResizeDrag) {
         const { columnId, startX, startWidth } = columnResizeDrag
-        const scroller = containerRef.current?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
-        const base = scroller?.clientWidth ?? containerRef.current?.clientWidth ?? 800
-        const delta = (e.clientX - startX) / base
         const session = useLayoutStore.getState().sessions[columnResizeDrag.wsIdx]
         const tab = session?.tabs.find(t => t.columns.some(c => c.id === columnId))
+        // Inactive tabs stay mounted but hidden (clientWidth 0) — measure the
+        // tab that owns the resized column, never whichever scroller is first
+        // in the DOM (a zero base sends the width straight to min/max).
+        const tabEl = tab
+          ? containerRef.current?.querySelector<HTMLElement>(`[data-tab-id="${tab.id}"]`)
+          : null
+        const scroller = tabEl?.querySelector<HTMLElement>('[data-tiling-scroll-container]')
+        const base = scroller?.clientWidth || containerRef.current?.clientWidth || 800
+        const delta = (e.clientX - startX) / base
         const col = tab?.columns.find(c => c.id === columnId)
         const maxWidth = tab && col ? columnMaxWidth(tab.columns, col) : 1
         const width = Math.max(useSettingsStore.getState().minPaneWidth, Math.min(maxWidth, startWidth + delta))
