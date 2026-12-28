@@ -3,11 +3,14 @@ import { Button } from '@zem-sh/ui'
 import { updateSession } from '@/lib/queries'
 import { AppearanceTab } from './appearance'
 import { DirectoryTab, type DirectoryTabHandle } from './directory'
+import { LayoutTab } from './layout'
 
 interface GeneralTabProps {
   sessionId: number
   currentColor: string | null
   onColorChange?: (color: string | null) => void
+  currentDefaultLayout?: string | null
+  onDefaultLayoutChange?: (layoutType: string | null) => void
   currentCwd: string | null
   resolvedCwd: string | null
   onResolvedCwdChange?: (resolvedCwd: string | null) => void
@@ -26,11 +29,14 @@ export function GeneralTab({
   sessionId,
   currentColor,
   onColorChange,
+  currentDefaultLayout = null,
+  onDefaultLayoutChange,
   currentCwd,
   resolvedCwd,
   onResolvedCwdChange,
 }: GeneralTabProps) {
   const [color, setColor] = useState<string | null>(currentColor)
+  const [defaultLayout, setDefaultLayout] = useState<string | null>(currentDefaultLayout)
   const [saving, setSaving] = useState(false)
   const [directoryState, setDirectoryState] = useState<DirectoryState>({
     hasChanges: false,
@@ -42,12 +48,17 @@ export function GeneralTab({
     setColor(currentColor)
   }, [currentColor])
 
+  useEffect(() => {
+    setDefaultLayout(currentDefaultLayout)
+  }, [currentDefaultLayout])
+
   const handleDirectoryState = useCallback((state: DirectoryState) => {
     setDirectoryState(state)
   }, [])
 
   const colorChanged = color !== currentColor
-  const canSave = colorChanged || directoryState.hasChanges
+  const defaultLayoutChanged = defaultLayout !== currentDefaultLayout
+  const canSave = colorChanged || defaultLayoutChanged || directoryState.hasChanges
   const busy = saving || directoryState.saving
 
   const handleSave = async () => {
@@ -67,6 +78,20 @@ export function GeneralTab({
           color ?? '',
         )
         onColorChange?.(color)
+      }
+      if (defaultLayoutChanged) {
+        // An empty string clears the override back to the server default.
+        await updateSession(
+          sessionId,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          defaultLayout ?? '',
+        )
+        onDefaultLayoutChange?.(defaultLayout)
       }
       if (directoryState.hasChanges) {
         await directoryRef.current?.save()
@@ -90,6 +115,10 @@ export function GeneralTab({
             {saving ? 'Saving...' : 'Save'}
           </Button>
         }
+      />
+      <LayoutTab
+        value={defaultLayout}
+        onChange={setDefaultLayout}
       />
       <DirectoryTab
         ref={directoryRef}

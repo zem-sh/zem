@@ -42,6 +42,19 @@ impl Database {
     }
 
     pub async fn create_tab(&self, session_id: i32, name: &str, icon: Option<&str>) -> Result<Tab> {
+        self.create_tab_with_layout(session_id, name, icon, crate::layout::LAYOUT_TYPE_TILING)
+            .await
+    }
+
+    /// Create a tab on a specific layout engine. `layout_type` is stored as
+    /// given: a built-in engine id or an add-on layout (`<addon>:<layout>`).
+    pub async fn create_tab_with_layout(
+        &self,
+        session_id: i32,
+        name: &str,
+        icon: Option<&str>,
+        layout_type: &str,
+    ) -> Result<Tab> {
         let max_pos: i32 =
             sqlx::query_scalar("SELECT COALESCE(MAX(position), 0) FROM tabs WHERE session_id = ?1")
                 .bind(session_id)
@@ -50,12 +63,13 @@ impl Database {
 
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query(
-            "INSERT INTO tabs (session_id, name, icon, position) VALUES (?1, ?2, ?3, ?4) RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document",
+            "INSERT INTO tabs (session_id, name, icon, position, layout_type) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id, session_id, name, icon, position, pinned, layout_type, focused_pane_id, created_at, updated_at, layout_revision, layout_document",
         )
         .bind(session_id)
         .bind(name)
         .bind(icon)
         .bind(max_pos + 1)
+        .bind(layout_type)
         .fetch_one(&mut *tx)
         .await?;
         let tab = tab_from_row(&row)?;

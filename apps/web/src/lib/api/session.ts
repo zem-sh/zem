@@ -22,9 +22,10 @@ export const sessionApi = {
     return res.data.id
   },
 
-  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) => {
+  update: async (id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string, defaultLayoutType?: string) => {
     const res = await apiPut<{ data: Session }>(`/api/session/${id}`, {
       name, cwd, icon, pinned, active_environment_id: activeEnvironment, color,
+      default_layout_type: defaultLayoutType,
     })
     return res.data
   },

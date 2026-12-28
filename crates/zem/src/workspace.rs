@@ -64,6 +64,17 @@ pub async fn create_session(
     let mut session = db.upsert_session(&session).await?;
     attach_resolved_cwd_one(db, &mut session).await;
 
+    // A new session's first tab starts on the same default engine
+    // `POST /api/tab` uses; `upsert_session` creates it on the built-in
+    // tiling default, so retarget it when the server default differs.
+    let layout_type =
+        crate::layout::host::default_layout_for_new_tab(db, addon_manager, None).await;
+    if layout_type != crate::layout::LAYOUT_TYPE_TILING {
+        if let Some(first_tab) = db.list_tabs(session.id).await?.into_iter().next() {
+            db.set_tab_layout_type(first_tab.id, &layout_type).await?;
+        }
+    }
+
     let event_payload = serde_json::json!({ "session_id": session.id, "name": session.name });
     addon_manager
         .fire_app_event("session_created", &event_payload)

@@ -103,6 +103,25 @@ const ITEMS: DialogSearchItem[] = [
     targetId: 'admin-base-directory',
   },
 
+  {
+    id: 'admin-default-layout',
+    tab: 'info',
+    title: 'Default Layout',
+    description: 'Layout engine new tabs start on; each session can override it',
+    keywords: ['layout', 'default', 'tiling', 'floating', 'engine', 'addon', 'new tab', 'session'],
+    section: 'DEFAULT LAYOUT',
+    targetId: 'admin-default-layout',
+  },
+  {
+    id: 'admin-default-layout-select',
+    tab: 'info',
+    title: 'Default layout engine',
+    description: 'Choose which layout engine new tabs use',
+    keywords: ['layout', 'default', 'engine', 'tiling', 'floating', 'addon'],
+    section: 'DEFAULT LAYOUT',
+    targetId: 'admin-default-layout',
+  },
+
   // Access
   {
     id: 'admin-access-remote',

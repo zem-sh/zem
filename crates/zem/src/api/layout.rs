@@ -68,7 +68,7 @@ pub fn router() -> Router<()> {
         .route("/{tab_id}/focus", post(focus_pane))
 }
 
-async fn require_engine(ctx: &AppContext, layout_type: &str) -> Result<()> {
+pub(crate) async fn require_engine(ctx: &AppContext, layout_type: &str) -> Result<()> {
     if host::engine_available(&ctx.addon_manager, layout_type).await {
         Ok(())
     } else if layout_type.contains(':') {

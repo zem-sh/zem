@@ -393,8 +393,8 @@ export async function deleteTab(id: number) {
   invalidateQueries({ queryKey: ['sessions'] })
 }
 
-export async function updateSession(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string) {
-  const result = await sessionApi.update(id, name, cwd, icon, pinned, activeEnvironment, color)
+export async function updateSession(id: number, name?: string, cwd?: string, icon?: string, pinned?: boolean, activeEnvironment?: number, color?: string, defaultLayoutType?: string) {
+  const result = await sessionApi.update(id, name, cwd, icon, pinned, activeEnvironment, color, defaultLayoutType)
   invalidateQueries({ queryKey: ['sessions'] })
   invalidateQueries({ queryKey: ['panes'] })
   return result
@@ -650,6 +650,8 @@ export interface TreeSession {
   tabs: TreeTab[]
   focusedTabId: number
   activeEnvironmentId: number | null
+  /** Layout engine new tabs in this session start on; `null` inherits the server default. */
+  defaultLayoutType: string | null
 }
 
 function useSessionsTreeQuery() {
@@ -788,6 +790,7 @@ function useSessionsTreeQuery() {
       // The session remembers its focused tab; fall back to the first one.
       focusedTabId: session.focused_tab_id ?? treeTabs[0]?.id ?? 0,
       activeEnvironmentId: session.active_environment_id ?? null,
+      defaultLayoutType: session.default_layout_type ?? null,
     }
   }), [allSessions, tabsByWs, snapshotByTab, snapshotStamp])
 
@@ -824,8 +827,8 @@ export function useCreateSession() {
 export function useUpdateSession() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; pinned?: boolean; color?: string }) =>
-      sessionApi.update(params.id, params.name, params.cwd, params.icon, params.pinned, undefined, params.color),
+    mutationFn: (params: { id: number; name?: string; cwd?: string; icon?: string; pinned?: boolean; color?: string; defaultLayoutType?: string }) =>
+      sessionApi.update(params.id, params.name, params.cwd, params.icon, params.pinned, undefined, params.color, params.defaultLayoutType),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['sessions'] })
     },

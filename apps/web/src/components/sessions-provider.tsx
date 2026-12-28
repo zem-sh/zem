@@ -183,7 +183,7 @@ function treeToStore(
     })
 
     const prevFocusedTabStillExists = prevWs?.focusedTabId != null && tabs.some(t => t.id === prevWs.focusedTabId)
-    return { id: session.id, name: session.name, customName: session.customName, tabs, focusedTabId: prevFocusedTabStillExists ? prevWs!.focusedTabId : session.focusedTabId ?? tabs[0]?.id ?? null, focusedPaneId: null, activeEnvironmentId: session.activeEnvironmentId }
+    return { id: session.id, name: session.name, customName: session.customName, tabs, focusedTabId: prevFocusedTabStillExists ? prevWs!.focusedTabId : session.focusedTabId ?? tabs[0]?.id ?? null, focusedPaneId: null, activeEnvironmentId: session.activeEnvironmentId, defaultLayoutType: session.defaultLayoutType }
   })
 }
 

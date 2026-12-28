@@ -20,6 +20,12 @@ pub const LAYOUT_TYPE_TILING: &str = "tiling";
 /// Desktop floating engine: every pane is a window.
 pub const LAYOUT_TYPE_FLOATING: &str = "floating";
 
+/// `app_settings` key holding the server-wide default layout engine for new
+/// tabs. Unset means [`LAYOUT_TYPE_TILING`]. The value is any engine id the
+/// host can run: a built-in engine or an add-on layout (`<addon>:<layout>`),
+/// so a future layout extension needs no change here.
+pub const DEFAULT_LAYOUT_SETTING_KEY: &str = "default_layout_type";
+
 /// Maximum serialized size of an engine document, in bytes.
 pub const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
 

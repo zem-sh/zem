@@ -154,6 +154,15 @@ pub async fn update_session(
     if let Some(active_env) = body.active_environment_id {
         session.active_environment_id = Some(active_env);
     }
+    if let Some(layout_type) = body.default_layout_type {
+        let layout_type = layout_type.trim();
+        if layout_type.is_empty() {
+            session.default_layout_type = None;
+        } else {
+            super::layout::require_engine(&ctx, layout_type).await?;
+            session.default_layout_type = Some(layout_type.to_string());
+        }
+    }
 
     let environment_changed = original.active_environment_id != session.active_environment_id;
 

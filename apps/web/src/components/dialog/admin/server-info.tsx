@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { DialogSection, DialogRow, DialogSeparator } from '../shared'
 import { apiFetch, apiPut } from '@/lib/api-client'
-import { addonQuery } from '@/lib/api'
+import { addonQuery, adminApi, layoutApi } from '@/lib/api'
 import { useToast } from '@/components/toast-provider'
 import { Cancel01Icon, CheckIcon, Folder01Icon, Search01Icon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { useRef, useEffect, useCallback } from 'react'
-import { Icon, Input, Button } from '@zem-sh/ui'
+import { Icon, Input, Button, Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@zem-sh/ui'
 import { LoadingIndicator } from '@/components/loading-indicator'
 
 interface ServerInfo {
@@ -55,6 +55,53 @@ export function ServerInfoPanel() {
       queryClient.invalidateQueries({ queryKey: ['server-info'] })
     },
   })
+
+  const { data: defaultLayout } = useQuery({
+    queryKey: ['admin-default-layout'],
+    queryFn: () => adminApi.getDefaultLayout(),
+    staleTime: 30_000,
+  })
+
+  const { data: layoutEngines = [] } = useQuery({
+    queryKey: ['layout-engines'],
+    queryFn: () => layoutApi.engines(),
+    staleTime: 60_000,
+  })
+
+  const defaultLayoutMutation = useMutation({
+    mutationFn: (layoutType: string) => adminApi.setDefaultLayout(layoutType),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-default-layout'] })
+    },
+  })
+
+  const currentDefaultLayout = defaultLayout?.layout_type ?? 'tiling'
+  const engineLabel = (id: string) => layoutEngines.find(e => e.id === id)?.name ?? id
+  // Keep a stored layout selectable-by-display even when its add-on is not
+  // loaded: the server returns it verbatim so it does not silently revert.
+  const engineOptions = [
+    ...layoutEngines.map(e => ({ id: e.id, name: e.name, unavailable: false })),
+    ...(layoutEngines.length > 0 && !layoutEngines.some(e => e.id === currentDefaultLayout)
+      ? [{ id: currentDefaultLayout, name: engineLabel(currentDefaultLayout), unavailable: true }]
+      : []),
+  ]
+
+  const handleDefaultLayoutChange = async (layoutType: string) => {
+    try {
+      await defaultLayoutMutation.mutateAsync(layoutType)
+      showToast({
+        title: 'Default layout updated',
+        description: `New tabs will start on ${engineLabel(layoutType)}`,
+        status: 'success',
+      })
+    } catch (e: any) {
+      showToast({
+        title: 'Failed to update default layout',
+        description: e?.message || 'Could not update the default layout',
+        status: 'error',
+      })
+    }
+  }
 
   // Initialize selected path when info loads
   useState(() => {
@@ -191,6 +238,40 @@ export function ServerInfoPanel() {
             ))}
           </div>
         )}
+      </DialogSection>
+
+      <DialogSection
+        title="DEFAULT LAYOUT"
+        itemId="admin-default-layout"
+        description="Layout engine new tabs start on."
+      >
+        <DialogRow
+          label="Layout"
+          itemId="admin-default-layout-select"
+          description="Used for new tabs, including a new session's first tab"
+        >
+          <Select
+            value={currentDefaultLayout}
+            onValueChange={handleDefaultLayoutChange}
+            disabled={!defaultLayout || defaultLayoutMutation.isPending}
+          >
+            <SelectTrigger className="w-45">
+              <SelectValue>
+                {engineLabel(currentDefaultLayout)}
+                {defaultLayout && !defaultLayout.available ? ' (unavailable)' : ''}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {engineOptions.map(option => (
+                  <SelectItem key={option.id} value={option.id} disabled={option.unavailable}>
+                    {option.unavailable ? `${option.name} (unavailable)` : option.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </DialogRow>
       </DialogSection>
 
       <DialogSection

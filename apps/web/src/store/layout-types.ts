@@ -63,6 +63,8 @@ export interface Session {
   focusedTabId?: number | null
   focusedPaneId?: number | null
   activeEnvironmentId?: number | null
+  /** Layout engine new tabs in this session start on; `null` inherits the server default. */
+  defaultLayoutType?: string | null
 }
 
 export type DropZone = 'top' | 'bottom' | 'left' | 'right'

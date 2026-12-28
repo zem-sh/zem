@@ -142,7 +142,7 @@ const defaultConfig: ZemConfig = {
   general: { theme: 'dark', theme_id: 'default', keymap: {}, keymap_profile: 'vim', leaderKey: 'ctrl+a', leaderHintMode: 'compact', sequenceTimeoutMs: 750, zoom: 1, onboardingComplete: false, inAppNotifications: true, systemNotifications: true, notificationSound: true, notificationSoundId: 'ding' },
   layout: {
     padding: 2,
-    gaps: 10,
+    gaps: 8,
     outer_top_gap: 10,
     outer_right_gap: 10,
     outer_bottom_gap: 10,

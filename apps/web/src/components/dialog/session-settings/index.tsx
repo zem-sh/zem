@@ -57,6 +57,7 @@ export function SessionSettingsDialog({
   const [sessionCwd, setSessionCwd] = useState<string | null>(null)
   const [sessionResolvedCwd, setSessionResolvedCwd] = useState<string | null>(null)
   const [sessionColor, setSessionColor] = useState<string | null>(null)
+  const [sessionDefaultLayout, setSessionDefaultLayout] = useState<string | null>(null)
   const currentSession = useLayoutStore(s => s.sessions.find(w => w.id === sessionId))
 
   const searchItems = useMemo(
@@ -84,10 +85,12 @@ export function SessionSettingsDialog({
       setSessionCwd(p.cwd)
       setSessionResolvedCwd(p.resolved_cwd)
       setSessionColor(p.color ?? null)
+      setSessionDefaultLayout(p.default_layout_type ?? null)
     } catch {
       setSessionCwd(null)
       setSessionResolvedCwd(null)
       setSessionColor(null)
+      setSessionDefaultLayout(null)
     }
   }
 
@@ -285,6 +288,8 @@ export function SessionSettingsDialog({
           sessionId={sessionId}
           currentColor={sessionColor}
           onColorChange={setSessionColor}
+          currentDefaultLayout={sessionDefaultLayout}
+          onDefaultLayoutChange={setSessionDefaultLayout}
           currentCwd={sessionCwd}
           resolvedCwd={sessionResolvedCwd}
           onResolvedCwdChange={setSessionResolvedCwd}

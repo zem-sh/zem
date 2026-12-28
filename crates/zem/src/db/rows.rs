@@ -38,6 +38,7 @@ pub(crate) fn session_from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Session>
         temp_cwd: row_optional_text(row, 10)?,
         color: row_optional_text(row, 11)?,
         focused_tab_id: row_optional_int(row, 12)?,
+        default_layout_type: row_optional_text(row, 13)?,
         resolved_cwd: None,
     })
 }

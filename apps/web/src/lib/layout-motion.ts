@@ -11,6 +11,8 @@
 // properties. Their final box is laid out once, and the visual spring runs on
 // the compositor through `--tile-anim-*` variables.
 
+import { PANE_LAYOUT_SETTLED_EVENT } from '@zem-sh/pane'
+
 export const DEFAULT_LAYOUT_ANIMATION_STIFFNESS = 800
 export const DEFAULT_LAYOUT_ANIMATION_DAMPING_RATIO = 0.9
 export const MIN_LAYOUT_ANIMATION_STIFFNESS = 100
@@ -170,9 +172,22 @@ function applyTileTransform(state: TileAnimation, current: LayoutRect) {
   el.style.setProperty('--tile-anim-sy', sy.toFixed(5))
 }
 
-function removeTileAnimationProps(el: HTMLElement) {
+function removeTileAnimationProps(el: HTMLElement): boolean {
+  const wasAnimating = el.hasAttribute('data-layout-animating')
   for (const prop of TILE_ANIM_PROPS) el.style.removeProperty(prop)
   el.removeAttribute('data-layout-animating')
+  return wasAnimating
+}
+
+/**
+ * A pane measures itself from its own box, and while a spring is in flight that
+ * box is still the old one under a `scale()`. Nothing re-fires a
+ * `ResizeObserver` when the transform goes away, so tell the panes in the tile
+ * that its box is final now. `onPaneLayoutSettled` in `@zem-sh/pane` is the
+ * pane-side half.
+ */
+function notifyTileSettled(el: HTMLElement) {
+  window.dispatchEvent(new CustomEvent(PANE_LAYOUT_SETTLED_EVENT, { detail: { tile: el } }))
 }
 
 export function clearTileLayoutAnimation(el: HTMLElement) {
@@ -205,7 +220,7 @@ function tickTileAnimations(now: number) {
     state.current = current
     if (maxRemaining < 0.5) {
       tileAnimations.delete(el)
-      removeTileAnimationProps(el)
+      if (removeTileAnimationProps(el)) notifyTileSettled(el)
       continue
     }
     applyTileTransform(state, current)
@@ -225,7 +240,7 @@ export function readLayoutRect(el: HTMLElement): LayoutRect {
 /** Snap the tile to its current layout box and cancel any spring on it. */
 export function syncTileLayoutRect(el: HTMLElement, rect: LayoutRect) {
   tileAnimations.delete(el)
-  removeTileAnimationProps(el)
+  if (removeTileAnimationProps(el)) notifyTileSettled(el)
   if (rect.w > 0 && rect.h > 0) lastTileRects.set(el, rect)
   else lastTileRects.delete(el)
 }
@@ -288,7 +303,7 @@ export function animateTileLayoutRect(
   }
   if (!hasMotion) {
     tileAnimations.delete(el)
-    removeTileAnimationProps(el)
+    if (removeTileAnimationProps(el)) notifyTileSettled(el)
     return
   }
 

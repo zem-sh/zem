@@ -54,6 +54,8 @@ export {
 export type { PaneKeybindingScope } from './keybindings'
 export { dispatchPaneAction, openPaneInNewTile } from './pane-events'
 export type { PaneActionOptions, PaneNewTileOptions } from './pane-events'
+export { PANE_LAYOUT_SETTLED_EVENT, onPaneLayoutSettled } from './layout-settled'
+export type { PaneLayoutSettledDetail } from './layout-settled'
 export { copyText, readClipboardText, saveFile, downloadHref } from './clipboard'
 export type { PaneSaveFileOptions } from './clipboard'
 export { injectPaneStyles } from './styles'

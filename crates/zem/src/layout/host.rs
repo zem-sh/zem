@@ -74,6 +74,31 @@ pub async fn engine_available(addons: &AddonManager, layout_type: &str) -> bool 
     is_builtin(layout_type) || addons.has_layout(layout_type)
 }
 
+/// The layout engine a new tab starts on: the session's override first, then
+/// the server-wide default, each only when this server can run it, otherwise
+/// the built-in tiling engine. A stored add-on layout whose add-on is not
+/// loaded must not strand a new tab on an engine that cannot render it.
+pub async fn default_layout_for_new_tab(
+    db: &Database,
+    addons: &AddonManager,
+    session_default: Option<&str>,
+) -> String {
+    let server_default = db
+        .default_layout_type()
+        .await
+        .unwrap_or_else(|_| super::LAYOUT_TYPE_TILING.to_string());
+    for candidate in [session_default, Some(server_default.as_str())]
+        .into_iter()
+        .flatten()
+    {
+        let candidate = candidate.trim();
+        if !candidate.is_empty() && engine_available(addons, candidate).await {
+            return candidate.to_string();
+        }
+    }
+    super::LAYOUT_TYPE_TILING.to_string()
+}
+
 pub async fn init_engine(
     addons: Option<&AddonManager>,
     layout_type: &str,
@@ -326,4 +351,120 @@ async fn addon_call(
         .layout_request(layout_type, method, params)
         .await
         .map_err(|e| LayoutError(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::addon_manager::AddonManager;
+    use crate::layout::{DEFAULT_LAYOUT_SETTING_KEY, LAYOUT_TYPE_FLOATING, LAYOUT_TYPE_TILING};
+
+    async fn test_db() -> Database {
+        static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path = format!("/tmp/zem_layout_default_test_{}_{}.db", std::process::id(), seq);
+        let _ = std::fs::remove_file(&path);
+        let db = Database::new(&path).await.unwrap();
+        db.migrate().await.unwrap();
+        db
+    }
+
+    #[tokio::test]
+    async fn new_tab_layout_follows_the_server_default() {
+        let db = test_db().await;
+        let addons = AddonManager::empty();
+        assert_eq!(
+            default_layout_for_new_tab(&db, &addons, None).await,
+            LAYOUT_TYPE_TILING
+        );
+
+        db.set_setting(DEFAULT_LAYOUT_SETTING_KEY, LAYOUT_TYPE_FLOATING)
+            .await
+            .unwrap();
+        assert_eq!(
+            default_layout_for_new_tab(&db, &addons, None).await,
+            LAYOUT_TYPE_FLOATING
+        );
+
+        // A stored add-on layout whose add-on is not loaded falls back to
+        // tiling instead of stranding the new tab on a missing engine.
+        db.set_setting(DEFAULT_LAYOUT_SETTING_KEY, "acme:layout")
+            .await
+            .unwrap();
+        assert_eq!(
+            default_layout_for_new_tab(&db, &addons, None).await,
+            LAYOUT_TYPE_TILING
+        );
+    }
+
+    #[tokio::test]
+    async fn session_override_wins_over_the_server_default() {
+        let db = test_db().await;
+        let addons = AddonManager::empty();
+        let mut session = db
+            .upsert_session(&crate::Session::new("workspace".into()))
+            .await
+            .unwrap();
+        session.default_layout_type = Some(LAYOUT_TYPE_FLOATING.to_string());
+        let session = db.upsert_session(&session).await.unwrap();
+        assert_eq!(
+            session.default_layout_type.as_deref(),
+            Some(LAYOUT_TYPE_FLOATING)
+        );
+
+        db.set_setting(DEFAULT_LAYOUT_SETTING_KEY, LAYOUT_TYPE_TILING)
+            .await
+            .unwrap();
+        assert_eq!(
+            default_layout_for_new_tab(&db, &addons, session.default_layout_type.as_deref()).await,
+            LAYOUT_TYPE_FLOATING
+        );
+
+        // An override whose engine is unavailable falls through to the server
+        // default instead of stranding the new tab.
+        db.set_setting(DEFAULT_LAYOUT_SETTING_KEY, LAYOUT_TYPE_FLOATING)
+            .await
+            .unwrap();
+        assert_eq!(
+            default_layout_for_new_tab(&db, &addons, Some("acme:layout")).await,
+            LAYOUT_TYPE_FLOATING
+        );
+
+        // Clearing the override returns to inheriting the server default.
+        let mut cleared = session.clone();
+        cleared.default_layout_type = None;
+        let cleared = db.upsert_session(&cleared).await.unwrap();
+        assert_eq!(cleared.default_layout_type, None);
+    }
+
+    #[tokio::test]
+    async fn a_new_tab_stores_the_resolved_layout_type() {
+        let db = test_db().await;
+        let addons = AddonManager::empty();
+        let session = db
+            .upsert_session(&crate::Session::new("workspace".into()))
+            .await
+            .unwrap();
+        db.set_setting(DEFAULT_LAYOUT_SETTING_KEY, LAYOUT_TYPE_FLOATING)
+            .await
+            .unwrap();
+
+        let layout_type = default_layout_for_new_tab(&db, &addons, None).await;
+        let tab = db
+            .create_tab_with_layout(session.id, "Tab", None, &layout_type)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.get_tab(tab.id).await.unwrap().unwrap().layout_type,
+            LAYOUT_TYPE_FLOATING
+        );
+
+        // `create_tab` keeps the built-in tiling default for presets and other
+        // internal callers.
+        let plain = db.create_tab(session.id, "Plain", None).await.unwrap();
+        assert_eq!(
+            db.get_tab(plain.id).await.unwrap().unwrap().layout_type,
+            LAYOUT_TYPE_TILING
+        );
+    }
 }

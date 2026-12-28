@@ -29,6 +29,9 @@ pub struct Session {
     /// The tab this session had focused last. Focus lives on the item so
     /// switching sessions restores the tab the user left it on.
     pub focused_tab_id: Option<i32>,
+    /// Layout engine new tabs in this session start on. `None` inherits the
+    /// server-wide default (`app_settings.default_layout_type`).
+    pub default_layout_type: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -49,6 +52,7 @@ impl Session {
             pinned: false,
             active_environment_id: None,
             focused_tab_id: None,
+            default_layout_type: None,
             created_at: now.clone(),
             updated_at: now,
         }

@@ -53,9 +53,28 @@ pub async fn create_tab(
     Json(body): Json<CreateTabBody>,
 ) -> Result<(StatusCode, Json<ApiResponse<Tab>>)> {
     check_access(&auth, &Permission::Write)?;
+    // New tabs start on the session's override, then the server's default
+    // layout engine (built-in or an add-on layout), falling back to tiling
+    // when that engine is unavailable.
+    let session_default = ctx
+        .db
+        .get_session(body.session_id)
+        .await?
+        .and_then(|session| session.default_layout_type);
+    let layout_type = crate::layout::host::default_layout_for_new_tab(
+        &ctx.db,
+        &ctx.addon_manager,
+        session_default.as_deref(),
+    )
+    .await;
     let tab = ctx
         .db
-        .create_tab(body.session_id, &body.name, body.icon.as_deref())
+        .create_tab_with_layout(
+            body.session_id,
+            &body.name,
+            body.icon.as_deref(),
+            &layout_type,
+        )
         .await?;
 
     let event_payload =

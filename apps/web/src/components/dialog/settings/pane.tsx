@@ -18,7 +18,8 @@ const DEFAULT_WIDTH_PRESETS = [0.33, 0.5, 0.66, 0.8]
 const DEFAULT_HEIGHT_PRESETS = [0.33, 0.5, 0.66]
 const DEFAULT_FLOATING_WIDTH = 0.46
 const DEFAULT_FLOATING_HEIGHT = 0.52
-const DEFAULT_GAPS = 10
+const DEFAULT_GAPS = 8
+const DEFAULT_OUTER_GAP = 10
 
 /** Parse "0.33, 0.5, 0.66" into widths; null when nothing usable was entered. */
 function parseWidthPresets(text: string): number[] | null {
@@ -77,10 +78,10 @@ export function PaneSettings() {
     settings.setWidthPresets(DEFAULT_WIDTH_PRESETS)
     settings.setHeightPresets(DEFAULT_HEIGHT_PRESETS)
     settings.setGaps(DEFAULT_GAPS)
-    settings.setOuterTopGap(DEFAULT_GAPS)
-    settings.setOuterRightGap(DEFAULT_GAPS)
-    settings.setOuterBottomGap(DEFAULT_GAPS)
-    settings.setOuterLeftGap(DEFAULT_GAPS)
+    settings.setOuterTopGap(DEFAULT_OUTER_GAP)
+    settings.setOuterRightGap(DEFAULT_OUTER_GAP)
+    settings.setOuterBottomGap(DEFAULT_OUTER_GAP)
+    settings.setOuterLeftGap(DEFAULT_OUTER_GAP)
     settings.setCenterFocusedColumn('never')
     settings.setAlwaysCenterSingleColumn(false)
     settings.setDefaultColumnDisplay('normal')
@@ -100,8 +101,8 @@ export function PaneSettings() {
     defaultPaneWidth !== 0.5 ||
     minPaneWidth !== 0.2 || widthPresets.join(',') !== DEFAULT_WIDTH_PRESETS.join(',') ||
     heightPresets.join(',') !== DEFAULT_HEIGHT_PRESETS.join(',') ||
-    gaps !== DEFAULT_GAPS || outerTopGap !== DEFAULT_GAPS || outerRightGap !== DEFAULT_GAPS ||
-    outerBottomGap !== DEFAULT_GAPS || outerLeftGap !== DEFAULT_GAPS ||
+    gaps !== DEFAULT_GAPS || outerTopGap !== DEFAULT_OUTER_GAP || outerRightGap !== DEFAULT_OUTER_GAP ||
+    outerBottomGap !== DEFAULT_OUTER_GAP || outerLeftGap !== DEFAULT_OUTER_GAP ||
     centerFocusedColumn !== 'never' || alwaysCenterSingleColumn ||
     defaultColumnDisplay !== 'normal' ||
     singlePaneFullWidth ||

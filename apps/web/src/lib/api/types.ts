@@ -104,6 +104,8 @@ export interface Session {
   active_environment_id: number | null
   /** The tab this session had focused last. */
   focused_tab_id: number | null
+  /** Layout engine new tabs in this session start on; `null` inherits the server default. */
+  default_layout_type: string | null
   created_at: string
   updated_at: string
 }

@@ -770,6 +770,63 @@
         }
       }
     },
+    "/api/admin/default-layout": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "get_default_layout",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "set_default_layout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDefaultLayoutBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_Value"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/admin/log-level": {
       "get": {
         "tags": [
@@ -4650,6 +4707,13 @@
                         "null"
                       ]
                     },
+                    "default_layout_type": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Layout engine new tabs in this session start on. `None` inherits the\nserver-wide default (`app_settings.default_layout_type`)."
+                    },
                     "focused_tab_id": {
                       "type": [
                         "integer",
@@ -5526,6 +5590,13 @@
                   "string",
                   "null"
                 ]
+              },
+              "default_layout_type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Layout engine new tabs in this session start on. `None` inherits the\nserver-wide default (`app_settings.default_layout_type`)."
               },
               "focused_tab_id": {
                 "type": [
@@ -7205,6 +7276,13 @@
               "null"
             ]
           },
+          "default_layout_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Layout engine new tabs in this session start on. `None` inherits the\nserver-wide default (`app_settings.default_layout_type`)."
+          },
           "focused_tab_id": {
             "type": [
               "integer",
@@ -7254,6 +7332,18 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SetDefaultLayoutBody": {
+        "type": "object",
+        "required": [
+          "layout_type"
+        ],
+        "properties": {
+          "layout_type": {
+            "type": "string",
+            "description": "Layout engine id for new tabs: a built-in engine (`tiling`, `floating`)\nor an add-on layout (`<addon id>:<layout name>`). Validated against the\nengines the server can currently run."
           }
         }
       },
@@ -8029,6 +8119,13 @@
               "string",
               "null"
             ]
+          },
+          "default_layout_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Layout engine new tabs in this session start on. Empty string clears\nthe override back to the server default."
           },
           "icon": {
             "type": [

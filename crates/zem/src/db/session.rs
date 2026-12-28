@@ -13,7 +13,7 @@ impl Database {
         if session.id == 0 {
             let mut tx = self.pool.begin().await?;
             let row = sqlx::query(
-                "INSERT INTO sessions (name, cwd, base_directory, icon, position, pinned, active_environment_id, temp_cwd, color) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
+                "INSERT INTO sessions (name, cwd, base_directory, icon, position, pinned, active_environment_id, temp_cwd, color, default_layout_type) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id, default_layout_type",
             )
             .bind(session.name.as_str())
             .bind(session.cwd.as_deref())
@@ -24,6 +24,7 @@ impl Database {
             .bind(session.active_environment_id)
             .bind(session.temp_cwd.as_deref())
             .bind(session.color.as_deref())
+            .bind(session.default_layout_type.as_deref())
             .fetch_one(&mut *tx)
             .await?;
             let id: i32 = row.get(0);
@@ -47,7 +48,7 @@ impl Database {
                 .unwrap_or_else(|| session.clone()))
         } else {
             let row = sqlx::query(
-                "UPDATE sessions SET name = ?1, cwd = ?2, base_directory = ?3, icon = ?4, position = ?5, pinned = ?6, active_environment_id = ?7, temp_cwd = ?8, color = ?9 WHERE id = ?10 RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id",
+                "UPDATE sessions SET name = ?1, cwd = ?2, base_directory = ?3, icon = ?4, position = ?5, pinned = ?6, active_environment_id = ?7, temp_cwd = ?8, color = ?9, default_layout_type = ?10 WHERE id = ?11 RETURNING id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id, default_layout_type",
             )
             .bind(session.name.as_str())
             .bind(session.cwd.as_deref())
@@ -58,6 +59,7 @@ impl Database {
             .bind(session.active_environment_id)
             .bind(session.temp_cwd.as_deref())
             .bind(session.color.as_deref())
+            .bind(session.default_layout_type.as_deref())
             .bind(session.id)
             .fetch_optional(&self.pool)
             .await?;
@@ -69,7 +71,7 @@ impl Database {
     }
 
     pub async fn get_session(&self, id: i32) -> Result<Option<Session>> {
-        let row = sqlx::query("SELECT id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id FROM sessions WHERE id = ?1")
+        let row = sqlx::query("SELECT id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id, default_layout_type FROM sessions WHERE id = ?1")
             .bind(id)
             .fetch_optional(&self.pool)
             .await?;
@@ -80,7 +82,7 @@ impl Database {
     }
 
     pub async fn list_sessions(&self) -> Result<Vec<Session>> {
-        let rows = sqlx::query("SELECT id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id FROM sessions ORDER BY position")
+        let rows = sqlx::query("SELECT id, name, cwd, base_directory, icon, position, pinned, active_environment_id, created_at, updated_at, temp_cwd, color, focused_tab_id, default_layout_type FROM sessions ORDER BY position")
             .fetch_all(&self.pool)
             .await?;
         let mut sessions = Vec::new();

@@ -78,6 +78,9 @@ pub struct UpdateSessionBody {
     pub color: Option<String>,
     pub pinned: Option<bool>,
     pub active_environment_id: Option<i32>,
+    /// Layout engine new tabs in this session start on. Empty string clears
+    /// the override back to the server default.
+    pub default_layout_type: Option<String>,
 }
 
 // ─── Tab ───────────────────────────────────────────────────────────────────
@@ -436,6 +439,14 @@ pub struct WsLogField {
 #[derive(Deserialize, ToSchema)]
 pub struct SetLogLevelBody {
     pub level: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SetDefaultLayoutBody {
+    /// Layout engine id for new tabs: a built-in engine (`tiling`, `floating`)
+    /// or an add-on layout (`<addon id>:<layout name>`). Validated against the
+    /// engines the server can currently run.
+    pub layout_type: String,
 }
 
 // ─── Layout ──────────────────────────────────────────────────────────────

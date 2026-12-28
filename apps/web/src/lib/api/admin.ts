@@ -41,6 +41,16 @@ export const adminApi = {
     return res.data.level
   },
 
+  getDefaultLayout: async () => {
+    const res = await apiFetch<{ data: { layout_type: string; available: boolean } }>('/api/admin/default-layout')
+    return res.data
+  },
+
+  setDefaultLayout: async (layoutType: string) => {
+    const res = await apiPost<{ data: { layout_type: string } }>('/api/admin/default-layout', { layout_type: layoutType })
+    return res.data.layout_type
+  },
+
   // ── Access: devices, pairing codes, tailnet approvals, remote ────────────
   //
   // These replace the old "read the UUID out of the users table and paste it

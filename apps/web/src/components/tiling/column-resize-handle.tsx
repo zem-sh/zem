@@ -22,7 +22,9 @@ export function ColumnResizeHandle({
       className={`pointer-events-auto absolute top-2 bottom-4 w-2 cursor-col-resize rounded touch-none ${pinned ? 'z-30' : 'z-20'}`}
       data-pinned={pinned ? '' : undefined}
       style={{
-        left: `calc(${insetTileLeft(leftPct, spacing)} - 8px)`,
+        // The 8px strip is centred on the column edge, so it straddles the
+        // boundary instead of lying entirely inside the column on its left.
+        left: `calc(${insetTileLeft(leftPct, spacing)} - 4px)`,
         top: spacing.outerTop + 8,
         bottom: spacing.outerBottom + 16,
       }}

@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 
 use super::api_types::{
-    validate_optional_string, AddUserBody, ApiResponse, ListResponse, SetLogLevelBody, WsLogField,
-    WsLogRecord, MAX_DESCRIPTION_LEN,
+    validate_optional_string, AddUserBody, ApiResponse, ListResponse, SetDefaultLayoutBody,
+    SetLogLevelBody, WsLogField, WsLogRecord, MAX_DESCRIPTION_LEN,
 };
 use super::context::AppContext;
 use super::helpers::{bad_request, internal_error, not_found, Result};
@@ -48,6 +48,10 @@ pub fn router() -> Router<()> {
         .route("/users/{identifier}", delete(remove_user))
         .route("/ws/logs", get(ws_admin_logs))
         .route("/log-level", get(get_log_level).post(set_log_level))
+        .route(
+            "/default-layout",
+            get(get_default_layout).post(set_default_layout),
+        )
         .route("/server-info", get(get_server_info))
         .route(
             "/base-directory",
@@ -263,6 +267,53 @@ pub async fn set_log_level(
         .await;
     tracing::info!("Log level changed to: {}", body.level);
     Ok(Json(serde_json::json!({ "data": { "level": body.level } })))
+}
+
+#[utoipa::path(get, path = "/api/admin/default-layout", tag = "admin",
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 403))
+)]
+pub async fn get_default_layout(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+) -> Result<Json<serde_json::Value>> {
+    require_admin(&auth).await?;
+    let layout_type = ctx
+        .db
+        .default_layout_type()
+        .await
+        .map_err(|e| internal_error(format!("Failed to read default layout: {}", e)))?;
+    // A stored add-on layout stays selected even while its add-on is not
+    // loaded, so a client can show it as unavailable instead of it silently
+    // reverting to tiling.
+    let available = crate::layout::host::engine_available(&ctx.addon_manager, &layout_type).await;
+    Ok(Json(serde_json::json!({
+        "data": { "layout_type": layout_type, "available": available }
+    })))
+}
+
+#[utoipa::path(post, path = "/api/admin/default-layout", tag = "admin",
+    request_body = SetDefaultLayoutBody,
+    responses((status = 200, body = ApiResponse<serde_json::Value>), (status = 400), (status = 403))
+)]
+pub async fn set_default_layout(
+    Extension(ctx): Extension<Arc<AppContext>>,
+    auth: AuthUser,
+    Json(body): Json<SetDefaultLayoutBody>,
+) -> Result<Json<serde_json::Value>> {
+    require_admin(&auth).await?;
+    let layout_type = body.layout_type.trim();
+    // Engine ids are open-ended — an add-on registers `<addon>:<layout>` — so
+    // validate against the engines this server can run right now, the same
+    // check a tab's own engine switch runs.
+    super::layout::require_engine(&ctx, layout_type).await?;
+    ctx.db
+        .set_setting(crate::layout::DEFAULT_LAYOUT_SETTING_KEY, layout_type)
+        .await
+        .map_err(|e| internal_error(format!("Failed to save default layout: {}", e)))?;
+    tracing::info!("Default layout changed to: {}", layout_type);
+    Ok(Json(
+        serde_json::json!({ "data": { "layout_type": layout_type } }),
+    ))
 }
 
 #[utoipa::path(get, path = "/api/admin/server-info", tag = "admin",
