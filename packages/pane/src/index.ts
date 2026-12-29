@@ -20,6 +20,16 @@ export { paneRegistry } from './registry'
 export { useRegisteredPane, useRegisteredPanes } from './use-registry'
 export { paneRendererRegistry } from './renderer-registry'
 export { paneMetaRegistry } from './pane-meta'
+export {
+  setLocalFonts,
+  getLocalFonts,
+  subscribeLocalFonts,
+  useLocalFonts,
+  localFontResolveUrl,
+  hasLocalFontMatching,
+  localFontCssFamily,
+} from './local-fonts'
+export type { LocalFontAccess, LocalFontsState } from './local-fonts'
 export { usePane } from './use-pane'
 export {
   getPaneVariables,

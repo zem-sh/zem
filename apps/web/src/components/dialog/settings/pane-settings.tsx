@@ -10,7 +10,7 @@ function FieldControl({ field }: { field: PaneSettingsField }) {
   switch (field.type) {
     case 'select':
       return (
-        <Select value={field.value} onValueChange={field.onChange} disabled={field.disabled}>
+        <Select value={field.value} onValueChange={field.onChange} disabled={field.disabled} items={field.options}>
           <SelectTrigger className="w-45">
             <SelectValue />
           </SelectTrigger>

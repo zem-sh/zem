@@ -19,6 +19,7 @@ import { useDialogStore } from './store/dialog-store'
 import { isTauri, initWindowDrag } from './lib/platform'
 import { probeHost } from './lib/host'
 import { syncConnectionsFromHost } from './store/connection-store'
+import { initLocalFonts } from './lib/local-fonts'
 
 // ── Boot sequence ─────────────────────────────────────────────────────────────
 
@@ -41,6 +42,10 @@ if (!(window as any).__zemReactRoot) {
   // Route presses on `data-zem-drag-region` elements to the desktop shell's
   // own window drag (Tauri's native one is broken on macOS 27).
   initWindowDrag()
+
+  // The app owns the machine's local fonts and hands them to every pane that
+  // can use one (terminal, editors, …).
+  void initLocalFonts()
 
   const root = createRoot(rootElement)
     ; (window as any).__zemReactRoot = root
