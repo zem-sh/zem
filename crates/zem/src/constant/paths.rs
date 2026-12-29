@@ -23,6 +23,13 @@ pub(crate) fn get_admin_socket_path(data_dir: &Path) -> PathBuf {
     data_dir.join(ADMIN_SOCKET)
 }
 
+/// Per-process directory for the server's Unix sockets: the internal AddonDb
+/// socket and every addon socket. Keying by PID keeps concurrent servers that
+/// share `$TMPDIR` from unlinking each other's live socket paths.
+pub(crate) fn get_runtime_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("zem-{}", std::process::id()))
+}
+
 pub fn get_presets_dir(data_dir: &Path) -> PathBuf {
     data_dir.join(PRESETS_DIR)
 }

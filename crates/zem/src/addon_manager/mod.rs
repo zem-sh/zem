@@ -14,6 +14,7 @@ use anyhow::{anyhow, Result};
 use tokio::sync::Mutex;
 use zem_addon_protocol::JsonClient;
 
+use crate::constant::paths::get_runtime_dir;
 use crate::db::Database;
 
 use manifest::AddonManifest;
@@ -260,8 +261,9 @@ impl AddonManager {
     }
 
     pub async fn load_all(addons_dir: &Path, db_endpoint: &str, log_level: &str) -> Result<Self> {
-        // Kill any orphan addon processes from a previous crashed server
-        kill_orphan_addons().await;
+        // Remove socket directories left by crashed servers, but never a live
+        // server's directory: concurrent instances share the temp directory.
+        cleanup_stale_runtime_dirs();
 
         if !addons_dir.exists() {
             tracing::info!(
@@ -1120,66 +1122,48 @@ async fn kill_addon_child(key: &str, entry: &AddonEntry) {
     }
 }
 
-/// Find and kill any addon processes left behind by a previous crashed server.
-/// Uses `lsof` to discover PIDs holding sockets in the addon temp directory,
-/// then sends SIGKILL to each one and cleans up stale socket files.
-///
-/// Note: there is a theoretical TOCTOU race between `lsof` returning a PID
-/// and the `kill` call, but the window is microseconds and the PID must still
-/// hold the socket, making reuse extremely unlikely.
-async fn kill_orphan_addons() {
-    let addon_dir = std::env::temp_dir().join("zem-addons");
-    let dir_str = addon_dir.to_string_lossy().to_string();
-
-    // Find PIDs of processes holding files open under the addon socket dir
-    let current_pid = std::process::id() as i32;
-    match tokio::process::Command::new("lsof")
-        .args(["-t", "+d", &dir_str])
-        .output()
-        .await
-    {
-        Ok(output) if output.status.success() => {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let mut killed = 0u32;
-            for line in stdout.lines() {
-                let pid_str = line.trim();
-                if pid_str.is_empty() {
-                    continue;
-                }
-                if let Ok(pid) = pid_str.parse::<i32>() {
-                    if pid != current_pid {
-                        tracing::info!("Killing orphan addon process (pid: {})", pid);
-                        unsafe { libc::kill(pid, libc::SIGKILL) };
-                        killed += 1;
-                    }
-                }
-            }
-            if killed > 0 {
-                tracing::info!("Killed {} orphan addon process(es)", killed);
-            }
+/// Remove runtime directories whose owning server process is gone. Each
+/// server instance owns `$TMPDIR/zem-<pid>`, so this can never delete a live
+/// instance's sockets.
+fn cleanup_stale_runtime_dirs() {
+    let temp_dir = std::env::temp_dir();
+    let Ok(entries) = std::fs::read_dir(temp_dir) else {
+        return;
+    };
+    let current_pid = std::process::id();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("zem-"))
+            .and_then(|pid| pid.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        if pid == current_pid || process_exists(pid) {
+            continue;
         }
-        Ok(_) => {
-            // lsof exited non-zero — likely no matches, which is fine
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+            continue;
         }
-        Err(e) => {
-            // lsof not found or failed — not critical, continue
-            tracing::debug!("lsof unavailable, skipping orphan check: {}", e);
-        }
-    }
-
-    // Clean up stale socket files regardless of lsof result
-    if let Ok(mut entries) = tokio::fs::read_dir(&addon_dir).await {
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            let path = entry.path();
-            if path.extension().map_or(false, |ext| ext == "sock") {
-                if let Err(e) = tokio::fs::remove_file(&path).await {
-                    if e.kind() != std::io::ErrorKind::NotFound {
-                        tracing::warn!("Failed to remove stale socket {}: {}", path.display(), e);
-                    }
-                }
+        if let Err(error) = std::fs::remove_dir_all(entry.path()) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                tracing::warn!(
+                    "Failed to remove stale runtime directory {}: {}",
+                    entry.path().display(),
+                    error
+                );
             }
         }
     }
+}
+
+fn process_exists(pid: u32) -> bool {
+    if pid == 0 || pid > i32::MAX as u32 {
+        return false;
+    }
+    let result = unsafe { libc::kill(pid as i32, 0) };
+    result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 async fn load_single_addon(
@@ -1216,7 +1200,7 @@ async fn load_single_addon(
 
     let fingerprint = addon_fingerprint(path, &manifest);
 
-    let addon_dir = std::env::temp_dir().join("zem-addons");
+    let addon_dir = get_runtime_dir();
     // A retired entry must never reconnect to the replacement process.
     let socket_path = addon_dir.join(format!("{}.sock", uuid::Uuid::new_v4()));
     if let Err(e) = tokio::fs::remove_file(&socket_path).await {
@@ -1994,6 +1978,82 @@ icon = "nerd:test"
         assert!(report.failed.is_empty());
 
         manager.hot_unload_addon("com.example.same").await.unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn runtime_cleanup_removes_dead_instance_but_keeps_live_instance() {
+        let dead = std::process::Command::new("true").spawn().unwrap();
+        let dead_pid = dead.id();
+        let mut dead = dead;
+        dead.wait().unwrap();
+
+        let live_dir = get_runtime_dir();
+        std::fs::create_dir_all(&live_dir).unwrap();
+        let live_socket = live_dir.join("live-check.sock");
+        std::fs::write(&live_socket, b"live").unwrap();
+
+        let stale_dir = std::env::temp_dir().join(format!("zem-{dead_pid}"));
+        std::fs::create_dir_all(&stale_dir).unwrap();
+        std::fs::write(stale_dir.join("stale.sock"), b"stale").unwrap();
+
+        cleanup_stale_runtime_dirs();
+
+        assert!(
+            !stale_dir.exists(),
+            "dead instance directory should be removed"
+        );
+        assert!(
+            live_dir.exists(),
+            "live instance directory must be preserved"
+        );
+        assert!(
+            live_socket.exists(),
+            "live instance socket must be preserved"
+        );
+
+        let _ = std::fs::remove_file(&live_socket);
+    }
+
+    #[tokio::test]
+    async fn addon_sockets_are_created_in_instance_runtime_dir() {
+        let root =
+            std::env::temp_dir().join(format!("zem-test-instance-dir-{}", uuid::Uuid::new_v4()));
+        let addon_dir = root.join("addon");
+        std::fs::create_dir_all(&addon_dir).unwrap();
+        std::fs::write(
+            addon_dir.join("manifest.toml"),
+            test_manifest_toml("com.example.instance", "instancepane"),
+        )
+        .unwrap();
+        let recorded = root.join("recorded-socket-path");
+        let binary = addon_dir.join("addon");
+        std::fs::write(
+            &binary,
+            format!(
+                "#!/bin/sh\necho \"$ADDON_SOCKET\" > \"{}\"\n: > \"$ADDON_SOCKET\"\nsleep 30\n",
+                recorded.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let manager = reload_manager(&root);
+
+        let report = manager.reload_all(false).await.unwrap();
+        assert!(report.failed.is_empty(), "got: {:?}", report.failed);
+        assert_eq!(report.added, vec!["com.example.instance"]);
+
+        let socket_path = std::fs::read_to_string(&recorded).unwrap();
+        let socket_path = PathBuf::from(socket_path.trim());
+        assert_eq!(
+            socket_path.parent(),
+            Some(get_runtime_dir().as_path()),
+            "addon socket must be inside the server's per-process runtime dir"
+        );
+        assert!(socket_path.exists());
+
+        manager.shutdown().await;
+        let _ = std::fs::remove_file(&socket_path);
         let _ = std::fs::remove_dir_all(&root);
     }
 

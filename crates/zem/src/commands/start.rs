@@ -14,7 +14,9 @@ use crate::api::addon_db::{self, AddonDbServiceImpl};
 use crate::api::context::{LogRecord, PresenceRegistry, MAX_CONCURRENT_TASKS};
 use crate::api::log_layer::BroadcastLayer;
 use crate::api::AppContext;
-use crate::constant::paths::{get_admin_socket_path, get_log_file, get_pid_file, DATABASE_FILE};
+use crate::constant::paths::{
+    get_admin_socket_path, get_log_file, get_pid_file, get_runtime_dir, DATABASE_FILE,
+};
 use crate::db::open_database;
 use crate::registry::Registry;
 use crate::task_runner::TaskRunner;
@@ -242,9 +244,13 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     tracing::info!("Loading addons from {}", addon_dir.display());
 
-    // Start internal AddonDb service on Unix socket BEFORE spawning addons
-    let internal_socket = std::env::temp_dir().join("zem-internal.sock");
-    let _ = fs::remove_file(&internal_socket);
+    // Start internal AddonDb service on a per-process Unix socket BEFORE
+    // spawning addons. A fixed path would collide with any other server
+    // instance sharing the same temp directory.
+    let runtime_dir = get_runtime_dir();
+    let _ = fs::remove_dir_all(&runtime_dir);
+    fs::create_dir_all(&runtime_dir).context("failed to create runtime socket directory")?;
+    let internal_socket = runtime_dir.join("internal.sock");
 
     let db_endpoint = format!("unix://{}", internal_socket.display());
 
@@ -399,7 +405,7 @@ pub(crate) async fn handle_start(data_dir: &Path, host: &str, port: u16) -> Resu
 
     addon_db_handle.abort();
     let _ = fs::remove_file(&admin_socket);
-    let _ = fs::remove_file(&internal_socket);
+    let _ = fs::remove_dir_all(&runtime_dir);
     let _ = fs::remove_file(&pid_file);
 
     // Propagate any serve error after cleanup

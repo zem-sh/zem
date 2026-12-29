@@ -66,6 +66,10 @@ name = "terminal"
 icon = "nerd:terminal"
 
 [[pane.mutation]]
+name = "clear_screen"
+requires_instance = true
+
+[[pane.mutation]]
 name = "kill"
 requires_instance = true
 

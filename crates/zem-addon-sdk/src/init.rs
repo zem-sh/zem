@@ -67,13 +67,18 @@ pub async fn init(addon: Addon) -> Result<(), Box<dyn std::error::Error + Send +
     let listener = tokio::net::UnixListener::bind(&socket_path)?;
     tracing::info!("Addon '{}' listening on {}", addon_name, socket_path);
 
-    // Wait for DB socket to be ready before firing startup
-    let db_socket = std::env::temp_dir().join("zem-internal.sock");
-    for _ in 0..50 {
-        if tokio::fs::metadata(&db_socket).await.is_ok() {
-            break;
+    // Wait for the host's DB socket to be ready before firing startup.
+    let db_endpoint = std::env::var("ADDON_DB_ENDPOINT").unwrap_or_default();
+    let db_socket = db_endpoint.strip_prefix("unix://").unwrap_or(&db_endpoint);
+    if db_socket.is_empty() {
+        tracing::warn!("ADDON_DB_ENDPOINT not set, skipping host DB socket wait");
+    } else {
+        for _ in 0..50 {
+            if tokio::fs::metadata(db_socket).await.is_ok() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 
     // Fire startup event
