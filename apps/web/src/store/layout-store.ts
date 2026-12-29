@@ -328,11 +328,17 @@ export function applyLayoutSnapshot(snap: LayoutSnapshot) {
     })
 
     // Focus belongs to the tab; ignore ids for panes that no longer exist.
-    const serverTabFocus = snap.focused_pane_id != null && nextPanes.some(p => p.id === snap.focused_pane_id)
+    // When the snapshot carries no valid focus (empty tab, moved/minimized
+    // pane), fall back to a remembered pane only if it still exists, then to
+    // the first visible pane.
+    const isVisible = (id: number) => nextPanes.some(p => p.id === id && !isMinimized(p))
+    const serverTabFocus = snap.focused_pane_id != null && isVisible(snap.focused_pane_id)
       ? snap.focused_pane_id
-      : prevTab.focusedPaneId ?? null
+      : prevTab.focusedPaneId != null && isVisible(prevTab.focusedPaneId)
+        ? prevTab.focusedPaneId
+        : nextPanes.find(p => !isMinimized(p))?.id ?? null
     const preferredFocus = focusForSnapshot(snap.tab_id, serverTabFocus, nextRevision)
-    const tabFocusedPaneId = preferredFocus != null && nextPanes.some(p => p.id === preferredFocus)
+    const tabFocusedPaneId = preferredFocus != null && isVisible(preferredFocus)
       ? preferredFocus
       : serverTabFocus
 
@@ -678,12 +684,20 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
       if (located) queueServerFocus(located.tab.id, paneId)
     },
 
-    focusNewPane: (sessionId, _columnId, _rowIndex, paneId) =>
-      set(s => {
-        const wsIdx = s.sessions.findIndex(w => w.id === sessionId)
-        if (wsIdx === -1) return { focusedPaneId: paneId }
-        return { focusedWs: wsIdx, focusedPaneId: paneId }
-      }),
+    focusNewPane: (_sessionId, _columnId, _rowIndex, paneId) => {
+      // Route through the regular focus path so the pane's tab/session and
+      // per-column row memory stay in sync with the new focus.
+      get().focusPaneById(paneId, false)
+      // Pane not in the tree yet (session still syncing): remember it so the
+      // sync applies it once the pane arrives.
+      if (get().focusedPaneId !== paneId) set({ focusedPaneId: paneId })
+      // The new pane is the latest focus intent on its tab. This supersedes an
+      // in-flight focus sync for the pane that owned the button (pointerdown
+      // focuses the old pane before the click creates the new one), so that
+      // ack can no longer pull focus back to the old pane.
+      const located = findPaneTab(paneId)
+      if (located) queueServerFocus(located.tab.id, paneId)
+    },
 
     // ── Pane state ─────────────────────────────────────────────────────────
 
@@ -982,37 +996,11 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         const session = get().sessions[wsIdx]
         const tab = session ? getActiveTab(session) : undefined
         const pane = tab?.panes.find(p => p.columnId === columnId && p.rowIndex === rowIdx)
-        if (!pane) {
-          set({ overviewOpen: false, overviewSelection: null })
-          return
-        }
-        set(s => {
-          let sessions = s.sessions
-          if (wsIdx !== s.focusedWs) {
-            sessions = rememberFocusInSessions(sessions, s.focusedWs, s.focusedPaneId)
-          }
-          const targetTab = tab
-          sessions = sessions.map((w, wi) =>
-            wi !== wsIdx
-              ? w
-              : {
-                  ...w,
-                  tabs: w.tabs.map(t =>
-                    t.id === targetTab.id ? { ...t, focusedPaneId: pane.id } : t
-                  ),
-                },
-          )
-          return {
-            sessions,
-            focusedWs: wsIdx,
-            focusedPaneId: pane.id,
-            columnRows: pane.columnId
-              ? { ...s.columnRows, [pane.columnId]: pane.rowIndex }
-              : s.columnRows,
-            overviewOpen: false,
-            overviewSelection: null,
-          }
-        })
+        set({ overviewOpen: false, overviewSelection: null })
+        if (!pane) return
+        // Go through the focus action so the server sync, session/tab
+        // memory and column row memory all follow the overview choice.
+        get().focusPaneById(pane.id)
       } else {
         set({ overviewOpen: false, overviewSelection: null })
       }

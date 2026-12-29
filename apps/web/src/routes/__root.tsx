@@ -7,7 +7,6 @@ import { Overview } from '@/components/overview';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/lib/confirm-dialog';
 import { TextEditDialog } from '@/lib/text-edit-dialog';
-import { AddonOperationDialog } from '@/components/dialog/addon-operation-dialog';
 import { KeyCaptureDialog } from '@/components/key-capture-dialog';
 import { PendingSequenceIndicator } from '@/components/pending-sequence-indicator';
 import { FlashMode } from '@/components/flash-mode';
@@ -110,7 +109,6 @@ export function RootLayout() {
       <Overview />
       <ConfirmDialog />
       <TextEditDialog />
-      <AddonOperationDialog />
       <KeyCaptureDialog />
       <ContextMenu />
       <PendingSequenceIndicator />

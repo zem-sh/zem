@@ -16,7 +16,6 @@ import { cn } from '@/lib/utils'
 import { PaneHeader } from './pane-header'
 import { PaneResizeHandle } from './pane-resize-handle'
 import { FLOAT_RESIZE_HANDLES, useFloatDrag } from './floating-pane'
-import type { DropZone } from '@/store/layout-store'
 import type { FloatRect } from '@/lib/api'
 import { insetTileBox, type PaneInsets, type PaneRect, type PaneTheme, type TilingSpacing } from '@/types/tiling'
 
@@ -53,7 +52,7 @@ export const PaneItem = memo(function PaneItem({
   /** Draw the top/bottom drop strips (the tile shares the drag target's column). */
   showDropIndicators: boolean
   /** The active drop zone on this tile, if it is the drop target. */
-  dropZone: DropZone | null
+  dropZone: 'top' | 'bottom' | null
   /** A pane or column resize is in flight — suppress layout springs. */
   isResizing: boolean
   showHeader: boolean
@@ -341,39 +340,6 @@ export const PaneItem = memo(function PaneItem({
               params={pane.extra}
               theme={appTheme}
             />
-            {/* Drop zone indicators: each zone covers the half of this pane the
-                new column/row lands beside. Mounted while the pane is a target,
-                fading opacity — a background-class swap never animated. The
-                overlay lives inside the pane's own rounded frame (not the tile
-                cell with its gutter), so it outlines the pane itself. */}
-            {showDropIndicators && (
-              <div className="absolute inset-0 z-30 pointer-events-none">
-                <div
-                  className={cn(
-                    'absolute transition-opacity duration-100 top-0 left-0 right-0 h-1/2 bg-primary/10',
-                    dropZone === 'top' ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
-                <div
-                  className={cn(
-                    'absolute transition-opacity duration-100 bottom-0 left-0 right-0 h-1/2 bg-primary/10',
-                    dropZone === 'bottom' ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
-                <div
-                  className={cn(
-                    'absolute transition-opacity duration-100 left-0 top-0 bottom-0 w-1/2 bg-primary/10',
-                    dropZone === 'left' ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
-                <div
-                  className={cn(
-                    'absolute transition-opacity duration-100 right-0 top-0 bottom-0 w-1/2 bg-primary/10',
-                    dropZone === 'right' ? 'opacity-100' : 'opacity-0',
-                  )}
-                />
-              </div>
-            )}
             {viewer && (
               <div
                 className="absolute inset-0 z-30"
@@ -402,6 +368,30 @@ export const PaneItem = memo(function PaneItem({
               </div>
             )}
           </div>
+          {/* Drop zone indicators: top/bottom cover the half of this pane the
+              new row lands beside — the whole pane frame, including its
+              header, matching the hit-test on the full tile. Left/right drops
+              target the whole column and are highlighted by the layout.
+              Mounted while the pane is a target, fading opacity — a
+              background-class swap never animated. The overlay lives inside
+              the pane's own rounded frame (not the tile cell with its gutter),
+              so it outlines the pane itself. */}
+          {showDropIndicators && (
+            <div className="absolute inset-0 z-30 pointer-events-none">
+              <div
+                className={cn(
+                  'absolute transition-opacity duration-100 top-0 left-0 right-0 h-1/2 bg-primary/10',
+                  dropZone === 'top' ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+              <div
+                className={cn(
+                  'absolute transition-opacity duration-100 bottom-0 left-0 right-0 h-1/2 bg-primary/10',
+                  dropZone === 'bottom' ? 'opacity-100' : 'opacity-0',
+                )}
+              />
+            </div>
+          )}
         </div>
       </div>
 

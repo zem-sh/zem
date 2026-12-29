@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircleIcon,
+  ArrowLeft01Icon,
   CheckIcon,
   ChevronRightIcon,
   ClipboardIcon,
@@ -10,10 +11,7 @@ import {
 import {
   Button,
   Checkbox,
-  Dialog,
-  DialogContent,
   DialogFooter,
-  DialogTitle,
   Field,
   FieldLabel,
   Icon,
@@ -46,7 +44,7 @@ import {
   type AddonResultAction,
 } from '@/lib/addon-operation-result'
 import { invalidateQueries } from '@/lib/queries'
-import { useAddonOperationDialogStore, type AddonOperationDialogRequest } from '@/store/addon-operation-dialog-store'
+import type { AddonOperationDialogRequest } from '@/store/addon-operation-dialog-store'
 import type { AddonOperationDef } from '@/store/addon-cache'
 import { getActivePanes, useLayoutStore } from '@/store/layout-store'
 
@@ -284,16 +282,21 @@ function initialPhaseFor(request: AddonOperationDialogRequest): Phase {
 }
 
 /**
- * Mounted fresh per request (`key={request.id}`) so the first paint already
- * shows the target operation and phase instead of flashing the previous
- * request's state while an effect resets it.
+ * Rendered as the second view of the command palette popup: the palette list
+ * slides out and this replaces it in place. Mounted fresh per request
+ * (`key={request.id}` upstream) so the first paint already shows the target
+ * operation and phase instead of flashing the previous request's state.
  */
-function AddonOperationDialogContent({
+export function AddonOperationView({
   request,
-  closeOperation,
+  onBack,
+  onClose,
 }: {
   request: AddonOperationDialogRequest
-  closeOperation: () => void
+  /** Step back to the command palette list. */
+  onBack: () => void
+  /** Dismiss the whole palette (completed mutations, result actions). */
+  onClose: () => void
 }) {
   const initialParams = request.operation?.params ?? []
   const [selected, setSelected] = useState<AddonOperationDef | null>(request.operation)
@@ -311,6 +314,7 @@ function AddonOperationDialogContent({
   const [actionPending, setActionPending] = useState<number | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const runSequence = useRef(0)
+  const viewRef = useRef<HTMLDivElement>(null)
   const resultListRef = useRef<HTMLDivElement>(null)
 
   const execute = useCallback(
@@ -431,18 +435,29 @@ function AddonOperationDialogContent({
     : false
 
   // Focus the first input when a form opens (and again after "Edit
-  // parameters"), so the whole flow can be driven from the keyboard.
+  // parameters"), so the whole flow can be driven from the keyboard. Wait two
+  // frames: the dialog's focus guard returns focus to the popup after the
+  // clicked control unmounts, which would otherwise steal the first frame.
   useEffect(() => {
     if (phase !== 'idle' || !selected) return
-    const frame = requestAnimationFrame(() => {
-      if (selected.params.length > 0 && !usingJson) {
-        const first = selected.params[0]
-        document.getElementById(`addon-operation-param-${first.name}`)?.focus()
-      } else {
-        document.getElementById('addon-operation-params')?.focus()
-      }
+    let cancelled = false
+    let inner = 0
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        if (cancelled) return
+        if (selected.params.length > 0 && !usingJson) {
+          const first = selected.params[0]
+          document.getElementById(`addon-operation-param-${first.name}`)?.focus()
+        } else {
+          document.getElementById('addon-operation-params')?.focus()
+        }
+      })
     })
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+    }
     // Only re-focus when the operation/form mode changes, not per keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedKey, phase, usingJson])
@@ -458,10 +473,21 @@ function AddonOperationDialogContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, resultActions.length])
 
-  const handleClose = useCallback(() => {
+  // The palette input unmounts with the list view, so keep keyboard ownership
+  // inside this view even when there is no field or result row to focus.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const view = viewRef.current
+      if (!view || view.contains(document.activeElement)) return
+      view.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  const handleBack = useCallback(() => {
     runSequence.current++
-    closeOperation()
-  }, [closeOperation])
+    onBack()
+  }, [onBack])
 
   const handleRun = useCallback(() => {
     if (!selected || !request || mutationBlocked) return
@@ -481,16 +507,16 @@ function AddonOperationDialogContent({
 
   // Read commands have no footer while running/after the result: the body
   // keeps the same height across the spinner -> result swap (no jump) and
-  // they close with Esc/outside click or by picking a result row.
+  // they step back with the header button, Esc/outside click, or by picking
+  // a result row.
   const showFooter =
-    phase === 'idle' ||
+    (phase === 'idle' && selected != null) ||
     phase === 'error' ||
-    (phase === 'running' && selected?.kind === 'mutation') ||
     (phase === 'result' &&
       selected != null &&
       (selected.kind === 'mutation' || selected.params.length > 0))
 
-  const handleDialogKeyDown = useCallback(
+  const handleViewKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
       const target = event.target as HTMLElement | null
@@ -632,22 +658,22 @@ function AddonOperationDialogContent({
         }
         invalidateQueries({ queryKey: ['tabs'] })
         invalidateQueries({ queryKey: ['sessions'] })
-        closeOperation()
+        onClose()
       } catch (runError) {
         setActionError(runError instanceof Error ? runError.message : String(runError))
       } finally {
         setActionPending(null)
       }
     },
-    [selected, request, closeOperation],
+    [selected, request, onClose],
   )
 
   const handleOpenSession = useCallback(() => {
     if (!sessionAction) return
     invalidateQueries({ queryKey: ['sessions'] })
     useLayoutStore.getState().focusSessionById(sessionAction.sessionId)
-    closeOperation()
-  }, [sessionAction, closeOperation])
+    onClose()
+  }, [sessionAction, onClose])
 
   const sortedOperations = useMemo(
     () =>
@@ -661,35 +687,48 @@ function AddonOperationDialogContent({
   )
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) handleClose() }}>
-      <DialogContent
-        showCloseButton={false}
-        className="sm:max-w-lg"
-        onKeyDown={handleDialogKeyDown}
-      >
-        <div className="flex items-start justify-between gap-2 px-2">
-          <div className="min-w-0">
-            <DialogTitle className="w-auto px-0">
-              {selected ? operationTitle(selected) : 'Run add-on command'}
-            </DialogTitle>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {selected
-                ? selected.description
-                : 'Choose a server or session command from the installed add-ons.'}
-            </p>
-          </div>
+    <div
+      ref={viewRef}
+      tabIndex={-1}
+      className="flex h-full min-h-0 flex-col gap-2.5 p-2 outline-none"
+      onKeyDown={handleViewKeyDown}
+    >
+      <div className="flex shrink-0 flex-col gap-1 px-2">
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            className="-ml-2"
+            onClick={handleBack}
+            title="Back to commands (Esc)"
+          >
+            <Icon icon={ArrowLeft01Icon} size="md" className="mr-1" />
+            Back
+          </Button>
           {selected && (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 pt-0.5">
-              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground ring-1 ring-border/60 ring-inset">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground ring-1 ring-border/60 ring-inset">
                 {selected.addonName}
               </span>
-              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground ring-1 ring-border/60 ring-inset">
+              <span className="rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground ring-1 ring-border/60 ring-inset">
                 {selected.kind === 'mutation' ? 'Write' : 'Read'}
               </span>
             </div>
           )}
         </div>
+        <div className="min-w-0">
+          <h2 className="w-auto text-sm leading-5 font-medium text-foreground select-none">
+            {selected ? operationTitle(selected) : 'Run add-on command'}
+          </h2>
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+            {selected
+              ? selected.description
+              : 'Choose a server or session command from the installed add-ons.'}
+          </p>
+        </div>
+      </div>
 
+      <div className="min-h-0 shrink overflow-y-auto">
         {!selected ? (
           <Select
             value={selectedKey}
@@ -816,7 +855,7 @@ function AddonOperationDialogContent({
                   className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium leading-5">{action.label}</div>
+                    <div className="truncate text-sm leading-5 font-medium">{action.label}</div>
                     {action.description && (
                       <div className="truncate font-mono text-[10px] text-muted-foreground">
                         {action.description}
@@ -892,9 +931,10 @@ function AddonOperationDialogContent({
             )}
           </div>
         )}
+      </div>
 
-        {showFooter && (
-        <DialogFooter>
+      {showFooter && (
+        <DialogFooter className="shrink-0">
           {phase === 'idle' && (
             <>
               {selected && selected.params.length > 0 && (
@@ -907,7 +947,6 @@ function AddonOperationDialogContent({
                   {usingJson ? 'Use form' : 'Edit as JSON'}
                 </Button>
               )}
-              <Button type="button" variant="ghost" onClick={handleClose}>Cancel</Button>
               <Button
                 type="button"
                 className="w-24"
@@ -918,12 +957,8 @@ function AddonOperationDialogContent({
               </Button>
             </>
           )}
-          {phase === 'running' && (
-            <Button type="button" variant="ghost" onClick={handleClose}>Close</Button>
-          )}
           {phase === 'error' && (
             <>
-              <Button type="button" variant="ghost" onClick={handleClose}>Close</Button>
               {selected && selected.params.length > 0 && (
                 <Button type="button" variant="outline" onClick={handleEditParams}>
                   <Icon icon={Edit03Icon} size="sm" />
@@ -945,26 +980,12 @@ function AddonOperationDialogContent({
                 </Button>
               )}
               {selected?.kind === 'mutation' && (
-                <Button type="button" className="w-24" onClick={handleClose}>Close</Button>
+                <Button type="button" className="w-24" onClick={onClose}>Done</Button>
               )}
             </>
           )}
         </DialogFooter>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function AddonOperationDialog() {
-  const request = useAddonOperationDialogStore(s => s.request)
-  const closeOperation = useAddonOperationDialogStore(s => s.closeOperation)
-  if (!request) return null
-  return (
-    <AddonOperationDialogContent
-      key={request.id}
-      request={request}
-      closeOperation={closeOperation}
-    />
+      )}
+    </div>
   )
 }

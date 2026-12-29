@@ -1,4 +1,4 @@
-import type { DragState, DropZone, Pane, PaneDragTarget } from '@/store/layout-store'
+import type { DragState, Pane, PaneDragTarget } from '@/store/layout-store'
 import type { Column, PinEdge } from '@/store/layout-types'
 
 export type PaneRect = {
@@ -95,19 +95,25 @@ export function getColumnPanes(panes: Pane[], columnId: number): Pane[] {
 
 /**
  * Drop-zone highlight state for one pane while a pane drag is in flight.
- * `showIndicators` draws the four half-pane zone overlays inside this pane
- * (all share the drag target's column); `dropZone` is the active zone on this
- * exact pane, or null. Both are primitives, so a memoized tile only re-renders
- * when its own state changes.
+ * `showIndicators` draws the top/bottom half-pane zone overlays inside this
+ * pane; `dropZone` is the active zone on this exact pane, or null. Left/right
+ * drops insert a column beside the target, so they are highlighted for the
+ * whole column by the layout instead of per pane. Both are primitives, so a
+ * memoized tile only re-renders when its own state changes.
  */
 export function paneDropState(
   pane: Pane,
   dragState: DragState | null,
   dragTarget: PaneDragTarget | null,
-): { showIndicators: boolean; dropZone: DropZone | null } {
-  const showIndicators = dragState !== null && dragTarget?.columnId === pane.columnId
-  const dropZone = showIndicators && dragTarget!.rowIdx === pane.rowIndex ? dragTarget!.zone : null
-  return { showIndicators, dropZone }
+): { showIndicators: boolean; dropZone: 'top' | 'bottom' | null } {
+  if (dragState === null || dragTarget === null) return { showIndicators: false, dropZone: null }
+  if (dragTarget.columnId !== pane.columnId || dragTarget.rowIdx !== pane.rowIndex) {
+    return { showIndicators: false, dropZone: null }
+  }
+  if (dragTarget.zone !== 'top' && dragTarget.zone !== 'bottom') {
+    return { showIndicators: false, dropZone: null }
+  }
+  return { showIndicators: true, dropZone: dragTarget.zone }
 }
 
 export function pinnedColumns(columns: Column[]): { left: Column | null; right: Column | null; strip: Column[] } {

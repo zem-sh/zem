@@ -192,6 +192,15 @@ export function MobileTilingLayout({
                   </Fragment>
                 )
               })}
+              {dragState && dragTarget?.columnId === column.id &&
+                (dragTarget.zone === 'left' || dragTarget.zone === 'right') && (
+                <div
+                  data-column-drop-indicator
+                  className={`pointer-events-none absolute inset-y-0 z-30 w-1/2 bg-primary/10 ${
+                    dragTarget.zone === 'left' ? 'left-0 rounded-l-lg' : 'right-0 rounded-r-lg'
+                  }`}
+                />
+              )}
             </div>
           )
         })}

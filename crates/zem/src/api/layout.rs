@@ -145,18 +145,20 @@ async fn snapshot_from_ready(
         );
     }
 
-    let focused_pane_id = loaded.tab.focused_pane_id.filter(|pid| {
-        loaded
-            .panes
-            .iter()
-            .any(|p| p.id == *pid && !HostPaneFlags::of(p).minimized)
-    });
-
     let tab = ctx
         .db
         .get_tab(loaded.tab.id)
         .await?
         .ok_or_else(|| not_found("tab not found"))?;
+    // Read focus from the fresh tab row: mutations such as create/close
+    // update the focused pane in the database after `loaded` was snapshotted,
+    // and a stale focus here would be broadcast as authoritative.
+    let focused_pane_id = tab.focused_pane_id.filter(|pid| {
+        loaded
+            .panes
+            .iter()
+            .any(|p| p.id == *pid && !HostPaneFlags::of(p).minimized)
+    });
 
     Ok(LayoutSnapshot {
         tab_id: loaded.tab.id,
@@ -342,9 +344,14 @@ async fn close_panes_engine(
                 .copied()
                 .find(|id| !pane_ids.contains(id))
         });
-        if let Some(next_id) = next_id {
-            if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(next_id)).await {
-                broadcast_focus(ctx, tab_id, next_id, revision, None);
+        match next_id {
+            Some(next_id) => {
+                if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(next_id)).await {
+                    broadcast_focus(ctx, tab_id, next_id, revision, None);
+                }
+            }
+            None => {
+                let _ = ctx.db.set_focused_pane(tab_id, None).await;
             }
         }
     }
@@ -420,7 +427,9 @@ pub(crate) async fn clone_pane_engine(
     )
     .await
     .map_err(|e| bad_request(e.0))?;
-    let _ = ctx.db.set_focused_pane(tab.id, Some(created.id)).await;
+    if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab.id, Some(created.id)).await {
+        broadcast_focus(ctx, tab.id, created.id, revision, None);
+    }
     let snapshot = persist_loaded(ctx, &mut loaded, document).await?;
     if !source.collections.is_empty() {
         ctx.db
@@ -745,8 +754,35 @@ pub async fn set_minimized(
         )
         .await
         .ok();
-        if let Some(next) = presentation.and_then(|p| p.successor(pane_id)) {
-            let _ = ctx.db.set_focused_pane(tab_id, Some(next)).await;
+        let next = presentation
+            .and_then(|p| p.successor(pane_id))
+            .filter(|id| {
+                loaded.panes.iter().any(|p| {
+                    p.id == *id && p.id != pane_id && !HostPaneFlags::of(p).minimized
+                })
+            });
+        match next {
+            Some(next) => {
+                if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(next)).await {
+                    broadcast_focus(&ctx, tab_id, next, revision, None);
+                }
+            }
+            None => {
+                let _ = ctx.db.set_focused_pane(tab_id, None).await;
+            }
+        }
+    }
+
+    if !body.minimized {
+        let focus_valid = loaded.tab.focused_pane_id.is_some_and(|id| {
+            loaded.panes.iter().any(|p| {
+                p.id == id && (!HostPaneFlags::of(p).minimized || id == pane_id)
+            })
+        });
+        if !focus_valid {
+            if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(pane_id)).await {
+                broadcast_focus(&ctx, tab_id, pane_id, revision, None);
+            }
         }
     }
 
@@ -823,14 +859,45 @@ pub async fn set_minimized_panes(
         .await
         .ok();
         if let Some(focused) = loaded.tab.focused_pane_id {
-            if let Some(next) = presentation.and_then(|p| {
+            let next = presentation.and_then(|p| {
                 p.order
                     .iter()
                     .copied()
                     .find(|id| *id != focused && !body.pane_ids.contains(id))
-                    .or_else(|| p.successor(focused))
-            }) {
-                let _ = ctx.db.set_focused_pane(tab_id, Some(next)).await;
+                    .or_else(|| {
+                        p.successor(focused)
+                            .filter(|id| !body.pane_ids.contains(id))
+                    })
+            });
+            match next {
+                Some(next) => {
+                    if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(next)).await {
+                        broadcast_focus(&ctx, tab_id, next, revision, None);
+                    }
+                }
+                None => {
+                    let _ = ctx.db.set_focused_pane(tab_id, None).await;
+                }
+            }
+        }
+    }
+
+    if !body.minimized {
+        let focus_valid = loaded.tab.focused_pane_id.is_some_and(|id| {
+            loaded.panes.iter().any(|p| {
+                p.id == id && (!HostPaneFlags::of(p).minimized || body.pane_ids.contains(&p.id))
+            })
+        });
+        if !focus_valid {
+            if let Some(first) = body
+                .pane_ids
+                .iter()
+                .copied()
+                .find(|id| loaded.panes.iter().any(|p| p.id == *id))
+            {
+                if let Ok(Some(revision)) = ctx.db.set_focused_pane(tab_id, Some(first)).await {
+                    broadcast_focus(&ctx, tab_id, first, revision, None);
+                }
             }
         }
     }
@@ -854,12 +921,47 @@ pub async fn move_pane_to_tab(
         .await?
         .ok_or_else(|| not_found("pane not found"))?;
     let source_tab_id = pane.tab_id;
+    if source_tab_id == tab_id {
+        return Ok(Json(ApiResponse {
+            data: json!({
+                "pane_id": pane_id,
+                "source_tab_id": source_tab_id,
+                "target_tab_id": tab_id
+            }),
+        }));
+    }
     let _guards = ctx.layout_locks.lock_all(&[source_tab_id, tab_id]).await;
 
     let mut source = host::load(&ctx.db, source_tab_id, Some(&ctx.addon_manager))
         .await
         .map_err(internal_error)?;
     require_engine(&ctx, &source.tab.layout_type).await?;
+    let source_focused = source.tab.focused_pane_id;
+    // Moving the focused pane away leaves the source tab needing a successor,
+    // chosen from the source's visible order before the pane is removed.
+    let source_successor = if source_focused == Some(pane_id) {
+        let remaining: Vec<i32> = source
+            .panes
+            .iter()
+            .filter(|p| p.id != pane_id)
+            .map(|p| p.id)
+            .collect();
+        let presentation = host::present_engine(
+            &ctx.addon_manager,
+            &source.tab.layout_type,
+            &source.document,
+            &source.flags,
+        )
+        .await
+        .ok();
+        presentation.and_then(|p| {
+            p.successor(pane_id)
+                .filter(|id| remaining.contains(id))
+                .or_else(|| p.order.iter().copied().find(|id| remaining.contains(id)))
+        })
+    } else {
+        None
+    };
     let source_document = host::remove_engine(
         &ctx.addon_manager,
         &source.tab.layout_type,
@@ -874,6 +976,21 @@ pub async fn move_pane_to_tab(
         .move_pane_row_to_tab(pane_id, tab_id)
         .await
         .map_err(internal_error)?;
+
+    if source_focused == Some(pane_id) {
+        match source_successor {
+            Some(next_id) => {
+                if let Ok(Some(revision)) =
+                    ctx.db.set_focused_pane(source_tab_id, Some(next_id)).await
+                {
+                    broadcast_focus(&ctx, source_tab_id, next_id, revision, None);
+                }
+            }
+            None => {
+                let _ = ctx.db.set_focused_pane(source_tab_id, None).await;
+            }
+        }
+    }
 
     persist_loaded(&ctx, &mut source, source_document).await?;
 
@@ -890,6 +1007,17 @@ pub async fn move_pane_to_tab(
     )
     .await
     .map_err(|e| bad_request(e.0))?;
+    // A tab that had no visible focused pane (empty, or its focus pointed at
+    // a pane that left) adopts the moved pane; otherwise its focus is kept.
+    let target_has_focus = target.tab.focused_pane_id.is_some_and(|id| {
+        target
+            .panes
+            .iter()
+            .any(|p| p.id == id && !HostPaneFlags::of(p).minimized)
+    });
+    if !target_has_focus {
+        let _ = ctx.db.set_focused_pane(target_tab_id, Some(pane_id)).await;
+    }
     persist_loaded(&ctx, &mut target, target_document).await?;
 
     Ok(Json(ApiResponse {
@@ -913,6 +1041,17 @@ pub async fn focus_pane(
 ) -> Result<Json<ApiResponse<LayoutFocusUpdate>>> {
     check_access(&auth, &Permission::Write)?;
     let _guard = ctx.layout_locks.lock(tab_id).await;
+    let pane = ctx
+        .db
+        .get_pane(body.pane_id)
+        .await?
+        .ok_or_else(|| not_found("pane not found in tab"))?;
+    if pane.tab_id != tab_id {
+        return Err(not_found("pane not found in tab"));
+    }
+    if HostPaneFlags::of(&pane).minimized {
+        return Err(bad_request("cannot focus a minimized pane"));
+    }
     let Some(update) = ctx
         .db
         .focus_pane(tab_id, body.pane_id)

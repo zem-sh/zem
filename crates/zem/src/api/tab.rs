@@ -13,6 +13,7 @@ use super::helpers::{bad_request, not_found, Result};
 use super::middleware::AuthUser;
 use super::pane_serve::PaneServe;
 
+use crate::layout::HostPaneFlags;
 use crate::types::Tab;
 
 pub fn router() -> Router<()> {
@@ -131,6 +132,9 @@ pub async fn set_focused_pane(
         .ok_or_else(|| not_found("pane not found"))?;
     if pane.tab_id != id {
         return Err(bad_request("pane does not belong to tab"));
+    }
+    if HostPaneFlags::of(&pane).minimized {
+        return Err(bad_request("cannot focus a minimized pane"));
     }
     let _guard = ctx.layout_locks.lock(id).await;
     let _ = ctx.db.set_focused_pane(id, Some(body.pane_id)).await?;

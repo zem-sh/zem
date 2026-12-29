@@ -7,7 +7,7 @@ import { useTilingPreviewStore } from '@/store/tiling-preview-store'
 import { AppMode, useStatusBarStore } from '@/store/status-bar-store'
 import { createPane, splitPane } from '@/lib/queries'
 import { showPaneContextMenu } from '../pane-context-menu'
-import { getColumnPanes, computePaneLayout, paneDropState, isFloating, isMinimized, pinInsets, visibleTabPaneId, columnMaxWidth, paneSpacingInsets } from '@/types/tiling'
+import { getColumnPanes, computePaneLayout, paneDropState, isFloating, isMinimized, pinInsets, visibleTabPaneId, columnMaxWidth, paneSpacingInsets, visualColumnOrder, insetTileLeft } from '@/types/tiling'
 import { ColumnTabs } from './column-tabs'
 import { PaneItem } from './pane-item'
 import { ColumnResizeHandle } from './column-resize-handle'
@@ -1087,6 +1087,23 @@ const SessionTiling = memo(function SessionTiling({
     }
   }, [allPanes, layout, scrollerEl, floatHost, layoutAnimations])
 
+  // A left/right drop inserts a column beside the target column, so the
+  // highlight covers the whole column (not just the hovered pane in it).
+  const columnDrop = (() => {
+    if (!dragState || !dragTarget || floatingEngine) return null
+    if (dragTarget.zone !== 'left' && dragTarget.zone !== 'right') return null
+    const column = layoutColumns.find(c => c.id === dragTarget.columnId)
+    if (!column) return null
+    const colPanes = getColumnPanes(layoutPanes, column.id)
+    const rect = colPanes.length > 0 ? layout.get(colPanes[0]!.id) : undefined
+    if (!rect) return null
+    const order = visualColumnOrder(layoutColumns)
+    const last = order[order.length - 1]?.id === column.id
+    // Match the visible pane frame: non-last columns end before the gap.
+    const gap = last ? 0 : spacing.gaps
+    return { rect, gap, zone: dragTarget.zone }
+  })()
+
   return (
     <div
       data-p-idx={wsIdx}
@@ -1216,6 +1233,30 @@ const SessionTiling = memo(function SessionTiling({
             })}
           </div>
           </div>
+          {columnDrop && (() => {
+            const { rect, gap, zone } = columnDrop
+            const x = spacing.outerLeft + spacing.outerRight
+            const colWidth = `((100% - ${x}px) * ${rect.width / 100} - ${gap}px)`
+            const left = zone === 'left'
+              ? insetTileLeft(rect.left, spacing)
+              : `calc(${insetTileLeft(rect.left, spacing)} + ${colWidth} / 2)`
+            return (
+              <div
+                data-column-drop-indicator
+                className={cn(
+                  'pointer-events-none absolute z-30 bg-primary/10',
+                  zone === 'left' ? 'rounded-l-lg' : 'rounded-r-lg',
+                )}
+                style={{
+                  left,
+                  width: `calc(${colWidth} / 2)`,
+                  top: spacing.outerTop,
+                  bottom: spacing.outerBottom,
+                  transform: 'translateX(calc(-1 * var(--grid-scroll-x, 0px)))',
+                }}
+              />
+            )
+          })()}
           {!floatingEngine && layoutColumns.filter(col => col.display === 'tabbed' && col.pin).map(col => {
             const colPanes = getColumnPanes(layoutPanes, col.id)
             const visibleId = visibleTabPaneId(col, colPanes, focusedPaneId)

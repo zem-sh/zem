@@ -59,6 +59,9 @@ export function useAddonCommandsSource(
         ],
         icon,
         badge: operation.kind === 'mutation' ? 'Write' : 'Read',
+        // The operation renders inside the palette popup as its second view,
+        // so the palette stays open instead of closing behind a dialog.
+        keepOpen: true,
         run: () => {
           const state = useLayoutStore.getState()
           const currentSession = state.sessions[state.focusedWs]
@@ -93,6 +96,7 @@ export function useAddonCommandsSource(
         keywords: ['addon', 'command', 'params', 'json', 'run', 'operation'],
         icon: glyph(ZapIcon),
         badge: 'Params',
+        keepOpen: true,
         run: () => {
           const state = useLayoutStore.getState()
           const currentSession = state.sessions[state.focusedWs]

@@ -441,10 +441,8 @@ export async function updatePane(id: number, args?: { name?: string; cwd?: strin
   return result
 }
 
-/** The pane a create/split just produced: the server focuses new panes. */
-function snapshotCreatedPaneId(snap: LayoutSnapshot): number {
-  if (snap.focused_pane_id != null) return snap.focused_pane_id
-  // Fallback: the pane that didn't exist before this mutation.
+/** Pane ids present in the store, captured before a create/split request. */
+function knownPaneIds(): Set<number> {
   const known = new Set<number>()
   const state = useLayoutStore.getState()
   for (const session of state.sessions) {
@@ -452,14 +450,21 @@ function snapshotCreatedPaneId(snap: LayoutSnapshot): number {
       for (const p of tab.panes) known.add(p.id)
     }
   }
+  return known
+}
+
+/** The pane a create/split just produced: the one missing before the request. */
+function snapshotCreatedPaneId(snap: LayoutSnapshot, known: Set<number>): number {
   const created = snap.panes.find(p => !known.has(p.id))
-  return created?.id ?? snap.panes[snap.panes.length - 1]?.id ?? 0
+  if (created) return created.id
+  return snap.focused_pane_id ?? snap.panes[snap.panes.length - 1]?.id ?? 0
 }
 
 export async function createPane(args: CreatePaneArgs) {
   // The server owns layout semantics: a new pane goes into a fresh column at
   // the right of the tab (or right of `afterPaneId`'s column when set), and
   // the returned snapshot is applied directly.
+  const known = knownPaneIds()
   const snapshot = await layoutApi.createPane(args.tab_id, {
     kind: args.kind,
     name: args.name,
@@ -472,14 +477,15 @@ export async function createPane(args: CreatePaneArgs) {
     },
   })
   applyLayoutSnapshot(snapshot)
-  return { id: snapshotCreatedPaneId(snapshot) }
+  return { id: snapshotCreatedPaneId(snapshot, known) }
 }
 
 /** Split the given pane's column: append a new pane below it. */
 export async function splitPane(tabId: number, paneId: number, kind: string, name?: string, extra?: string) {
+  const known = knownPaneIds()
   const snapshot = await layoutApi.splitPane(tabId, paneId, { kind, name, extra })
   applyLayoutSnapshot(snapshot)
-  return { id: snapshotCreatedPaneId(snapshot) }
+  return { id: snapshotCreatedPaneId(snapshot, known) }
 }
 
 export async function movePaneToTab(paneId: number, targetTabId: number) {
