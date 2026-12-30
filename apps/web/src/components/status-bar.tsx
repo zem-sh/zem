@@ -146,7 +146,7 @@ function StatusBarContent({ className }: {
       data-chat-composer-form=""
       onContextMenu={showBarContextMenu}
       className={cn(
-        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground pl-2.5",
+        "flex select-none justify-between items-center gap-2 overflow-x-auto scrollbar-none text-xs text-muted-foreground pl-2",
         isMobile ? "touch-pan-y" : "touch-pan-x",
         isMobile && "mx-2 mb-[max(0.5rem,env(safe-area-inset-bottom))] flex-col-reverse items-stretch gap-1",
         className,
@@ -223,13 +223,13 @@ function StatusBarContent({ className }: {
       </div>
       {(!isMobile || statusBarLeftItems.length > 0 || statusBarRightItems.length > 0) && (
         <div className="flex min-w-0 flex-1 items-center gap-1">
-          <div className={cn("flex items-center gap-1", isMobile && "min-w-0 flex-1 overflow-x-auto scrollbar-none")}>
+          <div className={cn("flex items-center gap-2.5", isMobile && "min-w-0 flex-1 overflow-x-auto scrollbar-none")}>
             {statusBarLeftItems.map((item) => (
               <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
             ))}
           </div>
           {statusBarRightItems.length > 0 && (
-            <div className='ml-auto flex shrink-0 items-center justify-end gap-1 px-2'>
+            <div className='ml-auto flex shrink-0 items-center justify-end gap-2.5 px-2'>
               {statusBarRightItems.map((item) => (
                 <AddonStatusItem key={`${item.addon_id}-${item.item_id}`} item={item} />
               ))}
@@ -250,20 +250,20 @@ export function StatusBar({ mode, hovered, onHoverChange }: StatusBarProps) {
       <StatusBarContent
         // The pane grid keeps its own gutter on every side; the docked bar sits
         // below it with the same 8px inset the tab bar has at the top.
-        className={isMobile ? 'py-1' : 'pb-2.5'}
+        className={isMobile ? 'py-1' : 'pb-2'}
       />
     )
   }
 
   return (
     <div
-      className="absolute bottom-0 left-0 right-0 z-20"
+      className="absolute bottom-0 left-0 right-0 z-50"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
         data-chat-composer-form=""
-        className="transition-transform bg-background duration-200 ease-out"
+        className="transition-transform bg-background/70 backdrop-blur-3xl duration-200 ease-out"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(100%)' }}
       >
         <StatusBarContent />

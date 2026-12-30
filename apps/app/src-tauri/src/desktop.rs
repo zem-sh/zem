@@ -192,6 +192,46 @@ pub fn set_traffic_lights_visible(app: AppHandle, visible: bool) -> Result<Deskt
     Ok(state(&app))
 }
 
+/// Apply or clear the macOS window vibrancy backing.
+///
+/// The vibrancy view is only useful when the page actually uses a translucent
+/// background. Leaving an `NSVisualEffectView` behind an opaque webview forces
+/// WebKit to composite the whole window through an extra blur layer, which is
+/// measurable on every terminal frame. The web client toggles this together
+/// with its transparent-background setting, so the default stays off.
+#[tauri::command]
+pub fn set_transparent_background(app: AppHandle, enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let app_for_main = app.clone();
+        app.run_on_main_thread(move || {
+            let Some(window) = app_for_main.get_webview_window("main") else {
+                return;
+            };
+            use window_vibrancy::{apply_vibrancy, clear_vibrancy, NSVisualEffectMaterial};
+            let result = if enabled {
+                apply_vibrancy(
+                    &window,
+                    NSVisualEffectMaterial::FullScreenUI,
+                    None,
+                    Some(16.0),
+                )
+            } else {
+                clear_vibrancy(&window).map(|_| ())
+            };
+            if let Err(error) = result {
+                eprintln!("[zem] failed to update window vibrancy (enabled={enabled}): {error}");
+            }
+        })
+        .map_err(|error| error.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, enabled);
+        Ok(())
+    }
+}
+
 /// The shared data directory the server, the CLI and the host use.
 fn data_dir() -> PathBuf {
     zem_web::connections::data_dir()

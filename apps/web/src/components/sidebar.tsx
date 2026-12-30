@@ -250,8 +250,11 @@ function Sidebar({
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
           className={cn(
-            "relative flex size-full flex-col select-none bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-border",
-            "backdrop-blur-xl"
+            "sidebar-surface relative flex size-full flex-col select-none bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-border",
+            // The docked sidebar owns the divider to the workspace so the
+            // workspace content box stays symmetric (its outer gutter is the
+            // same on both edges).
+            side === "right" ? "border-l border-border/70" : "border-r border-border/70"
           )}
         >
           <div className="relative flex size-full flex-col">
@@ -378,10 +381,9 @@ function FloatingSidebar({
       >
         <div
           className={cn(
-            "relative z-40 bg-sidebar text-foreground",
+            "sidebar-surface relative z-40 bg-sidebar text-foreground",
             effectiveSide === 'right' ? 'border-l border-border' : 'border-r border-border',
             "shadow-2xl flex flex-col w-full h-full overflow-hidden",
-            "backdrop-blur-xl",
             isMobile && "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
             className
           )}
@@ -814,7 +816,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex p-1  flex-col gap-2 ", className)}
+      className={cn("flex p-1 flex-col gap-2", className)}
       {...props}
     />
   )
@@ -840,7 +842,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "no-scrollbar p-2.5 flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-50 shrink-0 group-data-[collapsible=icon]:overflow-hidden",
+        "no-scrollbar p-2 flex min-h-0 flex-1 flex-col gap-0 overflow-hidden min-w-50 shrink-0 group-data-[collapsible=icon]:overflow-hidden",
         className
       )}
       {...props}

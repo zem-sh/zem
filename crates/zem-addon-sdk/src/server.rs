@@ -3,11 +3,13 @@ use futures_util::FutureExt;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncWriteExt, BufReader as AsyncBufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 
-use zem_addon_protocol::framing::{read_message, write_message, write_output_event};
-use zem_addon_protocol::{AddonError, JsonMessage};
+use zem_addon_protocol::framing::{
+    read_input_request, read_message, write_message, write_output_event, INPUT_FRAME_KIND,
+};
+use zem_addon_protocol::{AddonError, BinaryInputRequest, ExecutionContext, JsonMessage};
 
 use crate::builders::{
     AppEventHandler, BackendOperationHandler, BackendRequest, StatusHandler, StatusRequest,
@@ -495,21 +497,58 @@ impl JsonServer {
         &self,
         params: &serde_json::Value,
     ) -> Result<serde_json::Value, AddonError> {
-        let pane_id = json_optional_pane_id(params)
-            .ok_or_else(|| AddonError::invalid_payload("pane_id is required for input"))?;
+        let pane_id = json_optional_pane_id(params);
         let pane = json_str(params, "pane");
         let cwd = json_str(params, "cwd");
         let (raw, payload, context) = decode_execution_request(params)?;
-        let handler = self.input_handlers.get(&pane).cloned().ok_or_else(|| {
+        self.dispatch_write_input(pane_id, &pane, &cwd, &raw, &payload, &context)
+            .await
+    }
+
+    async fn handle_binary_input(
+        &self,
+        request: BinaryInputRequest,
+    ) -> JsonMessage {
+        let result = async {
+            let meta = request.meta;
+            self.dispatch_write_input(
+                Some(meta.pane_id),
+                &meta.pane,
+                &meta.cwd,
+                &request.data,
+                &serde_json::Value::Null,
+                &meta.context,
+            )
+            .await
+        }
+        .await;
+        match result {
+            Ok(result) => JsonMessage::response(Some(request.id), result),
+            Err(error) => JsonMessage::error(Some(request.id), error),
+        }
+    }
+
+    async fn dispatch_write_input(
+        &self,
+        pane_id: Option<i32>,
+        pane: &str,
+        cwd: &str,
+        raw: &[u8],
+        payload: &serde_json::Value,
+        context: &ExecutionContext,
+    ) -> Result<serde_json::Value, AddonError> {
+        let pane_id = pane_id
+            .ok_or_else(|| AddonError::invalid_payload("pane_id is required for input"))?;
+        let handler = self.input_handlers.get(pane).cloned().ok_or_else(|| {
             AddonError::not_supported(format!("input is not supported for pane '{}'", pane))
         })?;
         let request = OperationRequest {
             pane_id: Some(pane_id),
-            pane: &pane,
-            cwd: &cwd,
-            payload: &payload,
-            raw: &raw,
-            context: &context,
+            pane,
+            cwd,
+            payload,
+            raw,
+            context,
         };
         catch_panic(handler(&request, &self.ctx)).await?;
         Ok(serde_json::json!({ "ok": true }))
@@ -559,6 +598,25 @@ pub(crate) async fn handle_connection(
     let mut reader = AsyncBufReader::new(reader);
 
     loop {
+        // Control messages are newline JSON (`{...}`); hot pane input uses
+        // binary frames beginning with `INPUT_FRAME_KIND`. Peek without
+        // consuming so the buffered reader handles both on the same connection.
+        let first = {
+            let buffered = reader.fill_buf().await?;
+            if buffered.is_empty() {
+                break;
+            }
+            buffered[0]
+        };
+        if first == INPUT_FRAME_KIND {
+            let Some(request) = read_input_request(&mut reader).await? else {
+                break;
+            };
+            let response = server.handle_binary_input(request).await;
+            write_message(&mut writer, &response).await?;
+            continue;
+        }
+
         let msg = match read_message(&mut reader).await? {
             Some(m) => m,
             None => break,

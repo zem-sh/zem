@@ -8,12 +8,97 @@
 use anyhow::Result;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
-use crate::{JsonMessage, OutputEvent};
+use crate::{BinaryInputRequest, InputRequestMeta, JsonMessage, OutputEvent};
 
 /// Binary frame kind for a data (output) event.
 const OUTPUT_FRAME_DATA: u8 = 0;
 /// Binary frame kind for an exited (stream end) event.
 const OUTPUT_FRAME_EXIT: u8 = 1;
+
+/// First byte of a binary pane-input request. JSON control messages always
+/// begin with `{` (0x7b), so the SDK connection loop can safely branch on the
+/// first byte without a separate handshake.
+pub const INPUT_FRAME_KIND: u8 = 0x01;
+
+/// Upper bound for an input request's metadata/data frame. Keystrokes are tiny;
+/// a larger frame is a protocol error, not something to buffer indefinitely.
+const MAX_INPUT_FRAME_LEN: usize = 16 * 1024 * 1024;
+
+/// Encode a binary pane-input request:
+/// `[kind: u8][id: u64 LE][meta_len: u32 LE][data_len: u32 LE][meta JSON][data]`.
+pub fn encode_input_request(
+    id: u64,
+    meta: &InputRequestMeta,
+    data: &[u8],
+) -> Result<Vec<u8>> {
+    let meta = serde_json::to_vec(meta)?;
+    let total = 1 + 8 + 4 + 4 + meta.len() + data.len();
+    if total > MAX_INPUT_FRAME_LEN {
+        anyhow::bail!("input request exceeds frame size limit");
+    }
+    let mut buf = Vec::with_capacity(total);
+    buf.push(INPUT_FRAME_KIND);
+    buf.extend_from_slice(&id.to_le_bytes());
+    buf.extend_from_slice(&(meta.len() as u32).to_le_bytes());
+    buf.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    buf.extend_from_slice(&meta);
+    buf.extend_from_slice(data);
+    Ok(buf)
+}
+
+/// Write one binary pane-input request.
+pub async fn write_input_request<W>(
+    writer: &mut W,
+    id: u64,
+    meta: &InputRequestMeta,
+    data: &[u8],
+) -> Result<()>
+where
+    W: AsyncWriteExt + Unpin,
+{
+    let buf = encode_input_request(id, meta, data)?;
+    writer.write_all(&buf).await?;
+    writer.flush().await?;
+    Ok(())
+}
+
+/// Read one binary pane-input request, returning `Ok(None)` on a clean EOF at a
+/// frame boundary.
+pub async fn read_input_request<R>(reader: &mut R) -> Result<Option<BinaryInputRequest>>
+where
+    R: AsyncReadExt + Unpin,
+{
+    let mut kind = [0u8; 1];
+    match reader.read_exact(&mut kind).await {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+        Err(e) => return Err(e.into()),
+    }
+    if kind[0] != INPUT_FRAME_KIND {
+        anyhow::bail!("unexpected input frame kind {}", kind[0]);
+    }
+    let mut id = [0u8; 8];
+    reader.read_exact(&mut id).await?;
+    let mut meta_len = [0u8; 4];
+    reader.read_exact(&mut meta_len).await?;
+    let mut data_len = [0u8; 4];
+    reader.read_exact(&mut data_len).await?;
+    let meta_len = u32::from_le_bytes(meta_len) as usize;
+    let data_len = u32::from_le_bytes(data_len) as usize;
+    if 1 + 8 + 4 + 4 + meta_len.saturating_add(data_len) > MAX_INPUT_FRAME_LEN {
+        anyhow::bail!("input request exceeds frame size limit");
+    }
+    let mut meta_bytes = vec![0u8; meta_len];
+    reader.read_exact(&mut meta_bytes).await?;
+    let meta: InputRequestMeta = serde_json::from_slice(&meta_bytes)?;
+    let mut data = vec![0u8; data_len];
+    reader.read_exact(&mut data).await?;
+    Ok(Some(BinaryInputRequest {
+        id: u64::from_le_bytes(id),
+        meta,
+        data,
+    }))
+}
 
 /// Serialize a message as a newline-terminated JSON line and write it out.
 pub async fn write_message<W>(writer: &mut W, msg: &JsonMessage) -> Result<()>

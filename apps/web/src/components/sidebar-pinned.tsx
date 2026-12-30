@@ -19,7 +19,7 @@ export function PinnedBody({
   if (panes.length === 0) return <></>;
   return (
     <SidebarGroup>
-      <SidebarGroupLabel className="pb-2.5">
+      <SidebarGroupLabel className="pb-2">
         <span className="truncate px-2">pinned</span>
       </SidebarGroupLabel>
       <div className="flex flex-col gap-2 pb-2 text-sm">

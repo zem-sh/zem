@@ -190,7 +190,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar side={sidebarSide} collapsible={isMobile || sidebarMode === 'floating' ? 'floating' : 'none'} onContextMenu={handleContextMenu}>
-      <SidebarHeader className='flex flex-col items-center px-2.5'>
+      <SidebarHeader className='flex flex-col items-center px-2'>
         <div data-zem-drag-region className='flex  w-full py-2  justify-between'>
           <div className='flex items-center'>
             {sidebarSide === 'left' && trafficLightsVisible && !isMobile && <TrafficLights />}
@@ -213,7 +213,7 @@ export function AppSidebar() {
 
         <button
           type="button"
-          className="bg-foreground/5 justify-between flex w-full rounded-lg items-center text-sm p-2.5 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
+          className="bg-foreground/5 justify-between flex w-full rounded-lg items-center text-sm p-2 text-muted-foreground cursor-pointer hover:bg-foreground/10 transition-colors"
           data-flash
           data-flash-action="click"
           data-flash-label="Search"

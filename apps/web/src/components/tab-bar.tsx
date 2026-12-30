@@ -253,7 +253,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
     <div
       onContextMenu={showBarContextMenu}
       className={cn(
-        'flex select-none items-center px-2.5 pt-2.5',
+        'flex select-none items-center px-2 pt-2',
         // Mobile bar controls sit in one even row: every gap comes from one
         // gap step, no per-control margins.
         isMobile ? 'gap-2' : 'gap-1',
@@ -285,7 +285,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                     variant="outline"
                     aria-label="Tabs"
                     data-tab-item=""
-                    className="h-9 min-w-0 flex-1 justify-between gap-2 rounded-lg border bg-pane px-2.5 text-sm font-normal"
+                    className="h-9 min-w-0 flex-1 justify-between gap-2 rounded-lg border bg-pane px-2 text-sm font-normal"
                   />
                 }
               >
@@ -335,7 +335,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                   })
                 }}
               >
-                <SortableContent className="flex w-max items-center gap-2">
+                <SortableContent className="flex w-max items-center gap-1.5">
                   {tabs.map(tab => (
                     <SortableItem
                       key={tab.id}
@@ -348,7 +348,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                         <div
                           data-tab-item=""
                           className={cn(
-                            'h-8.5 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
+                            'h-8.5 px-2 text-start text-sm transition-colors bg-pane border rounded-lg',
                             isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                           )}
                         >
@@ -374,7 +374,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                           data-flash-label={tab.name}
                           data-tab-item=""
                           className={cn(
-                            'h-9 px-2.5 text-start text-sm transition-colors bg-pane border rounded-lg',
+                            'h-9 px-2 text-start text-sm transition-colors bg-pane border rounded-lg',
                             isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                             tab.id === focusedTabId
                               ? `text-foreground`
@@ -468,7 +468,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
                       variant="outline"
                       aria-label={`Minimized panes (${minimizedPanes.length})`}
                       data-tab-item=""
-                      className='h-9 min-w-0 shrink gap-1.5 rounded-full border bg-pane px-2.5 text-xs font-normal text-muted-foreground'
+                      className='h-9 min-w-0 shrink gap-1.5 rounded-full border bg-pane px-2 text-xs font-normal text-muted-foreground'
                     />
                   }
                 >
@@ -624,12 +624,12 @@ export const TabBar = memo(function TabBar({ sessionId, tabs, focusedTabId, mode
 
   return (
     <div
-      className="absolute top-0 left-2.5 right-0 z-20"
+      className="absolute top-0 left-2 right-0 z-50"
       onMouseEnter={() => onHoverChange(true)}
       onMouseLeave={() => onHoverChange(false)}
     >
       <div
-        className="transition-transform duration-200 ease-out pb-2.5"
+        className="transition-transform duration-200 ease-out pb-2 bg-background/70 backdrop-blur-3xl"
         style={{ transform: hovered ? 'translateY(0)' : 'translateY(-100%)' }}
       >
         <TabBarContent

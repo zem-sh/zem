@@ -488,6 +488,41 @@ impl AddonManager {
         self.request_on(short_key, method, params, true).await
     }
 
+    /// Send pane input as a binary frame on the dedicated input connection.
+    /// Only used for addons whose manifest requires protocol 9 or newer.
+    pub(crate) async fn input_write(
+        &self,
+        short_key: &str,
+        meta: &zem_addon_protocol::InputRequestMeta,
+        data: &[u8],
+    ) -> Result<(), AddonError> {
+        if self.is_dead(short_key).await {
+            return Err(AddonError::process_dead(format!(
+                "addon '{}' is unavailable (it stopped responding)",
+                short_key
+            )));
+        }
+        let entry: Arc<AddonEntry> = {
+            let state = self.state();
+            state.addons.get(short_key).cloned().ok_or_else(|| {
+                AddonError::process_dead(format!("addon '{}' is unavailable", short_key))
+            })?
+        };
+        match entry.input_client.write_input(meta, data).await {
+            Ok(_) => Ok(()),
+            Err(e) => {
+                if let Some(ae) = e.downcast_ref::<AddonError>() {
+                    return Err(ae.clone());
+                }
+                self.mark_dead(short_key).await;
+                Err(AddonError::process_dead(format!(
+                    "addon '{}' stopped responding: {:#}",
+                    short_key, e
+                )))
+            }
+        }
+    }
+
     async fn request_on(
         &self,
         short_key: &str,

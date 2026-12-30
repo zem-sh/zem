@@ -492,10 +492,33 @@ async fn handle_pane_stream(socket: WebSocket, pane_id: i32, ctx: Arc<AppContext
         caller: Some(auth.caller_context()),
         session_id: Some(session_id),
     };
-    // Input reader: WebSocket -> addon
+    // Input reader: WebSocket -> addon. Clients send raw binary frames after
+    // the JSON init (`[kind: u8][payload]`); legacy JSON text frames are still
+    // accepted. Decoding binary input avoids serializing every keystroke as a
+    // JSON array of byte values.
     let mut input_reader = tokio::spawn(async move {
-        while let Some(Ok(Message::Text(data))) = receiver.next().await {
-            if let Ok(input) = serde_json::from_str::<super::api_types::WsPaneInput>(&data) {
+        while let Some(Ok(message)) = receiver.next().await {
+            let input = match message {
+                Message::Text(data) => serde_json::from_str::<super::api_types::WsPaneInput>(&data).ok(),
+                Message::Binary(data) => {
+                    let Some((&kind, payload)) = data.split_first() else {
+                        continue;
+                    };
+                    let kind = match kind {
+                        1 => "input",
+                        2 => "resize",
+                        3 => "close",
+                        _ => continue,
+                    };
+                    Some(super::api_types::WsPaneInput {
+                        pane_id,
+                        data: payload.to_vec(),
+                        kind: kind.to_string(),
+                    })
+                }
+                _ => continue,
+            };
+            if let Some(input) = input {
                 match input.kind.as_str() {
                     "input" => {
                         let started = std::time::Instant::now();

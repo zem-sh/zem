@@ -12,8 +12,10 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as AsyncBufReader};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, Mutex};
 
-use crate::framing::{read_message, read_output_event, write_message};
-use crate::{AddonError, JsonMessage, OutputEvent};
+use crate::framing::{
+    encode_input_request, read_message, read_output_event, write_message,
+};
+use crate::{AddonError, InputRequestMeta, JsonMessage, OutputEvent};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -74,11 +76,58 @@ impl JsonClient {
         Ok(())
     }
 
-    async fn write_line(inner: &mut Inner, line: &str) -> Result<()> {
+    async fn write_bytes(inner: &mut Inner, bytes: &[u8]) -> Result<()> {
         let writer = inner.writer.as_mut().expect("connected");
-        writer.write_all(line.as_bytes()).await?;
+        writer.write_all(bytes).await?;
         writer.flush().await?;
         Ok(())
+    }
+
+    async fn write_line(inner: &mut Inner, line: &str) -> Result<()> {
+        Self::write_bytes(inner, line.as_bytes()).await
+    }
+
+    /// Send a binary pane-input request (raw bytes with JSON metadata) and await
+    /// its JSON ack. Keeps the same serialization/cancellation semantics as
+    /// [`JsonClient::request`], but avoids base64 + JSON string encoding for
+    /// every keystroke.
+    pub async fn write_input(
+        &self,
+        meta: &InputRequestMeta,
+        data: &[u8],
+    ) -> Result<serde_json::Value> {
+        self.write_input_with_timeout(meta, data, REQUEST_TIMEOUT)
+            .await
+    }
+
+    async fn write_input_with_timeout(
+        &self,
+        meta: &InputRequestMeta,
+        data: &[u8],
+        timeout: Duration,
+    ) -> Result<serde_json::Value> {
+        tokio::time::timeout(timeout, async {
+            let mut inner = self.inner.lock().await;
+            let mut reset = ResetConnectionOnDrop {
+                inner: &mut inner,
+                armed: true,
+            };
+            if reset.inner.reader.is_none() {
+                Self::connect(reset.inner).await?;
+            }
+            let id = reset.inner.next_id;
+            reset.inner.next_id += 1;
+            let frame = encode_input_request(id, meta, data)?;
+            Self::write_bytes(reset.inner, &frame).await?;
+            let resp = Self::read_matching(reset.inner, id).await?;
+            reset.armed = false;
+            if let Some(err) = resp.error {
+                return Err(anyhow::Error::new(err));
+            }
+            Ok(resp.result.unwrap_or(serde_json::Value::Null))
+        })
+        .await
+        .map_err(|_| anyhow::Error::new(AddonError::timeout("addon request deadline exceeded")))?
     }
 
     /// Send once and await the response that carries the same id.

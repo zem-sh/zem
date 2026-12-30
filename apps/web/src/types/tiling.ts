@@ -54,15 +54,20 @@ export function paneSpacingInsets(
   spacing: TilingSpacing,
 ): PaneInsets {
   const order = visualColumnOrder(columns)
-  const last = order[order.length - 1]?.id
+  const colIndex = order.findIndex(c => c.id === pane.columnId)
   const column = columns.find(c => c.id === pane.columnId)
   const tabbed = column?.display === 'tabbed'
   const lastInColumn = tabbed || pos.isLastInColumn
+  const firstInColumn = pane.rowIndex === 0
+  const half = spacing.gaps / 2
+  // Split each inner gap between the two panes it separates. Charging the whole
+  // gap to the leading column/row made that pane narrower/shorter than its
+  // neighbour, so equal columns looked unevenly spaced.
   return {
-    top: 0,
-    bottom: lastInColumn ? 0 : spacing.gaps,
-    left: 0,
-    right: pane.columnId === last ? 0 : spacing.gaps,
+    top: firstInColumn ? 0 : half,
+    bottom: lastInColumn ? 0 : half,
+    left: colIndex <= 0 ? 0 : half,
+    right: colIndex === -1 || colIndex === order.length - 1 ? 0 : half,
   }
 }
 

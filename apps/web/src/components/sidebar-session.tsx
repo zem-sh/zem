@@ -139,7 +139,7 @@ export function PaneItem({
         data-flash-label={title}
         aria-current={isFocused ? 'page' : undefined}
         className={cn(
-          'group/pane relative z-10 p-3 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
+          'group/pane relative z-10 p-2.5 flex flex-col justify-center rounded-lg cursor-pointer transition-all duration-200',
           menuRowHoverClass,
           isFocused ? 'text-foreground bg-muted-foreground/15' : 'text-muted-foreground'
           , className
@@ -385,9 +385,9 @@ export function showPaneContextMenu(
     { type: 'item' as const, label: 'New Pane', children: newPaneChildren },
     ...(tiling
       ? [
-          { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
-          { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
-        ]
+        { type: 'item' as const, label: 'New Pane to the Right', children: newPaneRightChildren },
+        { type: 'item' as const, label: 'Split Down', children: splitDownChildren },
+      ]
       : []),
     ...(otherTabs.length > 0
       ? [{
@@ -534,7 +534,7 @@ function SessionItem({
     <SortableItem value={session.id} asHandle className="data-dragging:z-50 data-dragging:opacity-100">
       <div
         className={cn(
-          "relative group/session rounded-lg my-2.5 px-2",
+          "relative group/session rounded-lg px-1.75",
           isFocused && 'text-accent-foreground',
           !session.color && 'bg-foreground/5'
         )}
@@ -564,7 +564,7 @@ function SessionItem({
         <Accordion
           title={
             <div className='relative justify-between w-full flex items-center text-foreground  min-w-0'>
-              <div className='flex items-center gap-2 px-1.5 py-3'>
+              <div className='flex items-center gap-2 px-1 py-2.5'>
                 <IconPicker
                   value={session.icon}
                   onSelect={(iconValue) => updateSession(session.id, undefined, undefined, iconValue ?? undefined).catch(() => { })}
@@ -831,7 +831,7 @@ export function SessionsBody({
               sensors={sensors}
               onValueChange={setWsOrder}
             >
-              <SortableContent>
+              <SortableContent className="flex flex-col gap-2">
                 {orderedSessions.map((treeSession: TreeSession) => {
                   const origIdx = sessions.findIndex((p: TreeSession) => p.id === treeSession.id)
                   const tilingIdx = tilingSessionIds.indexOf(treeSession.id)

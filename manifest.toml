@@ -5,7 +5,7 @@ description      = "Zem base panes: terminal, explorer, stats, version control, 
 author           = "zem"
 repository       = "https://github.com/zem-sh/base"
 min_zem_version = "0.0.2-alpha"
-min_zem_protocol_version = 8
+min_zem_protocol_version = 9
 platforms        = ["macos", "linux"]
 required_zem_capabilities = ["notification.unfocused", "workspace.create_tab"]
 

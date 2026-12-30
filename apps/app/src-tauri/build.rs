@@ -18,6 +18,7 @@ fn main() {
             "set_autostart",
             "set_tray_visible",
             "set_traffic_lights_visible",
+            "set_transparent_background",
             "open_server_log",
             "open_server_dir",
             "browser_open_external",

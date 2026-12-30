@@ -286,6 +286,19 @@ body {
   }
 }
 
+/* Backdrop blurs are only visible when the desktop transparent-background
+   option is on. Keeping them off the default opaque page avoids turning the
+   shell and sidebar into full-window blur/compositing layers on every frame. */
+html[data-transparent-background] .app-shell {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+html[data-transparent-background] .sidebar-surface {
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
 /* Frosted glass for floating surfaces. A theme may use translucent surface
    colors (a glass theme paints the page background itself and sets
    semi-transparent surfaces, see lib/theme.ts); the blur keeps those surfaces

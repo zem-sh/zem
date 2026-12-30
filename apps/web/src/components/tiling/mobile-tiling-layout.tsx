@@ -10,6 +10,7 @@ import { getKeybindingEngine } from '@/lib/keybinding-init'
 import { useDomPaneFocusSync } from './use-dom-pane-focus-sync'
 import { PaneItem } from './pane-item'
 import { PaneResizeHandle } from './pane-resize-handle'
+import { ZemDotGlyph } from '@/components/zem-dot-glyph'
 
 /**
  * Narrow-viewport presentation of a tiled session.
@@ -93,8 +94,8 @@ export function MobileTilingLayout({
 
   if (columns.length === 0 || panes.length === 0) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-        <span>no panes in this tab.</span>
+      <div className="absolute inset-0 flex items-center justify-center">
+        <ZemDotGlyph size={24} />
       </div>
     )
   }

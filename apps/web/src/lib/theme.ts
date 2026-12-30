@@ -507,7 +507,7 @@ function fromVars(v: Record<string, string>): Record<string, string> {
     pane: v['--pane'],
     terminalBackground: v['--pane'],
     terminalForeground: v['--foreground'],
-    terminalCursor: v['--ring'],
+    terminalCursor: v['--primary'],
   }
 }
 

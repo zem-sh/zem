@@ -25,6 +25,7 @@
     "allow-set-autostart",
     "allow-set-tray-visible",
     "allow-set-traffic-lights-visible",
+    "allow-set-transparent-background",
     "allow-open-server-log",
     "allow-open-server-dir",
     "allow-browser-open-external",

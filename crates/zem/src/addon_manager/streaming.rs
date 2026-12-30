@@ -273,20 +273,32 @@ impl AddonManager {
             .entry_for_pane(pane)
             .map_err(|e| AddonError::internal(e.to_string()))?;
         let short_key = entry.manifest.short_key().to_string();
+        let meta = zem_addon_protocol::InputRequestMeta {
+            pane_id,
+            pane: crate::types::pane_name(pane).to_string(),
+            cwd: String::new(),
+            context: context.clone(),
+        };
 
-        use base64::Engine;
         // Keystrokes go on the addon's input connection: on the shared one they
         // queue behind whatever query is in flight, which is what made typing
-        // lag behind a busy pane.
+        // lag behind a busy pane. Protocol 9+ addons accept raw binary frames;
+        // older addons keep the legacy base64 JSON request.
+        if entry.manifest.min_zem_protocol_version >= 9 {
+            self.input_write(&short_key, &meta, data).await?;
+            return Ok(());
+        }
+
+        use base64::Engine;
         self.input_request(
             &short_key,
             "write_input",
             serde_json::json!({
-                "pane_id": pane_id,
-                "pane": crate::types::pane_name(pane),
-                "cwd": "",
+                "pane_id": meta.pane_id,
+                "pane": meta.pane,
+                "cwd": meta.cwd,
                 "payload": base64::engine::general_purpose::STANDARD.encode(data),
-                "context": context,
+                "context": meta.context,
             }),
         )
         .await?;

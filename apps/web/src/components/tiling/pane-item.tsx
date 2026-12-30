@@ -268,6 +268,7 @@ export const PaneItem = memo(function PaneItem({
           paddingBottom: insets.bottom,
           paddingLeft: insets.left,
         }}
+        data-gap-left={flush || !insets ? undefined : insets.left}
         data-gap-right={flush || !insets ? undefined : insets.right}
         data-flash
         data-flash-action="click"

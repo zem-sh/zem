@@ -38,18 +38,21 @@ const ACTIVE_DOT_STYLE: CSSProperties = {
 
 interface ZemDotGlyphProps {
   className?: string;
+  /** Diameter of one dot in px. The gap scales with it. */
+  size?: number;
 }
 
 /** Static dot-matrix "Z" in muted tone with black side dots and an inset shadow. */
-export function ZemDotGlyph({ className }: ZemDotGlyphProps) {
+export function ZemDotGlyph({ className, size = DOT_SIZE }: ZemDotGlyphProps) {
   const [activeDot, setActiveDot] = useState<number | null>(null);
+  const gap = Math.max(1, Math.round(size * (DOT_GAP / DOT_SIZE)));
 
   return (
     <div
       role="group"
       aria-label="Zem"
       className={`grid shrink-0 select-none ${className ?? ""}`}
-      style={{ gridTemplateColumns: `repeat(3, ${DOT_SIZE}px)`, gap: DOT_GAP }}
+      style={{ gridTemplateColumns: `repeat(3, ${size}px)`, gap }}
     >
       {Z_DOTS.map((tone, index) => (
         <button
@@ -69,11 +72,13 @@ export function ZemDotGlyph({ className }: ZemDotGlyphProps) {
           }}
           onBlur={() => setActiveDot(prev => (prev === index ? null : prev))}
           className="border-0 p-0 transition-[background-color] duration-100 ease-out"
-          style={
-            activeDot === index
+          style={{
+            ...(activeDot === index
               ? ACTIVE_DOT_STYLE
-              : tone === "glyph" ? GLYPH_DOT_STYLE : SIDE_DOT_STYLE
-          }
+              : tone === "glyph" ? GLYPH_DOT_STYLE : SIDE_DOT_STYLE),
+            width: size,
+            height: size,
+          }}
         />
       ))}
     </div>

@@ -35,6 +35,7 @@ pub fn run() {
             desktop::set_autostart,
             desktop::set_tray_visible,
             desktop::set_traffic_lights_visible,
+            desktop::set_transparent_background,
             desktop::open_server_log,
             desktop::open_server_dir,
             browser_open_external,
@@ -74,7 +75,7 @@ pub fn run() {
                 .cloned()
                 .ok_or("tauri.conf.json has no window to build")?;
             config.url = tauri::WebviewUrl::External(url);
-            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
+            let _window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()?;
 
             // Restore the macOS Edit shortcuts (Cmd+C/V/X/A) in the webviews:
             // tauri's `unstable` feature puts them on wry's child-webview path,
@@ -93,17 +94,11 @@ pub fn run() {
             desktop::apply_saved(app.handle());
             drag::install(app.handle());
 
-            #[cfg(target_os = "macos")]
-            {
-                use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-                apply_vibrancy(
-                    &window,
-                    NSVisualEffectMaterial::FullScreenUI,
-                    None,
-                    Some(16.0),
-                )
-                .expect("Failed to apply vibrancy");
-            }
+            // Vibrancy is only applied once the web client reports that its
+            // transparent-background setting is on (see
+            // `desktop::set_transparent_background`). An opaque page does not
+            // need an NSVisualEffectView behind it, and keeping one forces an
+            // unnecessary full-window compositing pass in WKWebView.
 
             Ok(())
         })

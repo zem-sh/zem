@@ -18,8 +18,8 @@ const DEFAULT_WIDTH_PRESETS = [0.33, 0.5, 0.66, 0.8]
 const DEFAULT_HEIGHT_PRESETS = [0.33, 0.5, 0.66]
 const DEFAULT_FLOATING_WIDTH = 0.46
 const DEFAULT_FLOATING_HEIGHT = 0.52
-const DEFAULT_GAPS = 8
-const DEFAULT_OUTER_GAP = 10
+const DEFAULT_GAPS = 6
+const DEFAULT_OUTER_GAP = 6
 
 /** Parse "0.33, 0.5, 0.66" into widths; null when nothing usable was entered. */
 function parseWidthPresets(text: string): number[] | null {

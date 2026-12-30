@@ -195,3 +195,23 @@ pub struct OutputEvent {
     pub data: Vec<u8>,
     pub exited: bool,
 }
+
+/// Metadata accompanying a binary pane-input request. The keystroke bytes
+/// themselves travel raw after this JSON header, avoiding base64 + JSON string
+/// encoding on every key press.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InputRequestMeta {
+    pub pane_id: i32,
+    pub pane: String,
+    #[serde(default)]
+    pub cwd: String,
+    pub context: ExecutionContext,
+}
+
+/// A decoded binary pane-input request.
+#[derive(Debug, Clone)]
+pub struct BinaryInputRequest {
+    pub id: u64,
+    pub meta: InputRequestMeta,
+    pub data: Vec<u8>,
+}

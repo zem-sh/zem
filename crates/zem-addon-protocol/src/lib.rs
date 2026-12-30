@@ -32,13 +32,18 @@ pub mod serve;
 /// Seven separates trusted caller and execution metadata from raw payloads.
 /// Eight adds pane-independent backend operations and explicit pane-instance
 /// requirements.
-pub const ADDON_PROTOCOL_VERSION: u32 = 8;
+/// Nine adds binary pane-input request frames, with the legacy JSON method
+/// retained for addons built against older protocol versions.
+pub const ADDON_PROTOCOL_VERSION: u32 = 9;
 
 pub use client::JsonClient;
-pub use framing::{read_message, read_output_event, write_message, write_output_event};
+pub use framing::{
+    read_input_request, read_message, read_output_event, write_input_request, write_message,
+    write_output_event, INPUT_FRAME_KIND,
+};
 pub use message::{
-    AddonError, CallerContext, CallerRole, ExecutionContext, JsonMessage, OutputEvent,
-    ERR_ADDON_BASE, ERR_ADDON_PROCESS_DEAD, ERR_HANDLER_PANIC, ERR_INTERNAL, ERR_INVALID_PAYLOAD,
-    ERR_NOT_SUPPORTED, ERR_OK, ERR_PERMISSION_DENIED, ERR_TIMEOUT, ERR_UNKNOWN_METHOD,
-    ERR_UNKNOWN_OPERATION,
+    AddonError, BinaryInputRequest, CallerContext, CallerRole, ExecutionContext,
+    InputRequestMeta, JsonMessage, OutputEvent, ERR_ADDON_BASE, ERR_ADDON_PROCESS_DEAD,
+    ERR_HANDLER_PANIC, ERR_INTERNAL, ERR_INVALID_PAYLOAD, ERR_NOT_SUPPORTED, ERR_OK,
+    ERR_PERMISSION_DENIED, ERR_TIMEOUT, ERR_UNKNOWN_METHOD, ERR_UNKNOWN_OPERATION,
 };

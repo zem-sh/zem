@@ -64,6 +64,22 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     root.style.removeProperty('background')
   }, [active, resolvedTheme, overrides, themeCssEnabled, transparentBackground, transparentBackgroundAlpha])
 
+  // Keep the native window vibrancy view and CSS backdrop compositing in sync
+  // with the opt-in transparent-background setting. When transparency is off
+  // the page is opaque, so both the vibrancy view and backdrop filters are
+  // invisible work that costs WKWebView a full-window compositing pass.
+  useEffect(() => {
+    const root = document.documentElement
+    const transparent = isTauri() && transparentBackground
+    if (transparent) root.dataset.transparentBackground = 'true'
+    else delete root.dataset.transparentBackground
+    if (isTauri()) {
+      void import('@tauri-apps/api/core')
+        .then(({ invoke }) => invoke('set_transparent_background', { enabled: transparent }))
+        .catch(() => {})
+    }
+  }, [transparentBackground])
+
   return (
     <ThemeProviderContext.Provider value={{ theme: mode, resolvedTheme, setTheme: useThemeStore.getState().setMode }}>
       {children}

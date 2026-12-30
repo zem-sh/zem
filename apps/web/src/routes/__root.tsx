@@ -93,7 +93,7 @@ export function RootLayout() {
   // First run (and the palette's "Welcome tour") opens the onboarding dialog
   // over the shell rather than replacing it.
   return (
-    <div className='relative w-full flex h-[var(--app-vh)] backdrop-blur-sm overflow-hidden'>
+    <div className='app-shell relative w-full flex h-[var(--app-vh)] overflow-hidden'>
       {!zen && hasConnection && <AppSidebar />}
       <div className="relative z-30 flex-1 min-w-0 h-full">
         {hasConnection ? (

@@ -37,6 +37,7 @@ interface ScrollTileMetric {
   pinned: boolean
   left: number
   width: number
+  gapLeft: string | null
   gapRight: string | null
   nextLeft: number | undefined
 }
@@ -897,6 +898,7 @@ const SessionTiling = memo(function SessionTiling({
           pinned: !!tile.dataset.pinned,
           left: tile.offsetLeft,
           width: tile.offsetWidth,
+          gapLeft: frame?.dataset.gapLeft ?? null,
           gapRight: frame?.dataset.gapRight ?? null,
         }
       })
@@ -949,6 +951,15 @@ const SessionTiling = memo(function SessionTiling({
         const nextOutside = m.nextLeft != null && m.nextLeft - x >= viewport.stripEdge - 0.5
         const pad = nextOutside ? '0px' : `${m.gapRight}px`
         if (frame.style.paddingRight !== pad) frame.style.paddingRight = pad
+        // Symmetric for the leading inner gap: a column that has arrived at
+        // the left edge of the strip (the last column scrolled into view) must
+        // not carry its half-gap as extra outer margin — drop it so the edge
+        // gutter matches the outer spacing and both panes keep equal width.
+        const atLeftEdge = screenLeft <= viewport.stripLeft + 0.5
+        const padL = m.gapLeft != null
+          ? (atLeftEdge ? '0px' : `${m.gapLeft}px`)
+          : null
+        if (padL != null && frame.style.paddingLeft !== padL) frame.style.paddingLeft = padL
       }
     }
     appliedScrollXRef.current = x
@@ -1159,8 +1170,8 @@ const SessionTiling = memo(function SessionTiling({
               programmatically, so a pane's scrollIntoView could move the grid.
               x stays scrollable for scrollFocusedColumnIntoView. */}
           {columns.length < 1 && panes.length === 0 && floatingPanes.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-              <span>no panes in this tab.</span>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <ZemDotGlyph size={24} />
             </div>
           )}
 
