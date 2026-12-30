@@ -637,7 +637,7 @@ function SessionItem({
                       .map(tile => ({ tile, panes: tile.panes.filter(p => !p.layout_state?.minimized) }))
                       .filter(({ panes }) => panes.length > 0)
                     if (tiles.length === 0) {
-                      return <div className='text-center text-muted-foreground pb-6'>no panes</div>
+                      return <div className='text-center text-muted-foreground pb-5'>no panes</div>
                     }
                     return tiles.flatMap(({ tile, panes }) =>
                       panes.map((pane) => (
