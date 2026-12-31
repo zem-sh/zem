@@ -356,6 +356,7 @@ It talks to the host's internal service socket and offers:
 | `notify` | Show a host notification |
 | `notify_if_unfocused` | Show a notification only while its pane is unfocused |
 | `notify_status` | Replace the pane's single status notification (unfocused only; an empty title clears it; focusing the pane clears it too) |
+| `broadcast_event(event, payload)` | Broadcast a custom event to every connected web client (relayed as `addon_event`) |
 | `get_host_info` | Read the running Zem version, addon protocol version, and capabilities |
 | `close_pane` | Close a pane through the host's layout engine |
 | `validate_path_access` | Check a path against the authenticated caller's access rules |

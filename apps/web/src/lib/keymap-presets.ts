@@ -62,10 +62,10 @@ export const EMACS_KEYMAP: Record<string, string> = {
   'layout:pin-column-left': 'ctrl+x i',
   'layout:pin-column-right': 'ctrl+x shift+i',
   'layout:center-column': 'ctrl+x g',
-  'layout:center-visible-columns': 'ctrl+x shift+g',
-  'layout:equalize': 'ctrl+x e',
+  'layout:center-visible-columns': 'ctrl+x shift+w',
+  'layout:equalize': 'ctrl+x q',
   'layout:balance-visible-columns': 'ctrl+x w',
-  'layout:cascade': 'ctrl+x e',
+  'layout:cascade': 'ctrl+x x',
   'layout:tile-windows': 'ctrl+x shift+t',
 
   'zemx:enter': 'ctrl+x a',
@@ -80,9 +80,8 @@ export const EMACS_KEYMAP: Record<string, string> = {
 
   // Built-in pane launch bindings. The pane registry keys bindings by the
   // qualified pane id (`pane:<addon id>:<pane name>:<binding id>`).
-  [paneBinding('general', 'new-empty')]: 'ctrl+x m',
   [paneBinding('explorer', 'new-explorer')]: 'ctrl+x shift+e',
-  [paneBinding('explorer', 'open-local-explorer')]: 'ctrl+x e',
+  [paneBinding('explorer', 'open-session-explorer')]: 'ctrl+x e',
   [paneBinding('terminal', 'new-terminal')]: 'ctrl+x n',
   [paneBinding('version-control', 'new-version-control')]: 'ctrl+x shift+g',
   [paneBinding('stats', 'new-stats')]: 'ctrl+x shift+s',

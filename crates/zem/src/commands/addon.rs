@@ -169,10 +169,26 @@ pub async fn run(cmd: AddonCommand, json: bool) -> anyhow::Result<()> {
         AddonCommand::Reload { force } => {
             println!("{}", "Reloading addons from disk...".dimmed());
 
-            let resp = client
-                .post(format!("{}/api/addon/reload?force={force}", url))
-                .send()
-                .await?;
+            let reload_url = format!("{}/api/addon/reload?force={force}", url);
+            // `zem server restart` stops the old process before starting the new
+            // one, leaving a short window where the port refuses connections.
+            // Retry briefly so a reload racing a restart waits for the server
+            // instead of failing outright.
+            let mut attempt = 0;
+            let resp = loop {
+                match client.post(&reload_url).send().await {
+                    Ok(resp) => break resp,
+                    Err(err) if err.is_connect() && attempt < 50 => {
+                        attempt += 1;
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                    Err(err) => {
+                        anyhow::bail!(
+                            "could not reach the zem server at {url} ({err}); is it running? (`zem server start`)"
+                        );
+                    }
+                }
+            };
 
             let body: serde_json::Value = resp.json().await?;
 

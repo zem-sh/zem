@@ -9,6 +9,7 @@ import {
 
 export type LeaderHintMode = 'disabled' | 'compact' | 'full'
 
+/** Finite timeout restored when No Limit is turned off; fresh installs start at 0 (no limit). */
 export const DEFAULT_SEQUENCE_TIMEOUT_MS = 750
 
 interface SettingsState {
@@ -95,7 +96,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   settingsOpen: false,
   settingsTab: 'general',
   leaderHintMode: 'compact',
-  sequenceTimeoutMs: DEFAULT_SEQUENCE_TIMEOUT_MS,
+  sequenceTimeoutMs: 0,
   setSettingsOpen: (open) => set({ settingsOpen: open }),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
   setLeaderHintMode: (mode) => { updateConfig('general', 'leaderHintMode', mode); set({ leaderHintMode: mode }) },

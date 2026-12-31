@@ -108,6 +108,13 @@
   --resize-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --font-sans: -apple-system, "system-ui", Inter, system-ui, "Helvetica Neue", Arial, sans-serif;
   --sidebar: var(--background);
+
+  /* transitions.dev — Menu dropdown */
+  --dropdown-open-dur: 250ms;
+  --dropdown-close-dur: 150ms;
+  --dropdown-pre-scale: 0.97;
+  --dropdown-closing-scale: 0.99;
+  --dropdown-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 
@@ -143,6 +150,57 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* transitions.dev — Menu dropdown. Adapted to Base UI's placement attributes
+   (data-side / data-align) and starting/ending style hooks so the popup grows
+   from the trigger's edge and scales to 0.99 on close. */
+.t-dropdown {
+  transform-origin: top left;
+  transition:
+    transform var(--dropdown-open-dur) var(--dropdown-ease),
+    opacity var(--dropdown-open-dur) var(--dropdown-ease);
+  will-change: transform, opacity;
+}
+.t-dropdown[data-origin="top-right"],
+.t-dropdown[data-side="bottom"][data-align="end"] { transform-origin: top right; }
+.t-dropdown[data-origin="top-center"],
+.t-dropdown[data-side="bottom"][data-align="center"] { transform-origin: top center; }
+.t-dropdown[data-origin="bottom-left"],
+.t-dropdown[data-side="top"][data-align="start"] { transform-origin: bottom left; }
+.t-dropdown[data-origin="bottom-center"],
+.t-dropdown[data-side="top"][data-align="center"] { transform-origin: bottom center; }
+.t-dropdown[data-origin="bottom-right"],
+.t-dropdown[data-side="top"][data-align="end"] { transform-origin: bottom right; }
+.t-dropdown[data-side="left"] { transform-origin: top right; }
+.t-dropdown[data-side="right"] { transform-origin: top left; }
+.t-dropdown[data-starting-style] {
+  transform: scale(var(--dropdown-pre-scale));
+  opacity: 0;
+}
+.t-dropdown[data-ending-style] {
+  transform: scale(var(--dropdown-closing-scale));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dropdown-close-dur) var(--dropdown-ease),
+    opacity var(--dropdown-close-dur) var(--dropdown-ease);
+}
+
+/* Enter-only menus that unmount immediately (nested context-menu panels). */
+.t-dropdown-enter {
+  transform-origin: top left;
+  animation: t-dropdown-in var(--dropdown-open-dur) var(--dropdown-ease) both;
+  will-change: transform, opacity;
+}
+@keyframes t-dropdown-in {
+  from {
+    transform: scale(var(--dropdown-pre-scale));
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
 
 .t-resize {
   transition:
@@ -157,9 +215,13 @@
   .t-resize {
     transition: none !important;
   }
+  .t-dropdown {
+    transition: none !important;
+  }
+  .t-dropdown-enter {
+    animation: none !important;
+  }
 }
-
-
 
 html,
 body {
@@ -196,6 +258,13 @@ body {
     zoom: var(--app-zoom);
     width: var(--app-vw);
     height: var(--app-vh);
+    /* Native controls (number-input spinners, scrollbars) follow the theme
+       class instead of the OS, so they don't render black on dark surfaces. */
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body,
@@ -286,17 +355,18 @@ body {
   }
 }
 
-/* Backdrop blurs are only visible when the desktop transparent-background
-   option is on. Keeping them off the default opaque page avoids turning the
-   shell and sidebar into full-window blur/compositing layers on every frame. */
-html[data-transparent-background] .app-shell {
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-}
-
-html[data-transparent-background] .sidebar-surface {
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
+/* The floating sidebar sits on top of live panes, unlike the docked sidebar
+   (which only lets the desktop through the transparent window). Reusing the
+   docked see-through opacity left terminal text readable through the panel and
+   banded the dark blur. Give the floating surface its own denser tint and a
+   wider blur so whatever is behind reads as soft colour only. The desktop
+   transparency itself is blurred natively by the window's vibrancy view; a
+   backdrop-filter on `.app-shell` would only add a full-window compositing
+   pass and a nested backdrop root that breaks WebKit's child backdrop blurs. */
+html[data-transparent-background] [data-slot="sidebar-container"] .sidebar-surface[data-floating] {
+  background-color: color-mix(in oklab, var(--sidebar-solid, var(--sidebar)) 82%, transparent);
+  -webkit-backdrop-filter: blur(40px) saturate(1.25);
+  backdrop-filter: blur(40px) saturate(1.25);
 }
 
 /* Frosted glass for floating surfaces. A theme may use translucent surface

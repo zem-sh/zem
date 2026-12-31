@@ -2,7 +2,36 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePendingSequence, formatChord, type KeyChord } from '@zem-sh/keybinding'
 import { useSettingsStore } from '@/store/settings-store'
 import { getKeybindingEngine } from '@/lib/keybinding-init'
-import { Kbd, KbdGroup } from '@zem-sh/ui'
+import { cn } from '@/lib/utils'
+import { Kbd } from '@zem-sh/ui'
+
+/** A chord keycap. `variant` separates what was already typed from what can
+ *  come next, so the hint reads left-to-right without a text label. */
+function HintKey({
+  chord,
+  variant = 'next',
+}: {
+  chord: KeyChord
+  variant?: 'pressed' | 'next'
+}) {
+  return (
+    <Kbd
+      className={cn(
+        'h-5 min-w-5 shrink-0 rounded-md px-1.5 text-[10px] leading-none',
+        variant === 'pressed'
+          ? 'bg-foreground/10 font-semibold text-foreground'
+          : 'bg-input/30 text-muted-foreground',
+      )}
+    >
+      {formatChord(chord).join('')}
+    </Kbd>
+  )
+}
+
+/** Thin vertical rule between the typed prefix and its continuations. */
+function HintDivider() {
+  return <span aria-hidden className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
+}
 
 /**
  * On-screen pending-sequence indicator. Appears while a multi-chord sequence is
@@ -65,66 +94,85 @@ export function PendingSequenceIndicator() {
 
   if (hintMode === 'disabled' || (buffer.length === 0 && unknown === null)) return null
 
+  const interactive = {
+    role: 'button' as const,
+    tabIndex: 0,
+    onClick: () => engine.exitTransientModes(),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        engine.exitTransientModes()
+      }
+    },
+  }
+
   if (buffer.length === 0) {
     return (
       <div
-        role="button"
-        tabIndex={0}
-        onClick={() => engine.exitTransientModes()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            engine.exitTransientModes()
-          }
-        }}
-        className="fixed bottom-8 left-1/2 z-50 flex max-w-[calc(var(--app-vw)_-_2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full bg-red-500/85 px-3 py-1.5 text-left shadow-lg backdrop-blur-sm  font-bold text-sm"
+        {...interactive}
+        className="fixed bottom-8 left-1/2 z-50 flex max-w-[calc(var(--app-vw)_-_2rem)] -translate-x-1/2 cursor-pointer flex-wrap items-center justify-center gap-x-2 gap-y-1.5 rounded-2xl bg-red-500/90 px-3 py-2 text-left text-sm font-bold text-white shadow-lg ring-1 ring-red-400/40 backdrop-blur-sm select-none"
         aria-label="Dismiss keybinding sequence"
       >
-        <span className="text-xs uppercase tracking-wider">Unknown sequence</span>
-        <KbdGroup>
+        <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider">
+          Unknown sequence
+        </span>
+        <span className="flex max-w-full flex-wrap items-center justify-center gap-1">
           {unknown!.map((chord, i) => (
-            <Kbd key={i} className="bg-foreground text-red-500 font-bold text-sm">
+            <Kbd
+              key={i}
+              className="h-5 min-w-5 rounded-md bg-foreground px-1.5 text-[10px] leading-none font-bold text-red-500"
+            >
               {formatChord(chord).join('')}
             </Kbd>
           ))}
-        </KbdGroup>
+        </span>
+      </div>
+    )
+  }
+
+  if (hintMode === 'full') {
+    return (
+      <div
+        {...interactive}
+        className="fixed bottom-8 left-1/2 z-50 flex max-h-[calc(36vh/var(--app-zoom))] w-[calc(var(--app-vw)*0.9)] -translate-x-1/2 cursor-pointer flex-col items-center gap-2 overflow-y-auto rounded-xl bg-background/95 px-3 py-2.5 text-left shadow-lg ring-1 ring-border/60 backdrop-blur-sm scrollbar-none select-none"
+        aria-label="Exit keybinding mode"
+      >
+        <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
+          {buffer.map((chord, i) => (
+            <HintKey key={i} chord={chord} variant="pressed" />
+          ))}
+          {nextBindings.length > 0 && <HintDivider />}
+        </div>
+        {nextBindings.length > 0 && (
+          <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-1.5">
+            {nextBindings.map(({ chord, descriptions }) => (
+              <span
+                key={`${formatChord(chord).join('')}-${descriptions.join('|')}`}
+                className="flex max-w-full min-w-0 items-center gap-1.5 rounded-lg bg-muted/60 py-1 pl-1 pr-2 text-[10px] text-muted-foreground"
+              >
+                <HintKey chord={chord} />
+                <span className="min-w-0 truncate leading-4">{descriptions.join(' / ')}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     )
   }
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      onClick={() => engine.exitTransientModes()}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          engine.exitTransientModes()
-        }
-      }}
-      className={`fixed bottom-8 left-1/2 z-50 flex min-w-0 max-w-[calc(var(--app-vw)_-_2rem)] -translate-x-1/2 cursor-pointer items-center gap-2 bg-background/95 text-left shadow-lg backdrop-blur-sm ${hintMode === 'full' ? 'w-[min(calc(90vw/var(--app-zoom)),54rem)] max-h-[calc(30vh/var(--app-zoom))] flex-wrap justify-center overflow-hidden rounded-xl px-3 py-2' : 'rounded-full px-3 py-1.5'}`}
+      {...interactive}
+      className="fixed bottom-8 left-1/2 z-50 flex max-w-[min(calc(var(--app-vw)_-_2rem),34rem)] -translate-x-1/2 cursor-pointer flex-wrap items-center justify-center gap-1.5 rounded-xl bg-background/95 px-2.5 py-2 text-left shadow-lg ring-1 ring-border/60 backdrop-blur-sm select-none"
       aria-label="Exit keybinding mode"
     >
-      {hintMode === 'full' ? (
-        nextBindings.length > 0 && (
-          <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-x-3 gap-y-1 overflow-hidden pl-2">
-            {nextBindings.map(({ chord, descriptions }) => (
-              <span key={`${formatChord(chord).join('')}-${descriptions.join('|')}`} className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                <Kbd className="opacity-80">{formatChord(chord).join('')}</Kbd>
-                <span className="truncate">{descriptions.join(' / ')}</span>
-              </span>
-            ))}
-          </div>
-        )
-      ) : next.length > 0 ? (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          then:
-          {next.map((chord, i) => (
-            <Kbd key={i} className="opacity-70">{formatChord(chord).join('')}</Kbd>
-          ))}
-        </span>
-      ) : null}
+      {buffer.map((chord, i) => (
+        <HintKey key={i} chord={chord} variant="pressed" />
+      ))}
+      {next.length > 0 && <HintDivider />}
+      {next.map((chord, i) => (
+        <HintKey key={i} chord={chord} />
+      ))}
     </div>
   )
 }

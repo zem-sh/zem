@@ -77,11 +77,10 @@ function draggedRect(drag: FloatDrag, dx: number, dy: number): FloatRect {
  * pane is docked or floating, so the tile — and whatever the pane is showing
  * inside it — survives the toggle. `rect` is server-owned (fractions of the
  * tab viewport), so the drag and resize only preview locally and commit one
- * rectangle on release. Docked tiling panes keep a header grip for reorder;
- * floating windows move by the title bar.
+ * rectangle on release. Floating windows move by their header.
  *
  * Pass `null` for a docked tile: the hook then reports nothing to attach.
- * On a tiling tab the header grip is left alone so a floated pane can be
+ * On a tiling tab the header is left alone so a floated pane can be
  * dragged back onto a column or row.
  */
 export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = false) {
@@ -111,8 +110,8 @@ export function useFloatDrag(paneId: number, rect: FloatRect | null, viewer = fa
     if (!width || !height) return
 
     // The edges and corners resize; the title bar moves. Buttons keep their
-    // own behaviour. The tiling drag handle docks a floated pane back into
-    // the grid, so it must not start a window move.
+    // own behaviour. On a tiling tab the header drag docks a floated pane
+    // back into the grid, so it must not start a window move.
     const target = e.target as HTMLElement
     const edge = target.closest('[data-float-resize]')?.getAttribute('data-float-resize')
     const mode: DragMode | null = edge

@@ -65,7 +65,7 @@ export function DialogSection({
     >
       <div
         className={cn(
-          'px-2 pb-2',
+          'pl-2 pb-2',
           // The dialog close button is a 40px square inset 4px from the top
           // and right edges. Match its top inset and right clearance so the
           // first header row's actions share its horizontal center line.

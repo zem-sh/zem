@@ -53,7 +53,7 @@ function PreviewCard({
   return (
     <div className={cn("flex min-w-0 flex-col bg-accent/30 rounded-lg transition-colors hover:bg-accent/50",
 
-      selected && 'ring-1 ring-primary',
+      selected && 'ring-1 ring-primary/60',
       disabled && 'cursor-not-allowed opacity-60 hover:bg-transparent',
 
     )}>
@@ -70,12 +70,11 @@ function PreviewCard({
         {children}
       </button>
       <div className="flex items-center gap-1 px-1 pb-1">
-        <div className="min-w-0 flex-1  pl-1">
+        <div className="min-w-0 flex-1  p-1">
           <div className="flex items-center gap-1.5">
             {badge}
             <span className="truncate text-xs font-medium">{label}</span>
           </div>
-          {hint && <span className="block truncate text-[10px] text-muted-foreground">{hint}</span>}
         </div>
         {actions && <div className="flex shrink-0 items-center">{actions}</div>}
       </div>
@@ -329,6 +328,7 @@ export function ThemeCssRow() {
       label="Theme Extra CSS"
       itemId="settings-appearance-theme-extra-css"
       description="Themes may ship a CSS block that overrides the app's own styles. Turn this off if a theme breaks the interface."
+      className='mb-3'
     >
       <Switch checked={themeCssEnabled} onCheckedChange={setThemeCssEnabled} />
     </DialogRow>

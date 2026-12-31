@@ -54,6 +54,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     // browser client always keeps the opaque canvas colour.
     const bg = vars['--background']
     const sidebar = vars['--sidebar']
+    // The floating sidebar needs the theme's solid sidebar colour so it can
+    // build a denser frosted surface than the docked see-through alpha.
+    if (sidebar) root.style.setProperty('--sidebar-solid', sidebar)
     if (isTauri() && transparentBackground && bg) {
       root.style.setProperty('--background', withAlpha(bg, transparentBackgroundAlpha))
       if (sidebar) root.style.setProperty('--sidebar', withAlpha(sidebar, transparentBackgroundAlpha))

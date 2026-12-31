@@ -53,12 +53,16 @@ function KeybindingRow({ binding, overridden }: { binding: Binding; overridden: 
     <div data-dialog-item={`settings-keybinding:${binding.id}`} className="flex items-center justify-between py-1.5 hover:bg-muted/30 rounded-lg transition-colors group">
       <span className="text-[11px] text-foreground">{binding.description}</span>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon-sm" onClick={rebind} title="Rebind" className="group-hover:opacity-100 transition-opacity">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={rebind}
+          title="Rebind"
+          className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+        >
           <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
         </Button>
-        <div className="bg-muted rounded">
-          <ChordView binding={binding} />
-        </div>
+        <ChordView binding={binding} />
         {overridden && (
 
           <Button variant="ghost" size="icon-sm" onClick={reset} title="Reset to default" className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -217,9 +221,7 @@ export function KeybindingsSettings() {
           </Select>
         </DialogRow>
         <DialogSeparator />
-        <div className="pt-2" data-dialog-item="settings-keybindings-leader">
-          <LeaderConfig />
-        </div>
+        <LeaderConfig />
         <DialogSeparator />
         <DialogRow label="Leader Hints" itemId="settings-keybindings-leader-hints" description="How keybinding sequences are shown after the leader key">
           <Select value={leaderHintMode} onValueChange={(value) => useSettingsStore.getState().setLeaderHintMode(value as typeof leaderHintMode)}>
@@ -237,18 +239,24 @@ export function KeybindingsSettings() {
         </DialogRow>
         <DialogSeparator />
         <DialogRow
+          label="No Limit"
+          itemId="settings-keybindings-sequence-timeout-limit"
+          description="Keep a pending key sequence open until you press Escape."
+        >
+          <Switch
+            checked={noSequenceLimit}
+            onCheckedChange={(checked) =>
+              useSettingsStore.getState().setSequenceTimeoutMs(checked ? 0 : DEFAULT_SEQUENCE_TIMEOUT_MS)
+            }
+          />
+        </DialogRow>
+        <DialogSeparator />
+        <DialogRow
           label="Sequence Timeout"
           itemId="settings-keybindings-sequence-timeout"
-          description="How long a pending key sequence waits for the next key. Turn on No limit to keep it open until you press Escape."
+          description="How long a pending key sequence waits for the next key."
         >
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] text-muted-foreground">No limit</span>
-            <Switch
-              checked={noSequenceLimit}
-              onCheckedChange={(checked) =>
-                useSettingsStore.getState().setSequenceTimeoutMs(checked ? 0 : DEFAULT_SEQUENCE_TIMEOUT_MS)
-              }
-            />
+          <div className="w-45">
             <Input
               type="number"
               min={0}
@@ -257,14 +265,13 @@ export function KeybindingsSettings() {
               value={noSequenceLimit ? '' : sequenceTimeoutMs}
               placeholder="No limit"
               aria-label="Sequence timeout in milliseconds"
+              endAddon={<span className="text-[11px] text-muted-foreground">ms</span>}
               onChange={(e) => {
                 if (e.target.value === '') return
                 const value = Number(e.target.value)
                 if (Number.isFinite(value)) useSettingsStore.getState().setSequenceTimeoutMs(value)
               }}
-              className="w-24"
             />
-            <span className="text-[11px] text-muted-foreground">ms</span>
           </div>
         </DialogRow>
       </div>
@@ -283,13 +290,11 @@ export function KeybindingsSettings() {
                   <span className="text-muted-foreground">clashes with</span>
                   <span className="text-foreground">{b}</span>
                   <span className="text-muted-foreground">on</span>
-                  <div className="bg-muted px-1.5 py-0.5 rounded">
-                    <KbdGroup>
-                      {c.keys.map((chord, j) => (
-                        <Kbd key={j}>{formatChord(chord).join('')}</Kbd>
-                      ))}
-                    </KbdGroup>
-                  </div>
+                  <KbdGroup>
+                    {c.keys.map((chord, j) => (
+                      <Kbd key={j}>{formatChord(chord).join('')}</Kbd>
+                    ))}
+                  </KbdGroup>
                 </li>
               )
             })}

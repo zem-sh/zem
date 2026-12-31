@@ -50,9 +50,21 @@ export function ScrollArea({
     if (!el) return
     const { scrollTop, scrollHeight, clientHeight } = el
     const track = clientHeight - 4
-    const height = Math.max(24, (clientHeight / scrollHeight) * track)
-    const top = (scrollTop / (scrollHeight - clientHeight)) * (track - height)
-    const visible = scrollHeight > clientHeight
+    // Hidden tabs stay mounted with `display: none`, so the viewport measures
+    // 0×0 and both ratios are 0/0. Math.max(24, NaN) is NaN, which React then
+    // rejects as an invalid `height` style value.
+    if (scrollHeight <= 0 || track <= 0) {
+      setThumb((prev) =>
+        prev.visible || prev.height !== 0 || prev.top !== 0
+          ? { height: 0, top: 0, visible: false }
+          : prev,
+      )
+      return
+    }
+    const height = Math.min(track, Math.max(24, (clientHeight / scrollHeight) * track))
+    const maxScroll = scrollHeight - clientHeight
+    const top = maxScroll > 0 ? (scrollTop / maxScroll) * (track - height) : 0
+    const visible = maxScroll > 0
     setThumb((prev) =>
       prev.height === height && prev.top === top && prev.visible === visible
         ? prev

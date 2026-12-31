@@ -115,7 +115,7 @@ export function InlineSlider({
       };
       setGeometry((previous) =>
         previous.width === next.width && previous.labelWidth === next.labelWidth &&
-        previous.readoutWidth === next.readoutWidth ? previous : next,
+          previous.readoutWidth === next.readoutWidth ? previous : next,
       );
     };
     measure();
@@ -276,11 +276,12 @@ export function InlineSlider({
       onLostPointerCapture={endGesture}
       data-slot="inline-slider"
       className={cn(
-        "relative h-10 w-full touch-none select-none overflow-hidden rounded-lg bg-muted",
+        // Same height and base fill as the Input component (h-10 / bg-input/30).
+        "relative h-10! w-full touch-none select-none overflow-hidden rounded-lg bg-input/30",
         TOUCH_GESTURE_CLASS,
         options.disabled
           ? "pointer-events-none opacity-50"
-          : "cursor-grab active:cursor-grabbing",
+          : "cursor-grab",
         className,
       )}
     >

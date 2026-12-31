@@ -5,6 +5,7 @@ import { useToast } from '@/components/toast-provider'
 import { formatChord, chordEquals, type KeyChord } from '@zem-sh/keybinding'
 import { Edit03Icon, RotateCcwIcon } from '@hugeicons/core-free-icons'
 import { Button, Icon, Kbd, KbdGroup } from '@zem-sh/ui'
+import { DialogRow } from '../shared'
 
 const DEFAULT_LEADER: KeyChord[] = [{ key: 'a', ctrl: true }]
 
@@ -60,41 +61,39 @@ export function LeaderConfig() {
   const isDefault = isDefaultLeader(leaderKey)
 
   return (
-    <div className="flex items-center justify-between py-2 px-1 hover:bg-muted/30 rounded-lg transition-colors group">
-      <div className="flex items-center gap-2">
-        <span className="text-[11px] text-foreground">Leader key</span>
-        <span className="text-[10px] text-muted-foreground">(prefix for multi-chord shortcuts)</span>
-      </div>
-      <div className="flex items-center gap-1">
-        <div className="bg-muted px-1.5 py-0.5 rounded">
-          <KbdGroup>
-            {leaderKey.map((chord, i) => (
-              <Kbd key={i}>{formatChord(chord).join('')}</Kbd>
-            ))}
-          </KbdGroup>
-        </div>
+    <DialogRow
+      label="Leader key"
+      itemId="settings-keybindings-leader"
+      description="Prefix for multi-chord shortcuts"
+    >
+      <KbdGroup>
+        {leaderKey.map((chord, i) => (
+          <Kbd key={i} className="h-6 min-w-6 rounded-md px-2 text-xs">
+            {formatChord(chord).join('')}
+          </Kbd>
+        ))}
+      </KbdGroup>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={handleChange}
+        disabled={isRecording}
+        title={isRecording ? 'Listening...' : 'Change leader key'}
+        className="h-6 w-6"
+      >
+        <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
+      </Button>
+      {!isDefault && (
         <Button
           variant="ghost"
           size="icon-sm"
-          onClick={handleChange}
-          disabled={isRecording}
-          title={isRecording ? 'Listening...' : 'Change leader key'}
-          className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+          onClick={handleReset}
+          title="Reset to default (Ctrl+A)"
+          className="h-6 w-6"
         >
-          <Icon icon={Edit03Icon} size="sm" className="text-muted-foreground hover:text-foreground" />
+          <Icon icon={RotateCcwIcon} size="sm" className="text-muted-foreground hover:text-foreground" />
         </Button>
-        {!isDefault && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={handleReset}
-            title="Reset to default (Ctrl+A)"
-            className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <Icon icon={RotateCcwIcon} size="sm" className="text-muted-foreground hover:text-foreground" />
-          </Button>
-        )}
-      </div>
-    </div>
+      )}
+    </DialogRow>
   )
 }

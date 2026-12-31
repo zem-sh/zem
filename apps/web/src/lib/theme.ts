@@ -858,8 +858,8 @@ const IMPORTED_FIELDS = [
 ].join('')
 const IMPORTED_SWITCHES = [
   `${IMPORT_SWITCH_ROOT} [data-slot="switch"]{opacity:1 !important}`,
-  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-size="default"]{width:32px !important;height:18.4px !important}`,
-  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-size="sm"]{width:24px !important;height:14px !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-size="default"]{width:36px !important;height:18px !important}`,
+  `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-size="sm"]{width:32px !important;height:16px !important}`,
   `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-unchecked]{background-color:var(--switch-track) !important;border-color:transparent !important}`,
   `${IMPORT_SWITCH_ROOT} [data-slot="switch"][data-checked]{background-color:var(--primary) !important;border-color:transparent !important}`,
   `${IMPORT_SWITCH_ROOT} [data-slot="switch"]::after{content:"" !important}`,

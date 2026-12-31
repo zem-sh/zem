@@ -380,6 +380,7 @@ function FloatingSidebar({
         onMouseLeave={handleMouseLeave}
       >
         <div
+          data-floating
           className={cn(
             "sidebar-surface relative z-40 bg-sidebar text-foreground",
             effectiveSide === 'right' ? 'border-l border-border' : 'border-r border-border',

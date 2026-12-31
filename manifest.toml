@@ -139,6 +139,10 @@ name = "read_file_bytes"
 requires_instance = false
 
 [[pane.query]]
+name = "git_file_changes"
+requires_instance = false
+
+[[pane.query]]
 name = "search_dirs"
 requires_instance = false
 

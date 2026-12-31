@@ -13,7 +13,7 @@ import { useConnectionStore } from '@/store/connection-store'
 import { useAddonOperationDialogStore } from '@/store/addon-operation-dialog-store'
 import { usePaletteRecencyStore } from '@/store/palette-recency-store'
 import { AutocompleteStatus, Icon, Kbd, useRestorePaneFocus } from '@zem-sh/ui'
-import { Cancel01Icon, Search01Icon } from '@hugeicons/core-free-icons'
+import { Search01Icon } from '@hugeicons/core-free-icons'
 import { AdminDialog } from '@/components/dialog/admin-dialog'
 import { PaneLaunchDialog } from '@/components/dialog/pane-launch-dialog'
 import { SessionSettingsDialog, SessionToolsDialog } from '@/components/dialog'
@@ -88,26 +88,37 @@ const SCOPE_HINTS = [
 
 function ScopeHints({
   onSelect,
+  activePrefix = null,
   className,
 }: {
   onSelect: (prefix: string) => void
+  activePrefix?: string | null
   className?: string
 }) {
   return (
     <div className={cn('flex items-center gap-0.5', className)}>
-      {SCOPE_HINTS.map((hint) => (
-        <button
-          key={hint.prefix}
-          type="button"
-          className="flex h-5 items-center gap-1 rounded-md px-1.5 text-[11px] text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring"
-          title={`Search ${hint.label.toLowerCase()}`}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onSelect(hint.prefix)}
-        >
-          <span className="font-mono text-[10px] text-muted-foreground/60">{hint.prefix}</span>
-          <span>{hint.label}</span>
-        </button>
-      ))}
+      {SCOPE_HINTS.map((hint) => {
+        const active = activePrefix === hint.prefix
+        return (
+          <button
+            key={hint.prefix}
+            type="button"
+            aria-pressed={active}
+            className={cn(
+              'flex items-center gap-1 rounded-md px-1.5 text-xs transition-colors outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
+              active
+                ? 'bg-foreground/[0.08] text-foreground'
+                : 'text-muted-foreground',
+            )}
+            title={active ? `Clear ${hint.label.toLowerCase()} scope` : `Search ${hint.label.toLowerCase()}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onSelect(hint.prefix)}
+          >
+            <span className="font-mono text-[10px] text-muted-foreground/60">{hint.prefix}</span>
+            <span>{hint.label}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -458,26 +469,20 @@ function CommandPaletteContent({
                     backdrop layer over its in-flow children, so an unpositioned row is
                     laid out but never visible. */}
                 <div className="relative flex h-6 shrink-0 items-center justify-between gap-2 overflow-hidden px-3 text-[11px] text-muted-foreground">
-                  {scope !== null ? (
-                    <button
-                      type="button"
-                      className="flex h-5 items-center gap-1.5 rounded-md bg-foreground/[0.06] px-1.5 text-foreground transition-colors outline-none hover:bg-foreground/10 focus-visible:ring-1 focus-visible:ring-ring"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={clearScope}
-                      title="Clear scope"
-                    >
-                      <span className="font-mono text-muted-foreground">{scopePrefix}</span>
-                      <span className="capitalize">{scope}</span>
-                      <Icon icon={Cancel01Icon} size="xs" className="text-muted-foreground" />
-                    </button>
-                  ) : searching ? (
+                  {scope === null && searching ? (
                     <span />
                   ) : (
-                    <div className="flex min-w-0 items-center gap-1">
-                      <span className="mr-1 text-[10px] font-medium tracking-wider text-muted-foreground/60 uppercase">
-                        Jump to
+                    <div className="flex min-w-0 mb-2 items-center gap-1">
+                      <span className="text-xs font-medium tracking-wider text-muted-foreground/60 uppercase">
+                        scope to
                       </span>
-                      <ScopeHints onSelect={applyScope} />
+                      <ScopeHints
+                        onSelect={(prefix) => {
+                          if (scopePrefix === prefix) clearScope()
+                          else applyScope(prefix)
+                        }}
+                        activePrefix={scopePrefix}
+                      />
                     </div>
                   )}
                   {(searching || hidden > 0) && (
@@ -553,7 +558,7 @@ function CommandPaletteContent({
                     its own height instead of being clipped away with the panel. */}
                 <div
                   data-slot="command-footer"
-                  className="relative flex shrink-0 items-center justify-between gap-3 border-t border-border bg-secondary px-3 py-2 text-muted-foreground"
+                  className="relative flex shrink-0 items-center justify-between gap-3 border-t border-border bg-border px-3 py-2 text-muted-foreground"
                 >
                   {/* Kept mounted even when empty: screen readers announce changes. */}
                   <AutocompleteStatus className="sr-only p-0">

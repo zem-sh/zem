@@ -173,6 +173,9 @@ async fn handle_request(
         "update_status" => {
             handle_update_status(addon_manager, event_tx, last_broadcast, &params).await
         }
+        "broadcast_event" => {
+            handle_broadcast_event(addon_manager, event_tx, &params).await
+        }
         "log" => handle_log(log_tx, log_buffer, &params).await,
         "validate_path_access" => handle_validate_path_access(db, data_dir, &params).await,
         _ => Err(format!("unknown method: {}", method)),
@@ -1142,6 +1145,39 @@ async fn handle_notify_status(
     let _ = event_tx.send(build_event("notification_pushed", &event_payload));
 
     Ok(serde_json::json!({ "id": notif.id, "delivered": true }))
+}
+
+/// Relay an addon-originated custom event to every connected web client as
+/// `addon_event`. The event name lives under our own envelope so an addon can
+/// never spoof host events (e.g. `pane_updated` or `session_deleted`).
+async fn handle_broadcast_event(
+    addon_manager: &AddonManager,
+    event_tx: &tokio::sync::broadcast::Sender<crate::types::Event>,
+    params: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let addon_id = params
+        .get("addon_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let event = params
+        .get("event")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    if event.is_empty() {
+        return Err("event name is required".to_string());
+    }
+    let canonical_id = addon_manager
+        .entry_for_id(addon_id)
+        .map(|e| e.manifest.id.clone())
+        .unwrap_or_else(|_| addon_id.to_string());
+    let payload = serde_json::json!({
+        "addon_id": canonical_id,
+        "event": event,
+        "payload": params.get("payload").cloned().unwrap_or(serde_json::Value::Null),
+    });
+    let _ = event_tx.send(build_event("addon_event", &payload));
+    Ok(serde_json::Value::Null)
 }
 
 async fn handle_update_status(
@@ -2151,5 +2187,54 @@ required_zem_capabilities = ["workspace.create_session"]
 
         let _ = std::fs::remove_dir_all(&dir);
         remove_db_files(&path);
+    }
+
+    #[tokio::test]
+    async fn broadcast_event_relays_addon_event_with_canonical_id() {
+        use crate::addon_manager::manifest::AddonManifest;
+        let (event_tx, mut events) = tokio::sync::broadcast::channel(8);
+        let manager = AddonManager::empty();
+        let manifest: AddonManifest = toml::from_str(
+            r#"
+id = "sh.zem.base"
+name = "base"
+version = "1.0.0"
+"#,
+        )
+        .unwrap();
+        manager.register_manifest_for_test(manifest);
+
+        let result = handle_broadcast_event(
+            &manager,
+            &event_tx,
+            &serde_json::json!({
+                "addon_id": "base",
+                "event": "notes_changed",
+                "payload": { "action": "saved", "id": "my-note" },
+            }),
+        )
+        .await
+        .expect("broadcast succeeds");
+        assert!(result.is_null());
+
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), events.recv())
+            .await
+            .expect("addon event")
+            .expect("event channel");
+        assert_eq!(event.event_type, "addon_event");
+        let payload: serde_json::Value = serde_json::from_str(&event.payload).unwrap();
+        assert_eq!(payload["addon_id"], "sh.zem.base");
+        assert_eq!(payload["event"], "notes_changed");
+        assert_eq!(payload["payload"]["action"], "saved");
+        assert_eq!(payload["payload"]["id"], "my-note");
+
+        let error = handle_broadcast_event(
+            &manager,
+            &event_tx,
+            &serde_json::json!({ "addon_id": "base", "event": " " }),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("event name"), "got: {error}");
     }
 }

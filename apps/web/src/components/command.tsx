@@ -100,7 +100,7 @@ function CommandInput({
   wrapperClassName?: string | undefined;
 }) {
   return (
-    <div className={cn("px-3 pt-3", wrapperClassName)}>
+    <div className={cn("", wrapperClassName)}>
       <AutocompleteInput
         autoFocus
         className={cn(
@@ -142,7 +142,7 @@ function CommandPanel({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        "relative min-h-0 overflow-hidden border-t border-border/70 bg-popover [touch-action:pan-y]",
+        "relative min-h-0 overflow-hidden border-t border-border/70 bg-background [touch-action:pan-y]",
         className,
       )}
       {...props}

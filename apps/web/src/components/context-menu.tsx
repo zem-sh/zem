@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useContextMenuStore, type ContextMenuItem, type ContextMenuColors, type ContextMenuEntry } from '@/store/context-menu-store'
 import { ChevronRightIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
@@ -104,7 +104,7 @@ function ContextMenuRow({ item, ctx }: { item: ContextMenuItem; ctx: MenuContext
         <div
           role="menu"
           data-slot="context-menu-content"
-          className={cn(menuSurfaceClass, "absolute left-full top-0 z-50 min-w-72 shadow-lg")}
+          className={cn("t-dropdown-enter", menuSurfaceClass, "absolute left-full top-0 z-50 min-w-72 shadow-lg")}
         >
           {(hasChildren ? item.children! : item.chevronChildren!).map((child, i) => (
             <ContextMenuEntryRow key={i} entry={child} ctx={ctx} />
@@ -167,10 +167,58 @@ function ContextMenuEntryRow({ entry, ctx }: { entry: ContextMenuEntry; ctx: Men
   return <ContextMenuRow item={entry} ctx={ctx} />
 }
 
+interface ContextMenuView {
+  x: number
+  y: number
+  items: ContextMenuEntry[]
+  starting: boolean
+  closing: boolean
+}
+
+type ContextMenuOrigin = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
 export function ContextMenu() {
   const { open, x, y, items, close } = useContextMenuStore()
   const ref = useRef<HTMLDivElement>(null)
   const shortcuts = useBindingShortcuts()
+  // Keeps a snapshot of the menu while the transitions.dev close scale plays
+  // (the store clears `items` as soon as it closes).
+  const [view, setView] = useState<ContextMenuView | null>(null)
+  const [origin, setOrigin] = useState<ContextMenuOrigin>('top-left')
+
+  useEffect(() => {
+    if (open) {
+      setView({ x, y, items, starting: true, closing: false })
+    } else {
+      setView(v => (v && !v.closing ? { ...v, starting: false, closing: true } : v))
+    }
+  }, [open])
+
+  // While open, follow coordinate/item patches without restarting the entry.
+  useEffect(() => {
+    if (!open) return
+    setView(v => {
+      if (!v || v.closing) return v
+      if (v.x === x && v.y === y && v.items === items) return v
+      return { ...v, x, y, items }
+    })
+  }, [open, x, y, items])
+
+  // Drop data-starting-style on the next frame so the transition to scale(1)
+  // runs; unmount after the close duration.
+  useEffect(() => {
+    if (!view?.starting) return
+    const id = requestAnimationFrame(() => {
+      setView(v => (v && v.starting ? { ...v, starting: false } : v))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [view?.starting])
+
+  useEffect(() => {
+    if (!view?.closing) return
+    const timer = setTimeout(() => setView(null), 150)
+    return () => clearTimeout(timer)
+  }, [view?.closing])
 
   useEffect(() => {
     if (!open) return
@@ -196,38 +244,51 @@ export function ContextMenu() {
     }
   }, [open, close])
 
-  useEffect(() => {
-    if (!open || !ref.current) return
+  useLayoutEffect(() => {
+    if (!view || !ref.current) return
 
     const el = ref.current
     const rect = el.getBoundingClientRect()
     const vw = window.innerWidth
     const vh = window.innerHeight
 
-    let adjustedX = x
-    let adjustedY = y
+    let adjustedX = view.x
+    let adjustedY = view.y
+    let horizontal: 'left' | 'right' = 'left'
+    let vertical: 'top' | 'bottom' = 'top'
 
-    if (x + rect.width > vw) adjustedX = vw - rect.width - 8
-    if (y + rect.height > vh) adjustedY = vh - rect.height - 8
+    if (view.x + rect.width > vw) {
+      adjustedX = vw - rect.width - 8
+      horizontal = 'right'
+    }
+    if (view.y + rect.height > vh) {
+      adjustedY = vh - rect.height - 8
+      vertical = 'bottom'
+    }
     if (adjustedX < 0) adjustedX = 8
     if (adjustedY < 0) adjustedY = 8
 
     el.style.left = `${adjustedX}px`
     el.style.top = `${adjustedY}px`
-  }, [open, x, y])
+    const nextOrigin = `${vertical}-${horizontal}` as ContextMenuOrigin
+    setOrigin(o => (o === nextOrigin ? o : nextOrigin))
+  }, [view])
 
-  if (!open) return null
+  if (!view) return null
 
   return (
     <div
       ref={ref}
       role="menu"
       data-slot="context-menu-content"
-      className={cn(menuSurfaceClass, "fixed z-9999 min-w-72 animate-in fade-in-0 zoom-in-95 duration-100")}
-      style={{ left: x, top: y }}
+      data-origin={origin}
+      data-starting-style={view.starting ? '' : undefined}
+      data-ending-style={view.closing ? '' : undefined}
+      className={cn("t-dropdown", menuSurfaceClass, "fixed z-9999 min-w-72")}
+      style={{ left: view.x, top: view.y }}
       onContextMenu={(e) => { e.preventDefault(); close() }}
     >
-      {items.map((entry, i) => (
+      {view.items.map((entry, i) => (
         <ContextMenuEntryRow
           key={i}
           entry={entry}

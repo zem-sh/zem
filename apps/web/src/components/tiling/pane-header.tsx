@@ -3,7 +3,7 @@ import { deletePane, updatePane } from '@/lib/queries'
 import { paneAddonId, resolvePaneTitle } from '@/lib/pane-title'
 import { AgentPaneIcon, getPaneAgent } from '@/components/agent-icon'
 import { paneRegistry, useRegisteredPanes } from '@zem-sh/pane'
-import { Cancel01Icon, ChevronDownIcon, GripVerticalIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon, MinusSignIcon, ArrowShrinkIcon, AppWindowIcon, PictureInPicture01Icon, PictureInPictureExitIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, ChevronDownIcon, Layout2ColumnIcon, Layout2RowIcon, SquareIcon, MinusSignIcon, ArrowShrinkIcon, AppWindowIcon, PictureInPicture01Icon, PictureInPictureExitIcon } from '@hugeicons/core-free-icons'
 import { cn } from '@/lib/utils'
 import { Icon, DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, Button } from '@zem-sh/ui'
 import { IconPicker } from '@/components/icon-picker'
@@ -30,11 +30,6 @@ export function PaneHeader({
   const variantsByPane = usePaneVariants()
   const setPaneState = useLayoutStore(s => s.setPaneState)
   const floating = !!pane.layoutState?.float
-  // The grip starts a tiling reorder drag, including docking a floated pane
-  // back into a column or row. The floating desktop engine has no grid, so
-  // those windows move by the title bar and have no handle.
-  const showDragHandle = tilingEngine
-
   const handleNewPane = (kind: string) => {
     if (viewer) return
     window.dispatchEvent(new CustomEvent('pane:new-tile', { detail: { kind } }))
@@ -47,6 +42,7 @@ export function PaneHeader({
 
   return (
     <div
+      data-drag-handle={tilingEngine && !viewer ? '' : undefined}
       className={cn(
         // Container query root: the pane-creating controls collapse on their own
         // when the header (i.e. the pane) gets narrow, no width state needed.
@@ -55,19 +51,7 @@ export function PaneHeader({
       )}
       onClick={() => { if (!viewer) onFocus(pane.id) }}
     >
-      <div className={cn('flex min-w-0 flex-1 items-center gap-2', !showDragHandle && 'pl-2')}>
-        {showDragHandle && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          data-drag-handle
-          className="cursor-grab pl-2"
-          disabled={viewer}
-        >
-          <Icon icon={GripVerticalIcon} size="sm" />
-        </Button>
-        )}
-
+      <div className="flex min-w-0 flex-1 items-center gap-2 pl-2">
         {/* Icon */}
         <IconPicker
           value={pane.icon ?? null}

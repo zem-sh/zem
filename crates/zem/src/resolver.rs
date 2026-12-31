@@ -24,9 +24,11 @@ pub fn token(conn: &str) -> anyhow::Result<Option<String>> {
 /// Create a reqwest client for a connection, attaching a bearer token only when
 /// the connection actually needs one.
 pub fn api_client(conn: &str) -> anyhow::Result<(reqwest::Client, String)> {
-    let url = base_url(conn)?;
+    let entry = connection::get_server_by_name(conn)
+        .ok_or_else(|| anyhow::anyhow!("connection '{}' not found", conn))?;
+    let url = connection::connect_url(&entry.address);
     let mut headers = reqwest::header::HeaderMap::new();
-    if let Some(token) = token(conn)? {
+    if let Some(token) = entry.token.filter(|t| !t.trim().is_empty()) {
         headers.insert(
             reqwest::header::AUTHORIZATION,
             format!("Bearer {token}")
@@ -34,8 +36,15 @@ pub fn api_client(conn: &str) -> anyhow::Result<(reqwest::Client, String)> {
                 .map_err(|_| anyhow::anyhow!("invalid token for connection '{conn}'"))?,
         );
     }
-    let client = reqwest::Client::builder()
-        .default_headers(headers)
+    let mut builder = reqwest::Client::builder().default_headers(headers);
+    // A loopback server never goes through a proxy. Ambient `http_proxy` /
+    // `all_proxy` settings (common in developer shells) would otherwise route
+    // `127.0.0.1` through the proxy and fail with "Connection refused" even
+    // while the local zem server is listening.
+    if connection::is_loopback(&entry.address) {
+        builder = builder.no_proxy();
+    }
+    let client = builder
         .build()
         .map_err(|e| anyhow::anyhow!("failed to create HTTP client: {}", e))?;
     Ok((client, url))

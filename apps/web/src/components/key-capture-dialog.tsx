@@ -134,15 +134,12 @@ export function KeyCaptureDialog() {
         <div className="mb-1 text-xs text-muted-foreground">
           Press the key combination for “{keyCapture.label}”. Press Esc to cancel.
         </div>
-        <KbdGroup className="justify-center py-4">
+        <KbdGroup className="flex-wrap justify-center gap-1.5 py-4">
           {recorded.length > 0 ? (
             recorded.map((chord, i) => (
-              <span key={i} className="flex items-center gap-1">
-                <Kbd className="text-sm">{formatSeq([chord]).join('')}</Kbd>
-                {i < recorded.length - 1 && (
-                  <span className="text-[10px] text-muted-foreground">then</span>
-                )}
-              </span>
+              <Kbd key={i} className="h-6 min-w-6 rounded-md px-2 text-sm">
+                {formatSeq([chord]).join('')}
+              </Kbd>
             ))
           ) : (
             <span className="text-sm text-muted-foreground">Listening…</span>

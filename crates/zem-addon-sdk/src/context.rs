@@ -382,6 +382,28 @@ impl AddonContext {
             .unwrap_or(false))
     }
 
+    /// Broadcast a custom event to every connected web client.
+    ///
+    /// The host relays it as the `addon_event` event with payload
+    /// `{ addon_id, event, payload }`. Use this for data changes that other
+    /// panes/clients must observe (e.g. a note saved in another window).
+    pub async fn broadcast_event(
+        &self,
+        event: &str,
+        payload: &serde_json::Value,
+    ) -> anyhow::Result<()> {
+        self.send_request(
+            "broadcast_event",
+            serde_json::json!({
+                "addon_id": self.addon_id,
+                "event": event,
+                "payload": payload,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// Update an addon status item (view, options, and optional badge).
     /// `workspace_id` scopes the status to a specific workspace; use 0 for global statuses.
     pub async fn set_status_item(

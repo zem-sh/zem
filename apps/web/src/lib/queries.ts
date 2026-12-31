@@ -302,6 +302,15 @@ export function useEventsWatcher(serverId?: string) {
                 }
               }
 
+              // Custom events broadcast by an addon (e.g. a note saved in
+              // another client): relay to pane listeners as `addon_event`.
+              if (eventType === 'addon_event') {
+                try {
+                  const payload = JSON.parse(event.payload)
+                  window.dispatchEvent(new CustomEvent('addon_event', { detail: payload }))
+                } catch { /* ignore malformed payload */ }
+              }
+
               // Addon settings can change the effective pane variants
               // (`pane_variants`); re-sync the catalog so menus and the palette
               // pick up disabled/custom variants without a page reload.

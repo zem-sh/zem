@@ -498,8 +498,12 @@ export default function TilingLayout() {
         startDrag(parseInt(paneEl.dataset.paneId!))
         return
       }
-      const handle = (e.target as HTMLElement).closest<HTMLElement>('[data-drag-handle]')
+      const target = e.target as HTMLElement
+      const handle = target.closest<HTMLElement>('[data-drag-handle]')
       if (!handle) return
+      // The whole header is draggable, so its controls (buttons, icon picker
+      // trigger, menus) keep their own pointer handling.
+      if (target.closest('button, input, textarea, select, a, [role="button"]')) return
       const paneEl = handle.closest<HTMLElement>('[data-pane-id]')
       if (!paneEl) return
       e.preventDefault()

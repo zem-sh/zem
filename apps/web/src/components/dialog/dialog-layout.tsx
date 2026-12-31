@@ -201,8 +201,8 @@ export function DialogLayout({
         root === null
           ? undefined
           : Array.from(root.querySelectorAll<HTMLElement>('[data-dialog-item]')).find(
-              (candidate) => candidate.dataset.dialogItem === pendingTarget.id,
-            )
+            (candidate) => candidate.dataset.dialogItem === pendingTarget.id,
+          )
       if (element !== undefined) {
         element.scrollIntoView({ block: 'center', behavior: 'smooth' })
         if (
@@ -460,7 +460,7 @@ export function DialogLayout({
                         'shrink-0 whitespace-nowrap rounded-lg p-2.5 text-left text-sm transition-colors cursor-pointer',
                         item.icon && 'flex items-center gap-2',
                         activeTab === item.value
-                          ? 'text-foreground font-medium bg-muted'
+                          ? 'text-foreground bg-muted/70'
                           : 'text-muted-foreground hover:text-foreground hover:bg-foreground/5',
                       )}
                     >

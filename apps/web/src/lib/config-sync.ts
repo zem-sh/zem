@@ -1,5 +1,5 @@
 import { paneRegistry } from '@zem-sh/pane'
-import { useSettingsStore, DEFAULT_SEQUENCE_TIMEOUT_MS } from '@/store/settings-store'
+import { useSettingsStore } from '@/store/settings-store'
 import { useKeymapStore } from '@/store/keymap-store'
 import { useLeaderStore } from '@/store/leader-store'
 import { loadCustomThemes, useThemeStore } from '@/store/theme-store'
@@ -89,7 +89,7 @@ export function setupConfigSync(): void {
     const configuredTimeout = config.general.sequenceTimeoutMs
     updates.sequenceTimeoutMs = typeof configuredTimeout === 'number' && Number.isFinite(configuredTimeout)
       ? Math.max(0, Math.round(configuredTimeout))
-      : DEFAULT_SEQUENCE_TIMEOUT_MS
+      : 0
 
     useSettingsStore.setState(updates)
     useThemeStore.setState({

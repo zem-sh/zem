@@ -671,7 +671,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'layout:equalize',
       scope: 'app',
-      keys: L('e'),
+      keys: L('q'),
       description: 'Equalize columns and panes',
       group: 'Layout',
       action: () => {
@@ -692,7 +692,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'layout:cascade',
       scope: 'app',
-      keys: L('e'),
+      keys: L('x'),
       description: 'Cascade floating windows',
       group: 'Layout',
       action: () => {
@@ -869,7 +869,7 @@ function createLayoutBindings(leader: KeyChord[]): Binding[] {
     {
       id: 'layout:center-visible-columns',
       scope: 'app',
-      keys: L('g', true),
+      keys: L('w', true),
       description: 'Center the columns currently in view',
       group: 'Layout',
       action: () => {

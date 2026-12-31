@@ -253,7 +253,7 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
     <div
       onContextMenu={showBarContextMenu}
       className={cn(
-        'flex select-none items-center px-2 pt-2',
+        'flex h-10 shrink-0 select-none items-center p-2 pb-0',
         // Mobile bar controls sit in one even row: every gap comes from one
         // gap step, no per-control margins.
         isMobile ? 'gap-2' : 'gap-1',
@@ -268,177 +268,157 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
       <div
         data-zem-drag-region
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-between',
+          'flex min-w-0 h-full flex-1 items-center justify-between',
           isMobile ? 'gap-2' : 'gap-1',
         )}>
-        <div className={cn(
-          'flex min-w-0 flex-1 items-center',
-          isMobile ? 'gap-2' : 'gap-1',
-        )}>
-          {isMobile ? (
-            // Mobile has no room for a tab strip next to the other controls:
-            // one dropdown selects among the tabs and restores minimized panes.
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    aria-label="Tabs"
-                    data-tab-item=""
-                    className="h-9 min-w-0 flex-1 justify-between gap-2 rounded-lg border bg-pane px-2 text-sm font-normal"
-                  />
-                }
-              >
-                <span className="min-w-0 flex-1 truncate text-left">{focusedTab?.name ?? 'Tabs'}</span>
-                <Icon icon={ChevronDownIcon} size="sm" className="shrink-0 text-muted-foreground" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" sideOffset={8} className="max-h-[60vh]">
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Tabs</DropdownMenuLabel>
-                  {tabs.map(tab => (
-                    <DropdownMenuItem
-                      key={tab.id}
-                      onClick={() => { if (canEdit) selectTab(tab.id) }}
-                    >
-                      <span className="min-w-0 flex-1 truncate">{tab.name}</span>
-                      {tab.id === focusedTabId && <Icon icon={CheckIcon} size="md" className="shrink-0" />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : (
-            /* Desktop tabs scroll horizontally instead of forcing the bar wider
-               than the viewport; the strip is the drag region. */
-            <div
-              ref={stripRef}
-              className='min-w-0 overflow-x-auto overscroll-x-contain scrollbar-none'
+        {isMobile ? (
+          // Mobile has no room for a tab strip next to the other controls:
+          // one dropdown selects among the tabs and restores minimized panes.
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  aria-label="Tabs"
+                  data-tab-item=""
+                  className="h-9 min-w-0 flex-1 justify-between gap-2 rounded-lg border bg-pane px-2 text-sm font-normal"
+                />
+              }
             >
-              <Sortable
-                value={tabs}
-                getItemValue={(t) => t.id}
-                orientation="horizontal"
-                sensors={sensors}
-                onValueChange={(newTabs) => {
-                  if (!canEdit) return
-                  useLayoutStore.setState(s => ({
-                    sessions: s.sessions.map(session =>
-                      session.id === sessionId
-                        ? { ...session, tabs: newTabs }
-                        : session
-                    ),
-                  }))
-                  Promise.all(
-                    newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
-                  ).then(() => {
-                    qc.invalidateQueries({ queryKey: ['tabs', sessionId] })
-                  })
-                }}
-              >
-                <SortableContent className="flex w-max items-center gap-1.5">
-                  {tabs.map(tab => (
-                    <SortableItem
-                      key={tab.id}
-                      value={tab.id}
-                      asHandle
-                      data-focused-tab={tab.id === focusedTabId ? '' : undefined}
-                      className="relative group/tab data-dragging:z-50 data-dragging:opacity-100"
-                    >
-                      {renamingId === tab.id ? (
-                        <div
-                          data-tab-item=""
-                          className={cn(
-                            'h-8.5 px-2 text-start text-sm transition-colors bg-pane border rounded-lg',
-                            isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
-                          )}
-                        >
-                          <input
-                            ref={inputRef}
-                            value={renameValue}
-                            aria-label={`Rename ${tab.name}`}
-                            onChange={e => setRenameValue(e.target.value)}
-                            onBlur={commitRename}
-                            onKeyDown={e => {
-                              if (e.key === 'Enter') commitRename()
-                              if (e.key === 'Escape') setRenamingId(null)
-                            }}
-                            className="w-full bg-transparent outline-none"
-                          />
-                        </div>
-                      ) : (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
-                          onContextMenu={(e) => showTabContextMenu(e, tab)}
-                          data-flash
-                          data-flash-action="click"
-                          data-flash-label={tab.name}
-                          data-tab-item=""
-                          className={cn(
-                            'h-9 px-2 text-start text-sm transition-colors bg-pane border rounded-lg',
-                            isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
-                            tab.id === focusedTabId
-                              ? `text-foreground`
-                              : 'text-muted-foreground hover:text-foreground opacity-75',
-                          )}
-                        >
-                          <span
-                            className="block truncate"
-                            onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
-                          >
-                            {tab.name}
-                          </span>
-                        </button>
-                      )}
-                      <button
-                        onClick={async (e) => {
-                          e.stopPropagation()
-                          if (!canEdit) return
-                          const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
-                          if (session && session.tabs.length === 1) {
-                            const confirmed = await showConfirm({
-                              title: 'Delete Session',
-                              message: `This will delete the session "${session.name}" and all its contents. Continue?`,
-                              confirmLabel: 'Delete',
-                              dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
-                            })
-                            if (confirmed) deleteTab.mutate(tab.id)
-                          } else {
-                            deleteTab.mutate(tab.id)
-                          }
-                        }}
-                        data-flash
-                        data-flash-action="click"
-                        data-flash-label={`Close ${tab.name}`}
-                        aria-label={`Close ${tab.name}`}
+              <span className="min-w-0 flex-1 truncate text-left">{focusedTab?.name ?? 'Tabs'}</span>
+              <Icon icon={ChevronDownIcon} size="sm" className="shrink-0 text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" sideOffset={8} className="max-h-[60vh]">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Tabs</DropdownMenuLabel>
+                {tabs.map(tab => (
+                  <DropdownMenuItem
+                    key={tab.id}
+                    onClick={() => { if (canEdit) selectTab(tab.id) }}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{tab.name}</span>
+                    {tab.id === focusedTabId && <Icon icon={CheckIcon} size="md" className="shrink-0" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          /* Desktop tabs scroll horizontally instead of forcing the bar wider
+             than the viewport; the strip is the drag region. */
+          <div
+            ref={stripRef}
+            className='flex h-full min-w-0 gap-1.5 overflow-x-auto overscroll-x-contain scrollbar-none'
+          >
+            <Sortable
+              value={tabs}
+              getItemValue={(t) => t.id}
+              orientation="horizontal"
+              sensors={sensors}
+              onValueChange={(newTabs) => {
+                if (!canEdit) return
+                useLayoutStore.setState(s => ({
+                  sessions: s.sessions.map(session =>
+                    session.id === sessionId
+                      ? { ...session, tabs: newTabs }
+                      : session
+                  ),
+                }))
+                Promise.all(
+                  newTabs.map((tab, idx) => tabApi.update(tab.id, undefined, undefined, idx))
+                ).then(() => {
+                  qc.invalidateQueries({ queryKey: ['tabs', sessionId] })
+                })
+              }}
+            >
+              <SortableContent className="flex h-full w-max gap-1.5">
+                {tabs.map(tab => (
+                  <SortableItem
+                    key={tab.id}
+                    value={tab.id}
+                    asHandle
+                    data-focused-tab={tab.id === focusedTabId ? '' : undefined}
+                    className="relative h-full group/tab data-dragging:z-50 data-dragging:opacity-100"
+                  >
+                    {renamingId === tab.id ? (
+                      <div
+                        data-tab-item=""
                         className={cn(
-                          'absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
-                          isMobile
-                            ? 'opacity-100'
-                            : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
+                          'h-full px-2 text-start text-sm transition-colors bg-pane border rounded-lg',
+                          isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
                         )}
                       >
-                        <Icon icon={Cancel01Icon} size="md" />
+                        <input
+                          ref={inputRef}
+                          value={renameValue}
+                          aria-label={`Rename ${tab.name}`}
+                          onChange={e => setRenameValue(e.target.value)}
+                          onBlur={commitRename}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') commitRename()
+                            if (e.key === 'Escape') setRenamingId(null)
+                          }}
+                          className="w-full bg-transparent outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); if (canEdit) selectTab(tab.id) }}
+                        onContextMenu={(e) => showTabContextMenu(e, tab)}
+                        data-flash
+                        data-flash-action="click"
+                        data-flash-label={tab.name}
+                        data-tab-item=""
+                        className={cn(
+                          'h-full px-2 text-start text-sm transition-colors bg-pane border rounded-lg',
+                          isMobile ? 'w-40 max-w-[calc(65vw/var(--app-zoom))] pr-7' : 'w-52',
+                          tab.id === focusedTabId
+                            ? `text-foreground`
+                            : 'text-muted-foreground hover:text-foreground opacity-75',
+                        )}
+                      >
+                        <span
+                          className="block truncate"
+                          onDoubleClick={(e) => { e.stopPropagation(); if (canEdit) startRename(tab) }}
+                        >
+                          {tab.name}
+                        </span>
                       </button>
-                    </SortableItem>
-                  ))}
-                </SortableContent>
-              </Sortable>
-            </div>
-          )}
-          {/* Mobile has no room for the sidebar's create menu, so the tab
-              bar's plus becomes it and the plain new-tab action moves into
-              that menu. */}
-          {isMobile ? (
-            canEdit && (
-              <CreateMenu
-                size="icon-sm"
-                variant="outline"
-                tabItem
-                className="shrink-0 rounded-full border bg-pane"
-                icon={<Icon icon={PlusIcon} />}
-              />
-            )
-          ) : (
+                    )}
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation()
+                        if (!canEdit) return
+                        const session = useLayoutStore.getState().sessions.find(w => w.id === sessionId)
+                        if (session && session.tabs.length === 1) {
+                          const confirmed = await showConfirm({
+                            title: 'Delete Session',
+                            message: `This will delete the session "${session.name}" and all its contents. Continue?`,
+                            confirmLabel: 'Delete',
+                            dontShowAgainKey: LAST_TAB_CONFIRM_KEY,
+                          })
+                          if (confirmed) deleteTab.mutate(tab.id)
+                        } else {
+                          deleteTab.mutate(tab.id)
+                        }
+                      }}
+                      data-flash
+                      data-flash-action="click"
+                      data-flash-label={`Close ${tab.name}`}
+                      aria-label={`Close ${tab.name}`}
+                      className={cn(
+                        'absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-opacity hover:bg-accent/20 hover:text-destructive',
+                        isMobile
+                          ? 'opacity-100'
+                          : 'opacity-0 group-hover/tab:opacity-100 pointer-coarse:opacity-100',
+                      )}
+                    >
+                      <Icon icon={Cancel01Icon} size="md" />
+                    </button>
+                  </SortableItem>
+                ))}
+              </SortableContent>
+            </Sortable>
             <Button
               onClick={(e) => {
                 e.stopPropagation()
@@ -450,143 +430,155 @@ function TabBarContent({ tabs, focusedTabId, sessionId }: {
               aria-label="New tab"
               title="New tab"
               data-tab-item=""
-              className="px-1 text-muted-foreground shrink-0 rounded-full"
+              className="shrink-0 rounded-full px-1 text-muted-foreground"
             >
               <Icon icon={PlusIcon} />
             </Button>
-          )}
-        </div>
-        <div className={cn('flex shrink-0 items-center', isMobile && 'gap-2')}>
-          {isMobile && minimizedPanes.length > 0 && (() => {
-            const first = minimizedPanes[0]!
-            const firstTitle = resolvePaneTitle(first)
-            return (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      aria-label={`Minimized panes (${minimizedPanes.length})`}
-                      data-tab-item=""
-                      className='h-9 min-w-0 shrink gap-1.5 rounded-full border bg-pane px-2 text-xs font-normal text-muted-foreground'
+          </div>
+        )}
+        {/* Mobile has no room for the sidebar's create menu, so the tab
+              bar's plus becomes it and the plain new-tab action moves into
+              that menu. */}
+        {isMobile && canEdit && (
+          <CreateMenu
+            size="icon-sm"
+            variant="outline"
+            tabItem
+            className="shrink-0 rounded-full border bg-pane"
+            icon={<Icon icon={PlusIcon} />}
+          />
+        )}
+      </div>
+      <div className={cn('flex h-full shrink-0 items-center', isMobile && 'gap-2')}>
+        {isMobile && minimizedPanes.length > 0 && (() => {
+          const first = minimizedPanes[0]!
+          const firstTitle = resolvePaneTitle(first)
+          return (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    aria-label={`Minimized panes (${minimizedPanes.length})`}
+                    data-tab-item=""
+                    className='h-9min-w-0 shrink gap-1.5 rounded-full border bg-pane px-2 text-xs font-normal text-muted-foreground'
+                  />
+                }
+              >
+                <span className='relative flex size-4 shrink-0 items-center justify-center'>
+                  <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
+                    <AgentPaneIcon
+                      icon={first.icon}
+                      agent={getPaneAgent(first.extra)}
+                      addonId={paneAddonId(first.kind)}
+                      fallback={paneRegistry.getIcon(first.kind) ?? SquareIcon}
+                      className='size-full'
                     />
-                  }
+                  </span>
+                  {first.status && first.status !== 'idle' && (
+                    <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(first.status))} />
+                  )}
+                </span>
+                <span className='max-w-24 truncate'>{firstTitle}</span>
+                {minimizedPanes.length > 1 && (
+                  <span className='text-[10px]'>+{minimizedPanes.length - 1}</span>
+                )}
+                <Icon icon={ChevronDownIcon} size="xs" className='shrink-0' />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={8} className="max-h-[60vh]">
+                {minimizedPanes.map(pane => {
+                  const title = resolvePaneTitle(pane)
+                  return (
+                    <DropdownMenuItem
+                      key={pane.id}
+                      disabled={!canEdit}
+                      onClick={() => restorePane(pane.id)}
+                    >
+                      <span className='relative flex size-4 shrink-0 items-center justify-center'>
+                        <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
+                          <AgentPaneIcon
+                            icon={pane.icon}
+                            agent={getPaneAgent(pane.extra)}
+                            addonId={paneAddonId(pane.kind)}
+                            fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
+                            className='size-full'
+                          />
+                        </span>
+                        {pane.status && pane.status !== 'idle' && (
+                          <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
+                        )}
+                      </span>
+                      <span className='min-w-0 flex-1 truncate'>{title}</span>
+                    </DropdownMenuItem>
+                  )
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        })()}
+        {!isMobile && minimizedPanes.length > 0 && (
+          <div className='ml-2 flex items-center gap-2' aria-label="Minimized panes">
+            {minimizedPanes.map(pane => {
+              const title = resolvePaneTitle(pane)
+              return (
+                <button
+                  key={pane.id}
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); restorePane(pane.id) }}
+                  disabled={!canEdit}
+                  title={`Restore ${title}`}
+                  aria-label={`Restore ${title}`}
+                  data-flash
+                  data-flash-action="click"
+                  data-flash-label={`Restore ${title}`}
+                  data-tab-item=""
+                  className='relative flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-pane border px-3 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
                 >
+                  {/* Every icon type lands in the same box at the same glyph
+                        size: a nerd-font glyph takes the inherited font size,
+                        an emoji pins its own, and an SVG sizes by its box. */}
                   <span className='relative flex size-4 shrink-0 items-center justify-center'>
                     <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
                       <AgentPaneIcon
-                        icon={first.icon}
-                        agent={getPaneAgent(first.extra)}
-                        addonId={paneAddonId(first.kind)}
-                        fallback={paneRegistry.getIcon(first.kind) ?? SquareIcon}
+                        icon={pane.icon}
+                        agent={getPaneAgent(pane.extra)}
+                        addonId={paneAddonId(pane.kind)}
+                        fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
                         className='size-full'
                       />
                     </span>
-                    {first.status && first.status !== 'idle' && (
-                      <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(first.status))} />
+                    {pane.status && pane.status !== 'idle' && (
+                      <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
                     )}
                   </span>
-                  <span className='max-w-24 truncate'>{firstTitle}</span>
-                  {minimizedPanes.length > 1 && (
-                    <span className='text-[10px]'>+{minimizedPanes.length - 1}</span>
-                  )}
-                  <Icon icon={ChevronDownIcon} size="xs" className='shrink-0' />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" sideOffset={8} className="max-h-[60vh]">
-                  {minimizedPanes.map(pane => {
-                    const title = resolvePaneTitle(pane)
-                    return (
-                      <DropdownMenuItem
-                        key={pane.id}
-                        disabled={!canEdit}
-                        onClick={() => restorePane(pane.id)}
-                      >
-                        <span className='relative flex size-4 shrink-0 items-center justify-center'>
-                          <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
-                            <AgentPaneIcon
-                              icon={pane.icon}
-                              agent={getPaneAgent(pane.extra)}
-                              addonId={paneAddonId(pane.kind)}
-                              fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
-                              className='size-full'
-                            />
-                          </span>
-                          {pane.status && pane.status !== 'idle' && (
-                            <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
-                          )}
-                        </span>
-                        <span className='min-w-0 flex-1 truncate'>{title}</span>
-                      </DropdownMenuItem>
-                    )
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )
-          })()}
-          {!isMobile && minimizedPanes.length > 0 && (
-            <div className='ml-2 flex items-center gap-2' aria-label="Minimized panes">
-              {minimizedPanes.map(pane => {
-                const title = resolvePaneTitle(pane)
-                return (
-                  <button
-                    key={pane.id}
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); restorePane(pane.id) }}
-                    disabled={!canEdit}
-                    title={`Restore ${title}`}
-                    aria-label={`Restore ${title}`}
-                    data-flash
-                    data-flash-action="click"
-                    data-flash-label={`Restore ${title}`}
-                    data-tab-item=""
-                    className='relative flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-pane border px-3 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50'
-                  >
-                    {/* Every icon type lands in the same box at the same glyph
-                        size: a nerd-font glyph takes the inherited font size,
-                        an emoji pins its own, and an SVG sizes by its box. */}
-                    <span className='relative flex size-4 shrink-0 items-center justify-center'>
-                      <span className='flex size-full items-center justify-center overflow-hidden text-sm leading-none'>
-                        <AgentPaneIcon
-                          icon={pane.icon}
-                          agent={getPaneAgent(pane.extra)}
-                          addonId={paneAddonId(pane.kind)}
-                          fallback={paneRegistry.getIcon(pane.kind) ?? SquareIcon}
-                          className='size-full'
-                        />
-                      </span>
-                      {pane.status && pane.status !== 'idle' && (
-                        <span className={cn('absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full', paneDotColor(pane.status))} />
-                      )}
-                    </span>
-                    <span className='max-w-32 truncate'>{title}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          <div data-tab-item="" className={cn('h-9 px-px flex items-center gap-2 rounded-full bg-pane border', !isMobile && 'ml-2')}>
-            <Button
-              onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
-              title="Previous pane"
-              disabled={!canPrevPane}
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-            >
-              <Icon icon={ChevronLeftIcon} />
-            </Button>
-            <Button
-              onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
-              title="Next pane"
-              disabled={!canNextPane}
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-            >
-              <Icon icon={ChevronRightIcon} />
-            </Button>
+                  <span className='max-w-32 truncate'>{title}</span>
+                </button>
+              )
+            })}
           </div>
+        )}
+
+        <div data-tab-item="" className={cn('h-full flex items-center gap-2 rounded-full bg-pane border', !isMobile && 'ml-2')}>
+          <Button
+            onClick={(e) => { e.stopPropagation(); cycleFocusedPane(-1) }}
+            title="Previous pane"
+            disabled={!canPrevPane}
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+          >
+            <Icon icon={ChevronLeftIcon} />
+          </Button>
+          <Button
+            onClick={(e) => { e.stopPropagation(); cycleFocusedPane(1) }}
+            title="Next pane"
+            disabled={!canNextPane}
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+          >
+            <Icon icon={ChevronRightIcon} />
+          </Button>
         </div>
       </div>
     </div>

@@ -136,7 +136,12 @@ export const PaneItem = memo(function PaneItem({
       coordinateShiftX = previousBasis ? -scrollX : scrollX
     }
     scrollBasisRef.current = usesScrollBasis
-    const enabled = layoutAnimations && isActive && !dragging && !isResizing
+    // A terminal renders its canvas at the tile's final cell grid, so the
+    // FLIP `scale()` stretches a freshly redrawn frame into a blurry,
+    // scratchy look during float/dock transitions. Terminal tiles resize live
+    // like a column resize, so let them snap instead of springing.
+    const isTerminal = pane.kind.endsWith(':terminal')
+    const enabled = layoutAnimations && isActive && !dragging && !isResizing && !isTerminal
     if (enabled) {
       animateTileLayoutRect(el, rect, {
         enabled: true,
@@ -148,6 +153,7 @@ export const PaneItem = memo(function PaneItem({
     }
   }, [
     pane.id,
+    pane.kind,
     isActive,
     dragging,
     isResizing,
